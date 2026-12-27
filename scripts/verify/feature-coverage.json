@@ -62,7 +62,7 @@
         },
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "network plan/apply refreshes generation"
+          "contains": "network direct apply refreshes generation"
         }
       ],
       "negative": [
@@ -88,7 +88,7 @@
         },
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "network plan/apply refreshes generation"
+          "contains": "network direct apply refreshes generation"
         }
       ],
       "negative": [
@@ -1040,7 +1040,7 @@
         },
         {
           "path": "crates/net-ui/web/tests/friendly.spec.ts",
-          "contains": "plugin install flow requires confirmation and lists installed plugins"
+          "contains": "plugin install flow installs directly and lists installed plugins"
         },
         {
           "path": "scripts/verify/system-integration.sh",

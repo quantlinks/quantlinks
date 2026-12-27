@@ -144,6 +144,7 @@ export interface ChatAttachment {
   previewUrl: string;
   textPreview: string;
   error: string;
+  peer: string;
 }
 
 export interface ResourcePreview {

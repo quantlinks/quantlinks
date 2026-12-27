@@ -62,11 +62,10 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-unblock-0").click();
     await page.locator("#contact-message-0").click();
     await expect(page).toHaveURL(/#\/messages$/);
-    await expect(page.locator("#section-messages-inbox")).toHaveCount(1);
-    await openAllPageSections(page);
-    await expect(page.locator("#messages-destination")).toHaveValue("peer-mira");
-    await page.locator("#messages-body").fill("hello Mira");
-    await page.locator("#messages-send").click();
+    const miraSection = page.locator("#section-messages-contact-peer-mira");
+    await expect(miraSection).toBeVisible();
+    await page.locator("#messages-body-peer-mira").fill("hello Mira");
+    await page.locator("#messages-send-peer-mira").click();
     await expect.poll(() => regionText(page, "#notice-region")).toMatch(/Message queued\. It will send when you are connected\./i);
 
     // Duplicate adds update the existing contact rather than creating a second one.
@@ -105,15 +104,11 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-add-button").click();
     await page.locator("#contact-block-0").click();
     await page.locator('.app-nav a[data-route="messages"]').click();
-    await expect(page.locator("#section-messages-inbox")).toHaveCount(1);
-    await openAllPageSections(page);
-    await page.locator("#messages-destination").fill("blocked-peer");
-    await page.locator("#messages-body").fill("should not send");
-    await page.locator("#messages-send").click();
-    await expect.poll(() => regionText(page, "#error-region")).toContain("blocked locally");
+    await expect(page.locator("#messages-search")).toBeVisible();
+    await expect(page.locator("#section-messages-contact-blocked-peer")).toHaveCount(0);
   });
 
-  test("saved profiles validate TOML, load into the Network draft, and require plan confirmation", async ({ page }) => {
+  test("saved profiles validate TOML and load into the Network draft for direct apply", async ({ page }) => {
     await openApp(page, { route: "network" });
     await expect(page.locator(".profiles-card")).toContainText(/No saved profiles yet/i);
 
@@ -127,13 +122,10 @@ test.describe("friendly control-plane workspace", () => {
 
     await page.locator("#network-draft-toml").fill('[routing]\ndefault_profile = "direct-multipath"\n');
     await page.locator("#profile-load-0").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Plan configuration to review");
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Apply configuration to use it");
     await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = true/);
-    // Loading a profile must not apply anything.
-    await expect(page.locator("#network-apply-button")).toHaveCount(0);
-    await page.getByRole("button", { name: /Plan configuration/i }).click();
-    await expect(page.locator("#network-plan-result")).toContainText(/vpn\.enabled/);
-    await expect(page.locator("#network-apply-button")).toBeDisabled();
+    await page.locator("#network-apply-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
 
     await page.locator("#network-draft-toml").fill("[secrets]\nkey = \"nope\"\n");
     await page.locator("#profile-name").fill("Bad profile");
@@ -254,18 +246,17 @@ test("dns card saves blocklists and shows stub status", async ({ page }) => {
   await expect.poll(() => regionText(page, "#error-region")).toContain("invalid DNS blocklist");
 });
 
-test("plugin install flow requires confirmation and lists installed plugins", async ({ page }) => {
+test("plugin install flow installs directly and lists installed plugins", async ({ page }) => {
   await openApp(page, { route: "plugins" });
   await openSection(page, "workloads-plugins");
   const card = page.locator(".plugins-install-card");
   await expect(card).toBeVisible();
   await expect(card).toContainText("No plugins installed yet");
-  await expect(page.locator("#plugin-install-button")).toBeDisabled();
-
+  await page.locator("#plugin-install-button").click();
+  await expect(page.locator("#error-region")).toContainText(/Fill in the manifest path/i);
   await page.locator("#plugin-manifest-path").fill("/tmp/plugin/manifest.json");
   await page.locator("#plugin-wasm-path").fill("/tmp/plugin/plugin.wasm");
   await page.locator("#plugin-token-chain").fill("00");
-  await page.locator("#plugin-install-confirm").check();
   await page.locator("#plugin-install-button").click();
   await expect.poll(() => regionText(page, "#notice-region")).toContain("Plugin file-bot installed");
   await expect(card).toContainText("file-bot");

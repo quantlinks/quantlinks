@@ -8,7 +8,6 @@ test.describe("task-oriented desktop layout", () => {
     await openApp(page, { route: "diagnostics" });
     await page.locator("#telemetry-public-publish").check();
     await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
-    await page.locator("#telemetry-owner-step-up").check();
     await page.locator("#telemetry-consent-grant").click();
     await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
@@ -30,23 +29,18 @@ test.describe("task-oriented desktop layout", () => {
     await expect(page.locator("#telemetry-public-publish")).not.toBeChecked();
   });
 
-  test("settings staged changes plan and apply without leaving Settings", async ({ page }) => {
+  test("settings staged changes apply directly without leaving Settings", async ({ page }) => {
     await openApp(page, { route: "settings" });
-    await expect(page.locator("#settings-review-apply")).toContainText(/Review and apply staged changes/i);
-    await expect(page.locator("#settings-plan-button")).toBeDisabled();
+    await expect(page.locator("#settings-review-apply")).toContainText(/Apply staged changes/i);
+    await expect(page.locator("#settings-apply-button")).toBeDisabled();
     await page.locator("#setting-network-max_peers").fill("32");
     await expect(page.locator("#settings-staged-changes")).toContainText(/network\.max_peers/);
-    await expect(page.locator("#settings-plan-button")).toBeEnabled();
-    await page.locator("#settings-plan-button").click();
-    await expect(page.locator("#settings-plan-result")).toContainText(/network\.max_peers/);
-    const apply = page.locator("#settings-apply-button");
-    await expect(apply).toBeDisabled();
-    await page.locator("#settings-confirm-apply").check();
-    await expect(apply).toBeEnabled();
-    await apply.click();
+    await expect(page.locator("#settings-apply-button")).toBeEnabled();
+    await page.locator("#settings-apply-button").click();
     await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
-    await expect(page.locator("#settings-plan-result")).toHaveCount(0);
     await expect(page.locator("#settings-staged-summary")).toContainText(/No staged settings changes/i);
+    await expect(page.getByRole("button", { name: /Plan staged changes/i })).toHaveCount(0);
+    await expect(page.getByRole("checkbox", { name: /I reviewed|I confirm/i })).toHaveCount(0);
   });
 
   test("all page sections are collapsed by default with restart flags", async ({ page }) => {
@@ -82,8 +76,8 @@ test.describe("task-oriented desktop layout", () => {
     const allow = page.locator("#relay-allow-paths");
     await expect(allow).not.toBeChecked();
     await allow.check();
-    await expect(page.locator("#notice-region")).toContainText(/Relay routing staged/i);
-    await expect(page.locator("#network-draft-toml")).toHaveValue(/\[routing\][\s\S]*allow_relay = true/);
+    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#relay-allow-paths")).toBeChecked();
   });
 
   test("contextual help opens the exact control documentation", async ({ page }) => {
@@ -208,8 +202,6 @@ test.describe("task-oriented desktop layout", () => {
     await expect(page.locator("#transfer-start-result")).toContainText(/Transfer .* started/);
 
     const transferStop = page.locator("#workload-transfer-001-stop");
-    await expect(transferStop).toBeDisabled();
-    await page.locator("#transfers-workload-confirm").check();
     await expect(transferStop).toBeEnabled();
     await transferStop.click();
     await expect(page.locator("#notice-region")).toContainText(/Workload .*transfer-001.*: .*Stop.* requested/);
@@ -228,21 +220,19 @@ test.describe("task-oriented desktop layout", () => {
     await page.locator("#media-ptt-enabled").check();
     await page.locator("#media-video-enabled").check();
     await page.locator("#media-stage-button").click();
-    await expect(page).toHaveURL(/#\/network$/);
-    await expect(page.locator("#notice-region")).toContainText(/Media settings staged/i);
-    await openSection(page, "network-plan-apply");
-    await expect(page.locator("#network-draft-toml")).toHaveValue(/\[media\][\s\S]*ptt_enabled = true/);
+    await expect(page.locator("#notice-region")).toContainText(/Media settings applied/i);
+    await expect(page).toHaveURL(/#\/workloads$/);
   });
 
   test("manual message transport and GitHub link are available", async ({ page }) => {
-    await openApp(page, { route: "messages" });
+    await openApp(page, { route: "diagnostics" });
     const github = page.locator("#github-link");
     await expect(github).toBeVisible();
     await expect(github).toHaveAttribute("href", "https://github.com/quantlinks/quantlinks");
     await expect(github).toHaveAttribute("target", "_blank");
     await expect(github).toHaveAttribute("rel", /noopener/);
-    await openSection(page, "messages-transport");
-    await expect(page.locator("#section-messages-transport")).toContainText(/Manual transport exchange/i);
+    await openSection(page, "diagnostics-advanced");
+    await expect(page.locator("#message-transport-panel")).toContainText(/Manual transport exchange/i);
     await page.locator("#messages-transmit-button").click();
     await expect(page.locator("#notice-region")).toContainText(/Drained .* frame/);
     await page.locator("#messages-transport-frames").fill(

@@ -109,6 +109,16 @@ const explain = {
       layers: ["compiled defaults"],
     },
     {
+      key: "routing.allow_relay",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
+      key: "routing.allow_garlic",
+      value: "false",
+      layers: ["compiled defaults", "user profile"],
+    },
+    {
       key: "resolver.upstream",
       value: "DoQ relay",
       layers: ["compiled defaults", "signed policy bundle"],

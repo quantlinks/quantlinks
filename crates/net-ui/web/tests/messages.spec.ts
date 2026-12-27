@@ -15,36 +15,32 @@ function readMessageIds(value: unknown): string[] {
 }
 
 test.describe("messages conversations", () => {
-  test("lists unknown peers, filters the thread, and keeps All as the mixed inbox", async ({ page }) => {
-    await openApp(page, { route: "messages" });
-    await expect(page.locator("#chat-conversations")).toBeVisible();
-    await expect(page.locator("#conversation-moon")).toBeVisible();
-    await expect(page.locator("#conversation-moon")).toContainText("hello from the moon");
-    await expect(page.locator(".chat-message")).toHaveCount(1);
+  test("shows one section per contact with all messages inside", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("peer-mira");
+    await page.locator("#contact-add-petname").fill("Mira");
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
 
-    await page.locator("#conversation-moon").click();
-    await expect(page.locator("#chat-thread-title")).toContainText("moon");
-    await expect(page.locator("#messages-destination")).toHaveValue("moon");
-    await expect(page.locator("#messages-destination")).toHaveAttribute("readonly", "");
-    await expect(page.locator(".chat-message")).toHaveCount(1);
-    await expect(page.locator(".chat-message")).toContainText("hello from the moon");
-    await expect(page.locator("#chat-details")).toContainText("moon");
-    await expect(page.locator("#chat-details")).not.toContainText(/RTT|Mesh path|Radio|Airtime|Queue|Store-and-forward/);
-    await expect(page.locator("#chat-connection")).toHaveCount(0);
-    await expect(page.locator("#chat-presence")).toHaveCount(0);
-    await expect(page.locator(".chat-envelope")).toHaveCount(0);
+    await page.locator('.app-nav a[data-route="messages"]').click();
+    await expect(page.locator("#messages-search")).toBeVisible();
+    await openAllPageSections(page);
+
+    const moonSection = page.locator("#section-messages-contact-moon");
+    const miraSection = page.locator("#section-messages-contact-peer-mira");
+    await expect(moonSection).toBeVisible();
+    await expect(miraSection).toBeVisible();
+    await expect(moonSection).toContainText("hello from the moon");
+    await expect(moonSection.locator(".chat-message")).toHaveCount(1);
+    await expect(miraSection).toContainText(/No messages yet/i);
 
     await page.locator("#messages-search").fill("no-such-text");
-    await expect(page.locator("#chat-empty")).toContainText("No messages match");
+    await expect(page.locator("#chat-empty-moon")).toContainText("No messages match");
     await page.locator("#messages-search-clear").click();
-
-    await page.locator("#conversation-all").click();
-    await expect(page.locator("#chat-thread-title")).toContainText(/All/i);
-    await expect(page.locator("#messages-destination")).not.toHaveAttribute("readonly", "");
-    await expect(page.locator(".chat-message")).toHaveCount(1);
+    await expect(moonSection.locator(".chat-message")).toHaveCount(1);
   });
 
-  test("shows an unread badge until the inbound thread is opened and marks messages read", async ({
+  test("shows an unread badge until the inbound contact section is opened and marks messages read", async ({
     page,
   }) => {
     const marked: string[][] = [];
@@ -60,14 +56,11 @@ test.describe("messages conversations", () => {
       .toMatch(/1 unread/);
 
     await page.locator('.app-nav a[data-route="messages"]').click();
-    await expect(page.locator("#section-messages-inbox")).toHaveCount(1);
-    await openAllPageSections(page);
-    await expect(page.locator("#conversation-moon .conversation-unread")).toHaveText("1");
-    await expect.poll(() => regionText(page, "#message-status-msg-001")).toContain("Received");
+    await expect(page.locator("#section-messages-contact-moon")).toHaveCount(1);
+    expect(await regionText(page, "#section-messages-contact-moon > summary")).toContain("1 unread");
 
-    await page.locator("#conversation-moon").click();
+    await page.locator("#section-messages-contact-moon > summary").click();
     await expect(page.locator("#nav-messages-unread")).toHaveCount(0);
-    await expect(page.locator("#conversation-moon .conversation-unread")).toHaveCount(0);
     await expect.poll(() => marked.some((ids) => ids.includes("msg-001"))).toBe(true);
     await expect.poll(() => regionText(page, "#message-status-msg-001")).toContain("Read");
   });
@@ -76,33 +69,34 @@ test.describe("messages conversations", () => {
     page,
   }) => {
     await openApp(page, { route: "messages" });
-    await expect.poll(async () => regionText(page, "#messages-byte-count")).toContain("0 /");
-    await page.locator("#messages-destination").fill("moon");
-    await page.locator("#messages-body").fill("first line");
-    await page.locator("#messages-body").press("Shift+Enter");
-    await page.locator("#messages-body").pressSequentially("second line");
-    await expect(page.locator("#messages-body")).toHaveValue("first line\nsecond line");
-    await expect.poll(async () => regionText(page, "#messages-byte-count")).not.toContain("0 /");
-    await expect(page.locator("#messages-send")).toBeEnabled();
-    await page.locator("#messages-body").press("Enter");
+    await expect.poll(async () => regionText(page, "#messages-byte-count-moon")).toContain("0 /");
+    await page.locator("#messages-body-moon").fill("first line");
+    await page.locator("#messages-body-moon").press("Shift+Enter");
+    await page.locator("#messages-body-moon").pressSequentially("second line");
+    await expect(page.locator("#messages-body-moon")).toHaveValue("first line\nsecond line");
+    await expect.poll(async () => regionText(page, "#messages-byte-count-moon")).not.toContain("0 /");
+    await expect(page.locator("#messages-send-moon")).toBeEnabled();
+    await page.locator("#messages-body-moon").press("Enter");
     await expect
       .poll(async () => regionText(page, "#notice-region"))
       .toMatch(/Message queued\. It will send when you are connected\./);
-    await expect(page.locator("#messages-body")).toHaveValue("");
+    await expect(page.locator("#messages-body-moon")).toHaveValue("");
     await expect(page.locator("#main-content")).toContainText("first line");
     await expect(page.locator("#main-content")).toContainText("second line");
   });
 
-  test("per-conversation drafts survive switching threads", async ({ page }) => {
+  test("per-contact drafts survive navigating away and back", async ({ page }) => {
     await openApp(page, { route: "messages" });
-    await page.locator("#messages-destination").fill("moon");
-    await page.locator("#messages-body").fill("draft for all");
-    await page.locator("#conversation-moon").click();
-    await expect(page.locator("#messages-body")).toHaveValue("");
-    await page.locator("#messages-body").fill("draft for moon");
-    await page.locator("#conversation-all").click();
-    await expect(page.locator("#messages-body")).toHaveValue("draft for all");
-    await page.locator("#conversation-moon").click();
-    await expect(page.locator("#messages-body")).toHaveValue("draft for moon");
+    await page.locator("#messages-body-moon").fill("draft for moon");
+    await page.evaluate(() => {
+      window.location.hash = "#/overview";
+    });
+    await expect(page.locator("#section-overview-status")).toBeVisible();
+    await page.evaluate(() => {
+      window.location.hash = "#/messages";
+    });
+    await expect(page.locator("#section-messages-contact-moon")).toHaveCount(1);
+    await openAllPageSections(page);
+    await expect(page.locator("#messages-body-moon")).toHaveValue("draft for moon");
   });
 });
