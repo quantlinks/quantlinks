@@ -2,6 +2,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { WorkspaceContactRecord, WorkspaceProfileRecord } from "./api";
 
+export interface ContactServiceDescriptor {
+  id: string;
+  kind: string;
+  label: string;
+  locator: string;
+  publishedAtMs: number;
+  expiresAtMs: number;
+  ownerDid: string;
+  sequence: number;
+}
+
 export interface Contact {
   peer: string;
   petname: string;
@@ -10,6 +21,7 @@ export interface Contact {
   verified: boolean;
   blocked: boolean;
   createdAtMs: number;
+  services: ContactServiceDescriptor[];
 }
 
 export interface SavedProfile {
@@ -33,6 +45,17 @@ export const CONTACT_ENDPOINTS_STORAGE_KEY = "quantlinks.ui.contact-endpoints.v1
 export const MESH_ENDPOINT_PATTERN = /^[0-9a-f]{32}$/;
 
 export const MAX_CONTACTS = 4096;
+export const MAX_CONTACT_SERVICES = 16;
+const SERVICE_KINDS = new Set([
+  "chat",
+  "file-transfer",
+  "site",
+  "media",
+  "vpn",
+  "plugin",
+  "gateway",
+  "other",
+]);
 export const MAX_PROFILES = 32;
 export const MAX_PROFILE_TOML_BYTES = 16_384;
 
@@ -337,6 +360,60 @@ export function removeContactEndpoint(peer: string, existing: Record<string, str
   return next;
 }
 
+function cleanServiceText(value: unknown, maxBytes: number): string {
+  if (typeof value !== "string") return "";
+  const cleaned = stripControlCharacters(value).trim();
+  if (cleaned.length === 0 || new TextEncoder().encode(cleaned).length > maxBytes) return "";
+  return cleaned;
+}
+
+function serviceFromRecord(value: unknown): ContactServiceDescriptor | null {
+  if (!isRecord(value)) return null;
+  const id = cleanServiceText(value["id"], 64);
+  const kindRaw = cleanServiceText(value["kind"], 32);
+  const label = cleanServiceText(value["label"], 64);
+  const locator = cleanServiceText(value["locator"], 256);
+  const ownerDid = cleanServiceText(value["owner_did"], 4096);
+  if (id.length === 0 || label.length === 0 || locator.length === 0 || ownerDid.length === 0) {
+    return null;
+  }
+  const kind = SERVICE_KINDS.has(kindRaw) ? kindRaw : "other";
+  const published =
+    typeof value["published_at_ms"] === "number" && Number.isFinite(value["published_at_ms"])
+      ? value["published_at_ms"]
+      : 0;
+  const expires =
+    typeof value["expires_at_ms"] === "number" && Number.isFinite(value["expires_at_ms"])
+      ? value["expires_at_ms"]
+      : 0;
+  const sequence =
+    typeof value["sequence"] === "number" && Number.isFinite(value["sequence"])
+      ? value["sequence"]
+      : 0;
+  return {
+    id,
+    kind,
+    label,
+    locator,
+    publishedAtMs: published,
+    expiresAtMs: expires,
+    ownerDid,
+    sequence,
+  };
+}
+
+function servicesFromValue(value: unknown): ContactServiceDescriptor[] {
+  if (!Array.isArray(value)) return [];
+  const services: ContactServiceDescriptor[] = [];
+  for (const item of value.slice(0, MAX_CONTACT_SERVICES)) {
+    const service = serviceFromRecord(item);
+    if (!service) continue;
+    if (services.some((entry) => entry.id === service.id)) continue;
+    services.push(service);
+  }
+  return services;
+}
+
 export function contactFromRecord(record: WorkspaceContactRecord): Contact | null {
   let peer: string;
   try {
@@ -371,6 +448,7 @@ export function contactFromRecord(record: WorkspaceContactRecord): Contact | nul
       typeof record.created_at_ms === "number" && Number.isFinite(record.created_at_ms)
         ? record.created_at_ms
         : Date.now(),
+    services: servicesFromValue(record.services),
   };
 }
 
@@ -477,6 +555,7 @@ export function loadContacts(): Contact[] {
           typeof record["createdAtMs"] === "number" && Number.isFinite(record["createdAtMs"])
             ? record["createdAtMs"]
             : Date.now(),
+        services: servicesFromValue(record["services"]),
       });
     }
     return contacts;

@@ -82,13 +82,15 @@ For a self-contained two-node example, see the
   previews. Transport exchange is configured under `[messaging]` /
   `[store_forward]` in Settings (daemon restart required for messaging
   transport changes).
-- **Contacts:** maintain a local address book in **People**, share a
+- **Contacts:** maintain an address book in **People**, share a
   `p2p://contact` link, add contacts from links or identifiers, compare a
-  safety number, mark verification locally, block/unblock, and jump to
-  Messages with a destination prefilled; contact names label message history
-  and the destination picker. Contacts, verification labels, and blocks are
-  local client reminders only: they grant no capabilities and do not replace
-  network-level policy. Review pending capability delegations as effect
+  safety number, mark verification locally, block/unblock, jump to Messages
+  with a destination prefilled, and inspect a contact's **Profile** for signed
+  service descriptors (chat, file transfer, hosted share links, media, VPN,
+  plugins) advertised through the peer/DHT layer. **Refresh services** updates
+  local and cached descriptors; expired descriptors are hidden. Contacts,
+  verification labels, and blocks are local reminders only: they grant no
+  capabilities and do not replace network-level policy. Review pending capability delegations as effect
   previews with provenance chain, scoped capabilities, expiry, and a developer
   disclosure for encodings/CIDs/byte ranges. **Revoke this delegation** blocks
   future use immediately. Raw tokens are never displayed.

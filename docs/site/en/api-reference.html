@@ -128,7 +128,7 @@
 <div class="table-wrap" role="region" aria-label="Scrollable table" tabindex="0"><table><thead><tr><th scope="col">RPC</th><th scope="col">Scope</th><th scope="col">Request</th><th scope="col">Response</th><th scope="col">Description</th></tr></thead><tbody>
 <tr><td><code>GetNodeStatus</code></td><td><code>session:read</code></td><td><code>GetNodeStatusRequest</code></td><td><code>NodeStatus</code></td><td>Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance.</td></tr>
 <tr><td><code>GetWorkspace</code></td><td><code>session:read</code></td><td><code>GetWorkspaceRequest</code></td><td><code>GetWorkspaceResponse</code></td><td>Read persisted local contacts, saved profiles, and pause intent.</td></tr>
-<tr><td><code>MutateContact</code></td><td><code>session:config</code></td><td><code>MutateContactRequest</code></td><td><code>MutateContactResponse</code></td><td>Upsert, verify, block, or remove a local contact preference record.</td></tr>
+<tr><td><code>MutateContact</code></td><td><code>session:config</code></td><td><code>MutateContactRequest</code></td><td><code>MutateContactResponse</code></td><td>Upsert, verify, block, remove, or refresh signed service descriptors for a local contact preference record.</td></tr>
 <tr><td><code>SaveProfile</code></td><td><code>session:config</code></td><td><code>SaveProfileRequest</code></td><td><code>SaveProfileResponse</code></td><td>Save or replace a validated local connection profile.</td></tr>
 <tr><td><code>DeleteProfile</code></td><td><code>session:config</code></td><td><code>DeleteProfileRequest</code></td><td><code>DeleteProfileResponse</code></td><td>Delete a saved local connection profile.</td></tr>
 <tr><td><code>SetConnectivityPaused</code></td><td><code>session:config</code></td><td><code>SetConnectivityPausedRequest</code></td><td><code>SetConnectivityPausedResponse</code></td><td>Persist connectivity pause intent and reason for fail-safe startup behavior.</td></tr>
@@ -522,11 +522,13 @@
 <h3 id="workloadtransitionevent"><code>WorkloadTransitionEvent</code></h3>
 <p>Fields: <code>workload_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>from_state</code>: <code>string</code>, <code>to_state</code>: <code>string</code>, <code>cause</code>: <code>string</code>.</p>
 <h3 id="workspacecontact"><code>WorkspaceContact</code></h3>
-<p>Fields: <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>note</code>: <code>string</code>, <code>verified</code>: <code>bool</code>, <code>blocked</code>: <code>bool</code>, <code>created_at_ms</code>: <code>uint64</code>.</p>
+<p>Fields: <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>note</code>: <code>string</code>, <code>verified</code>: <code>bool</code>, <code>blocked</code>: <code>bool</code>, <code>created_at_ms</code>: <code>uint64</code>, <code>services</code>: <code>repeated WorkspaceServiceDescriptor</code>.</p>
 <h3 id="workspaceinstalledplugin"><code>WorkspaceInstalledPlugin</code></h3>
 <p>Fields: <code>plugin_id</code>: <code>string</code>, <code>status</code>: <code>string</code>.</p>
 <h3 id="workspaceprofile"><code>WorkspaceProfile</code></h3>
 <p>Fields: <code>name</code>: <code>string</code>, <code>description</code>: <code>string</code>, <code>toml</code>: <code>string</code>, <code>updated_at_ms</code>: <code>uint64</code>.</p>
+<h3 id="workspaceservicedescriptor"><code>WorkspaceServiceDescriptor</code></h3>
+<p>Fields: <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>label</code>: <code>string</code>, <code>locator</code>: <code>string</code>, <code>published_at_ms</code>: <code>uint64</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>owner_did</code>: <code>string</code>, <code>sequence</code>: <code>uint64</code>.</p>
 <h3 id="workspacesharelink"><code>WorkspaceShareLink</code></h3>
 <p>Fields: <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>target</code>: <code>string</code>, <code>label</code>: <code>string</code>, <code>created_at_ms</code>: <code>uint64</code>, <code>expires_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="workspacesyncconflict"><code>WorkspaceSyncConflict</code></h3>
@@ -683,6 +685,7 @@
 <li><a class="toc-link toc-link-sub" href="#workspacecontact">WorkspaceContact</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspaceinstalledplugin">WorkspaceInstalledPlugin</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspaceprofile">WorkspaceProfile</a></li>
+<li><a class="toc-link toc-link-sub" href="#workspaceservicedescriptor">WorkspaceServiceDescriptor</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspacesharelink">WorkspaceShareLink</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspacesyncconflict">WorkspaceSyncConflict</a></li>
 <li><a class="toc-link toc-link-sub" href="#workspacesyncfolder">WorkspaceSyncFolder</a></li>

@@ -887,6 +887,17 @@ message ApplyFastPathRendezvousRequest {
   uint64 probe_timeout_ms = 6;
 }
 
+message WorkspaceServiceDescriptor {
+  string id = 1;
+  string kind = 2;
+  string label = 3;
+  string locator = 4;
+  uint64 published_at_ms = 5;
+  uint64 expires_at_ms = 6;
+  string owner_did = 7;
+  uint64 sequence = 8;
+}
+
 message WorkspaceContact {
   string peer = 1;
   string petname = 2;
@@ -895,6 +906,7 @@ message WorkspaceContact {
   bool verified = 5;
   bool blocked = 6;
   uint64 created_at_ms = 7;
+  repeated WorkspaceServiceDescriptor services = 8;
 }
 
 message WorkspaceProfile {

@@ -40,6 +40,7 @@ use net_config::{
     ConfigPlan, ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
 };
 use net_obs::{Redactor, SupportArtifact, SupportBundleDraft, collect_host_metrics};
+use net_overlay::{MAX_SERVICE_DESCRIPTORS, ServiceDescriptor, ServiceKind, SignedServiceCatalog};
 use net_supervisor::{
     BudgetGovernor, EmergencyStopHooks, HealthConfig, ResourceGovernor, RestartPolicy,
     WorkloadKind, WorkloadState, WorkloadSupervisor,
@@ -63,6 +64,7 @@ use crate::obs::{ObservabilityEvent, ObservabilityHook};
 use crate::policy::{PolicyEnforcer, PolicyEvaluation};
 use crate::resource::{ResourceRuntime, ResourceTransferStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
+use crate::service_directory::ServiceDirectory;
 use crate::support::SupportRuntime;
 use crate::telemetry::TelemetryRuntime;
 use crate::telemetry_ingest::TelemetryIngestRuntime;
@@ -134,6 +136,8 @@ pub struct DaemonState {
     host_metrics: Arc<Mutex<HostMetricsCache>>,
     /// Durable local contacts (local preference records only).
     contacts: Arc<Mutex<ContactStore>>,
+    /// Durable learned signed service catalogs and local catalog sequence.
+    service_directory: Arc<Mutex<ServiceDirectory>>,
     /// Durable local saved connection profiles.
     profiles: Arc<Mutex<ProfileStore>>,
     /// Persisted offline/pause connectivity intent.
@@ -369,6 +373,10 @@ impl DaemonState {
             Some(dir) => ProfileStore::open(dir)?,
             None => ProfileStore::default(),
         }));
+        let service_directory = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => ServiceDirectory::open(dir)?,
+            None => ServiceDirectory::default(),
+        }));
         let connectivity = Arc::new(Mutex::new(connectivity_store));
         let extras = Arc::new(Mutex::new(match state_dir {
             Some(dir) => WorkspaceExtrasStore::open(dir)?,
@@ -436,6 +444,7 @@ impl DaemonState {
             telemetry_ingest,
             host_metrics: Arc::new(Mutex::new(HostMetricsCache::default())),
             contacts,
+            service_directory,
             profiles,
             connectivity,
             extras,
@@ -694,6 +703,256 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
         Ok(guard.contacts().to_vec())
+    }
+
+    /// Builds current local service descriptors from role/config/share links.
+    fn local_service_descriptors_for(
+        &self,
+        identity: &net_crypto::SignatureKeyPair,
+        local_id: &str,
+        now_ms: u64,
+    ) -> Result<Vec<ServiceDescriptor>, DaemonError> {
+        let (media_enabled, vpn_enabled, plugins_enabled) = {
+            let inner = self.lock()?;
+            (
+                inner.config.media.ptt_enabled || inner.config.media.video_enabled,
+                inner.config.vpn.enabled,
+                inner.config.plugins.enabled,
+            )
+        };
+        let endpoint = net_mesh::EndpointId::from_public_key(identity.public_key().as_bytes())
+            .map_or_else(|_| local_id.to_string(), |id| id.to_string());
+        let mut descriptors = Vec::new();
+        descriptors.push(service_descriptor(
+            "chat",
+            ServiceKind::Chat,
+            "Messages",
+            local_id,
+            now_ms,
+            0,
+        )?);
+        descriptors.push(service_descriptor(
+            "file-transfer",
+            ServiceKind::FileTransfer,
+            "File transfer",
+            &endpoint,
+            now_ms,
+            0,
+        )?);
+        if media_enabled {
+            descriptors.push(service_descriptor(
+                "media",
+                ServiceKind::Media,
+                "Voice and video calls",
+                local_id,
+                now_ms,
+                0,
+            )?);
+        }
+        if vpn_enabled {
+            descriptors.push(service_descriptor(
+                "vpn",
+                ServiceKind::Vpn,
+                "Private VPN",
+                &endpoint,
+                now_ms,
+                0,
+            )?);
+        }
+        if plugins_enabled {
+            descriptors.push(service_descriptor(
+                "plugins",
+                ServiceKind::Plugin,
+                "Sandboxed plugins",
+                local_id,
+                now_ms,
+                0,
+            )?);
+        }
+        let share_links = {
+            let guard = self.extras.lock().map_err(|_| {
+                DaemonError::Operation(String::from("workspace extras lock poisoned"))
+            })?;
+            guard.share_links().to_vec()
+        };
+        for link in share_links {
+            if descriptors.len() >= MAX_SERVICE_DESCRIPTORS {
+                break;
+            }
+            if link.expires_at_ms != 0 && now_ms >= link.expires_at_ms {
+                continue;
+            }
+            let (kind, prefix) = match link.kind.as_str() {
+                "site" => (ServiceKind::Site, "site"),
+                "file" => (ServiceKind::FileTransfer, "file"),
+                _ => continue,
+            };
+            let label = if link.label.trim().is_empty() {
+                format!("{prefix} share")
+            } else {
+                link.label.clone()
+            };
+            let id = format!("{prefix}-{}", link.id);
+            descriptors.push(service_descriptor(
+                &id,
+                kind,
+                &label,
+                &format!("p2p://share/{}", link.id),
+                now_ms,
+                link.expires_at_ms,
+            )?);
+        }
+        Ok(descriptors)
+    }
+
+    /// Returns the local signed service catalog, minting or updating it if needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock, validation, signing, or persistence errors.
+    pub fn local_service_catalog(
+        &self,
+        now_ms: u64,
+    ) -> Result<Option<SignedServiceCatalog>, DaemonError> {
+        let identity = self
+            .mesh_link_identity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("identity lock poisoned")))?
+            .clone();
+        let Some(identity_key) = identity else {
+            return Ok(None);
+        };
+        let local_id = {
+            let inner = self.lock()?;
+            inner
+                .config
+                .node
+                .display_name
+                .clone()
+                .filter(|name| !name.trim().is_empty())
+                .unwrap_or_else(|| inner.role.key().to_string())
+        };
+        let descriptors = self.local_service_descriptors_for(&identity_key, &local_id, now_ms)?;
+        let mut directory = self
+            .service_directory
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("service directory lock poisoned")))?;
+        let catalog = directory.ensure_local_catalog(&identity_key, descriptors)?;
+        Ok(Some(catalog))
+    }
+
+    /// Verifies and records a signed service catalog DHT record from a peer.
+    ///
+    /// Returns the owner DID string. Stale/replayed sequences are rejected.
+    ///
+    /// # Errors
+    ///
+    /// Returns decode, signature, rollback, limit, lock, or persistence errors.
+    pub fn ingest_service_descriptor_record(&self, encoded: &[u8]) -> Result<String, DaemonError> {
+        let mut directory = self
+            .service_directory
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("service directory lock poisoned")))?;
+        directory.ingest_record(encoded)
+    }
+
+    /// Returns verified, unexpired service descriptors for a contact peer.
+    ///
+    /// Matches the local identity (DID, endpoint, or messaging id) or a learned
+    /// signed catalog by DID or identity-derived endpoint identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock, catalog building, or validation errors.
+    pub fn service_descriptors_for_peer(
+        &self,
+        peer: &str,
+        now_ms: u64,
+    ) -> Result<Vec<net_api::WorkspaceServiceDescriptor>, DaemonError> {
+        let trimmed = peer.trim();
+        let local_identity = self
+            .mesh_link_identity
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("identity lock poisoned")))?
+            .clone();
+        if let Some(identity) = &local_identity {
+            let local_did =
+                net_auth::DidKey::from_verifying_key(identity.public_key().clone()).to_did_string();
+            let local_endpoint =
+                net_mesh::EndpointId::from_public_key(identity.public_key().as_bytes())
+                    .map(|id| id.to_string())
+                    .ok();
+            let local_message_id = {
+                let inner = self.lock()?;
+                inner
+                    .config
+                    .node
+                    .display_name
+                    .clone()
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or_else(|| inner.role.key().to_string())
+            };
+            if trimmed == local_did
+                || local_endpoint.as_deref() == Some(trimmed.to_ascii_lowercase().as_str())
+                || trimmed == local_message_id
+            {
+                let Some(catalog) = self.local_service_catalog(now_ms)? else {
+                    return Ok(Vec::new());
+                };
+                return Ok(workspace_service_descriptors(&catalog, now_ms));
+            }
+        }
+        let directory = self
+            .service_directory
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("service directory lock poisoned")))?;
+        Ok(directory
+            .catalog_for_peer(trimmed)
+            .map_or_else(Vec::new, |catalog| {
+                workspace_service_descriptors(catalog, now_ms)
+            }))
+    }
+
+    /// Refreshes locally advertised and cached service descriptors for a contact.
+    ///
+    /// # Errors
+    ///
+    /// Returns contact lookup, lock, signing, or persistence errors.
+    pub fn refresh_contact_services(&self, peer: &str, now_ms: u64) -> Result<bool, DaemonError> {
+        if !self
+            .contacts_snapshot()?
+            .iter()
+            .any(|contact| contact.peer == peer.trim())
+        {
+            return Err(DaemonError::Operation(String::from("contact not found")));
+        }
+        let local = self.local_service_catalog(now_ms)?;
+        let learned = self
+            .service_directory
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("service directory lock poisoned")))?
+            .catalog_for_peer(peer)
+            .is_some();
+        Ok(local.is_some() || learned)
+    }
+
+    /// Maps one persisted contact plus discovered descriptors to its API record.
+    fn workspace_contact_with_services(
+        &self,
+        contact: ContactRecord,
+        now_ms: u64,
+    ) -> Result<net_api::WorkspaceContact, DaemonError> {
+        let services = self.service_descriptors_for_peer(&contact.peer, now_ms)?;
+        Ok(net_api::WorkspaceContact {
+            peer: contact.peer,
+            petname: contact.petname,
+            claimed_name: contact.claimed_name,
+            note: contact.note,
+            verified: contact.verified,
+            blocked: contact.blocked,
+            created_at_ms: contact.created_at_ms,
+            services,
+        })
     }
 
     /// Returns a snapshot of durable saved connection profiles.
@@ -3484,20 +3743,16 @@ impl ApiStateSource for DaemonState {
         reason = "workspace snapshot maps persisted contacts, profiles, extras, pause state, and installed plugins"
     )]
     fn get_workspace(&self) -> Result<net_api::GetWorkspaceResponse, ApiError> {
+        let now_ms = daemon_current_time_ms(self)?;
         let contacts = self
             .contacts_snapshot()
             .map_err(ApiError::from)?
             .into_iter()
-            .map(|contact| net_api::WorkspaceContact {
-                peer: contact.peer,
-                petname: contact.petname,
-                claimed_name: contact.claimed_name,
-                note: contact.note,
-                verified: contact.verified,
-                blocked: contact.blocked,
-                created_at_ms: contact.created_at_ms,
+            .map(|contact| {
+                self.workspace_contact_with_services(contact, now_ms)
+                    .map_err(ApiError::from)
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
         let profiles = self
             .profiles_snapshot()
             .map_err(ApiError::from)?
@@ -3630,6 +3885,9 @@ impl ApiStateSource for DaemonState {
                 true
             }
             "remove" => self.remove_contact(peer).map_err(ApiError::from)?,
+            "refresh_services" => self
+                .refresh_contact_services(peer, now_ms)
+                .map_err(ApiError::from)?,
             _ => {
                 return Err(ApiError::InvalidRequest(String::from(
                     "unsupported contact action",
@@ -3640,16 +3898,11 @@ impl ApiStateSource for DaemonState {
             .contacts_snapshot()
             .map_err(ApiError::from)?
             .into_iter()
-            .map(|contact| net_api::WorkspaceContact {
-                peer: contact.peer,
-                petname: contact.petname,
-                claimed_name: contact.claimed_name,
-                note: contact.note,
-                verified: contact.verified,
-                blocked: contact.blocked,
-                created_at_ms: contact.created_at_ms,
+            .map(|contact| {
+                self.workspace_contact_with_services(contact, now_ms)
+                    .map_err(ApiError::from)
             })
-            .collect();
+            .collect::<Result<Vec<_>, _>>()?;
         Ok(net_api::MutateContactResponse { changed, contacts })
     }
 
@@ -5160,6 +5413,67 @@ fn effective_store_forward(document: &ConfigDocument) -> StoreForwardConfig {
 }
 
 /// Computes local messaging identity and constrained-access preference.
+/// Builds one validated service descriptor or returns a daemon operation error.
+fn service_descriptor(
+    id: &str,
+    kind: ServiceKind,
+    label: &str,
+    locator: &str,
+    published_at_ms: u64,
+    expires_at_ms: u64,
+) -> Result<ServiceDescriptor, DaemonError> {
+    ServiceDescriptor::new(
+        clip_service_text(id, net_overlay::MAX_SERVICE_ID_BYTES),
+        kind,
+        clip_service_text(label, net_overlay::MAX_SERVICE_LABEL_BYTES),
+        clip_service_text(locator, net_overlay::MAX_SERVICE_LOCATOR_BYTES),
+        published_at_ms,
+        expires_at_ms,
+    )
+    .map_err(|error| DaemonError::Operation(format!("invalid service descriptor: {error}")))
+}
+
+/// Clips text to a UTF-8 boundary and cleans whitespace for wire descriptors.
+fn clip_service_text(text: &str, max_bytes: usize) -> String {
+    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.len() <= max_bytes {
+        return collapsed;
+    }
+    let mut out = String::new();
+    for ch in collapsed.chars() {
+        if out.len().saturating_add(ch.len_utf8()) > max_bytes {
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Maps a signed catalog into API service descriptors filtered by expiry.
+fn workspace_service_descriptors(
+    catalog: &SignedServiceCatalog,
+    now_ms: u64,
+) -> Vec<net_api::WorkspaceServiceDescriptor> {
+    let owner_did = catalog.identity().to_did_string();
+    let sequence = catalog.sequence();
+    catalog
+        .descriptors()
+        .iter()
+        .filter(|descriptor| !descriptor.is_expired(now_ms))
+        .map(|descriptor| net_api::WorkspaceServiceDescriptor {
+            id: descriptor.id.clone(),
+            kind: descriptor.kind.key().to_string(),
+            label: descriptor.label.clone(),
+            locator: descriptor.locator.clone(),
+            published_at_ms: descriptor.published_at_ms,
+            expires_at_ms: descriptor.expires_at_ms,
+            owner_did: owner_did.clone(),
+            sequence,
+        })
+        .collect()
+}
+
+/// Returns messaging local id, automatic E0 mode, and relay forwarding flag.
 fn messaging_settings(document: &ConfigDocument, role: NodeRole) -> (String, bool, bool) {
     let local_id = document
         .node

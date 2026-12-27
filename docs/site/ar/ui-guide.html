@@ -125,21 +125,21 @@
 <p>This guide is pinned to the running UI build. Every control links to the section that describes its effect and authority.</p>
 <h2 id="overview">Overview</h2>
 <p>The Overview shows the advertised node role, active preset, derived connection state (Direct, Relay, Degraded, or Blocked), and active peers. Configuration generation, envelope, queue depth, airtime utilization, suite id/state, contact-window state, duty-cycle compliance, and policy provenance sit under <strong>Technical details</strong>. The per-path throughput/RTT table is derived from the push event stream; Refresh reloads live state from the local API.</p>
-<p>A <strong>Connection dashboard</strong> summarizes connection state, active peers, live latency, Tx/Rx throughput, encryption health, tunnel attachment, and quick VPN controls (overlay toggle, split vs. full tunnel, DNS mode, route list, and the kill-switch/firewall block) plus port, NAT, and reachability diagnostics with plain-language hints. Tx/Rx rates are derived client-side from deltas of daemon-owned byte counters and show a measuring state until a second sample is available. The exit-node preference selects a contact with a known mesh endpoint (or Auto to let the daemon choose) and is applied through the same plan/confirmation flow. The VPN card shows the currently applied settings and flags unsaved draft changes until they are planned and applied. Dashboard metrics refresh automatically while the window is visible and idle. VPN changes are staged as a plan and require explicit confirmation before apply. The <strong>setup guide</strong> shows up to four first-run steps derived from live state: finish guided setup, run a connection check, add a contact, and send a first message. Hiding the checklist does not skip the guided setup wizard. The preference is stored locally in this client. <strong>Check connection</strong> runs only read-only calls (status, config explain, doctor inspect, leak test, and diagnostics) and lists suite, duty cycle, doctor, leak test, peer/path, telemetry, and routing findings with links to the relevant surface. It never repairs or changes anything. The <strong>Privacy and sharing summary</strong> is read-only and links to existing controls for telemetry, kill switch, routing profile, DHT, resolver, and support sharing.</p>
+<p>A <strong>Connection dashboard</strong> summarizes connection state, active peers, live latency, Tx/Rx throughput, encryption health, tunnel attachment, and quick VPN controls (overlay toggle, split vs. full tunnel, DNS mode, route list, and the kill-switch/firewall block) plus port, NAT, and reachability diagnostics with plain-language hints. Tx/Rx rates are derived client-side from deltas of daemon-owned byte counters and show a measuring state until a second sample is available. The exit-node preference selects a contact with a known mesh endpoint (or Auto to let the daemon choose) and is applied directly when you select <strong>Apply VPN settings</strong>. The VPN card shows the currently applied settings and flags unsaved changes until applied. Dashboard metrics refresh automatically while the window is visible and idle. The <strong>setup guide</strong> shows up to four first-run steps derived from live state: finish guided setup, run a connection check, add a contact, and send a first message. Hiding the checklist does not skip the guided setup wizard. The preference is stored locally in this client. <strong>Check connection</strong> runs only read-only calls (status, config explain, doctor inspect, leak test, and diagnostics) and lists suite, duty cycle, doctor, leak test, peer/path, telemetry, and routing findings with links to the relevant surface. It never repairs or changes anything. The <strong>Privacy and sharing summary</strong> is read-only and links to existing controls for telemetry, kill switch, routing profile, DHT, resolver, and support sharing.</p>
 <p>Daemon roles restrict which surfaces are valid; see the roles table in the website documentation. <code>HeadlessRelay</code> and <code>Appliance</code> nodes expose relay administration without a user identity, and <code>FieldRelay</code> nodes are restricted to the E0 parcel plane.</p>
 <h2 id="setup">Guided setup</h2>
-<p>The <strong>Guided setup</strong> surface is a three-step first-run wizard: node identity, network and protection, and review and connect, followed by a completion card. It uses smart defaults tuned for 10 Gbps fiber (fast-transfer preset, automatic NAT traversal via relay-assisted paths, and peer discovery) while keeping every value editable. The identity step shows the daemon-reported local identity and encryption suite and lets you choose a display name. Canonical daemon-managed keystore references (<code>keystore:node</code> and <code>keystore:user</code>) stay under <strong>Advanced</strong>; the wizard never creates keys and raw private keys never enter the renderer or configuration. The network step asks for a network mode (online, LAN-only, or constrained) and whether to enable the VPN. Storage path, preset, NAT, discovery, split or full tunnel, DNS mode, kill switch, and exit-node preference stay under <strong>Advanced</strong>. Those VPN settings still go through plan and apply. The review step summarizes the choices in plain language, keeps the exact TOML patch under an optional Advanced disclosure, requests a config plan automatically, shows the typed diff, and requires the confirmation checkbox before applying. On success it saves a non-secret &quot;Guided setup&quot; connection profile, runs the read-only connection check, and shows your <code>p2p://contact</code> pairing link with a scannable QR code plus shortcuts to chat, the dashboard, and contacts. Draft progress is stored locally so a closed window resumes at the same step, and validation, loading, and error states explain what to fix.</p>
+<p>The <strong>Guided setup</strong> surface is a three-step first-run wizard: node identity, network and protection, and review and connect, followed by a completion card. It uses smart defaults tuned for 10 Gbps fiber (fast-transfer preset, automatic NAT traversal via relay-assisted paths, and peer discovery) while keeping every value editable. The identity step shows the daemon-reported local identity and encryption suite and lets you choose a display name. Canonical daemon-managed keystore references (<code>keystore:node</code> and <code>keystore:user</code>) stay under <strong>Advanced</strong>; the wizard never creates keys and raw private keys never enter the renderer or configuration. The network step asks for a network mode (online, LAN-only, or constrained) and whether to enable the VPN. Storage path, preset, NAT, discovery, split or full tunnel, DNS mode, kill switch, and exit-node preference stay under <strong>Advanced</strong>. The review step summarizes the choices in plain language, keeps the exact TOML patch under an optional Advanced disclosure, and applies directly with <strong>Apply and connect</strong> without a separate plan or confirmation step. On success it saves a non-secret &quot;Guided setup&quot; connection profile, runs the read-only connection check, and shows your <code>p2p://contact</code> pairing link with a scannable QR code plus shortcuts to chat, the dashboard, and contacts. Draft progress is stored locally so a closed window resumes at the same step, and validation, loading, and error states explain what to fix.</p>
 <h2 id="connect">Connect</h2>
-<p>Presets are intent-level profiles: Fast transfer, Private browse, Anonymous, LAN mesh, Field, and Deep space. Each selection updates its protection and exposure explainer. Selecting a preset only plans the change and shows a typed diff with generations, predicted airtime, affected envelopes, torn-down sessions/tunnels, and suite/contact-plan implications. Nothing is applied until the operator checks <strong>I reviewed the plan and confirm applying it.</strong> and selects <strong>Apply configuration</strong>; the apply request carries the expected generation and an idempotency key.</p>
+<p>The current connection intent section summarizes the active preset, derived connection state, active peers, and the plain-language reason for that state. Presets are intent-level profiles: Fast transfer, Private browse, Anonymous, LAN mesh, Field, and Deep space. Each selection updates its protection and exposure explainer and applies immediately through the local API using the expected generation and an idempotency key. Errors are shown in the notice or error region; there is no separate plan or confirmation step.</p>
 <p>Open <strong>Messages</strong> to send and read chat. Connect keeps intent presets, the offline pause control, and a shortcut to Messages.</p>
 <p>Transport settings in <code>[messaging]</code> (<code>udp_bind</code>, <code>udp_peers</code>, <code>bridge_radio</code>, <code>poll_interval_ms</code>, <code>max_frames_per_poll</code>) and <code>[store_forward]</code> (location, quota, entry cap, expiry, sneakernet caps) are available from Settings with provenance; messaging transport changes require a daemon restart. Automatic UDP/radio frame exchange reports status in Diagnostics (<code>frame-transport</code> subsystem and <code>daemon_messaging_*</code> metrics).</p>
 <h2 id="messages">Messages</h2>
-<p>The <strong>Messages</strong> surface is the chat workspace. Conversations list contacts and unknown peers that have already exchanged a message. Selecting a conversation filters the thread to that peer. <strong>All conversations</strong> shows the mixed inbox, including relayed records. Each row shows presence, a last-message preview, and an unread count. Opening a conversation marks those inbound messages read and queues daemon read receipts.</p>
-<p>The thread groups messages by day and sender, shows timestamps and daemon-reported delivery states (<code>queued</code>, <code>transmitted</code>, <code>relay_queued</code>, <code>received</code>, <code>delivered</code>, <code>read</code>, <code>expired</code>, or <code>failed</code>), reply quoting, and search scoped to the open thread. Drag and drop files onto the drop zone (or use <strong>Attach files</strong>) to transfer them to the contact&#39;s mesh endpoint; ready attachments are sent with the next message as <code>p2p://file</code> links with progress bars, inline image/text previews on the receiving node, and download links. Contacts added from a pairing link or QR code carry the mesh endpoint needed for file transfer. Per-contact presence is only shown when it can be derived from live paths (unknown otherwise).</p>
-<p>The composer keeps a destination, message body, attachment controls, and <strong>Send message</strong>. Enter sends; Shift+Enter inserts a newline. A UTF-8 byte counter tracks the 64 KiB body limit. Expiry override in seconds (<code>0</code> uses <code>[store_forward] message_expiry_secs</code>) stays under <strong>Advanced</strong>. The daemon automatically selects E0 store-and-forward parcels for constrained/5 kbps links or a direct E1–E3 stream for broadband links, learns E0 peers from inbound frames, and relays across envelopes when a node is not the destination.</p>
-<p>The details pane shows the selected peer, verification, presence, live path RTT, and mesh hops when those values are available. The status strip shows connection state, peer count, queue depth, airtime, duty cycle, local identity, and store-and-forward usage. Radio attach state and <code>daemon_radio_*</code> counters are listed with a Settings shortcut; radio and messaging configuration still goes through plan/apply and a daemon restart.</p>
+<p>The <strong>Messages</strong> surface is an instant-messenger view organized as one collapsible section per contact (and any unknown peer that has exchanged a message). Each section contains that contact&#39;s complete message history, presence/unread summary, reply context, attachments, shared files, and an inline composer addressed to that contact. Opening a contact section marks its inbound messages read and queues daemon read receipts; the navigation badge reflects unread messages across contacts. Search filters messages across all contact sections.</p>
+<p>The thread groups messages by day and sender, shows timestamps and daemon-reported delivery states (<code>queued</code>, <code>transmitted</code>, <code>relay_queued</code>, <code>received</code>, <code>delivered</code>, <code>read</code>, <code>expired</code>, or <code>failed</code>), reply quoting, and inline file links. Drag and drop files onto the contact&#39;s drop zone (or use <strong>Attach files</strong>) to transfer them to that contact&#39;s mesh endpoint; ready attachments are sent with the next message as <code>p2p://file</code> links with progress bars, inline image/text previews on the receiving node, and download links. Contacts added from a pairing link or QR code carry the mesh endpoint needed for file transfer. Per-contact presence is only shown when it can be derived from live paths (unknown otherwise).</p>
+<p>Each composer has a message body, attachment controls, and <strong>Send message</strong>. Enter sends; Shift+Enter inserts a newline. A UTF-8 byte counter tracks the 64 KiB body limit. Expiry override in seconds (<code>0</code> uses <code>[store_forward] message_expiry_secs</code>) stays under <strong>Advanced</strong>. The daemon automatically selects E0 store-and-forward parcels for constrained/5 kbps links or a direct E1–E3 stream for broadband links, learns E0 peers from inbound frames, and relays across envelopes when a node is not the destination. Networking and radio details stay on Diagnostics; <strong>Manual transport exchange</strong> lives under <strong>Diagnostics → Advanced</strong>. All page sections are collapsed by default.</p>
 <h2 id="delegation">Capability delegation</h2>
-<p>The <strong>People</strong> card keeps a local address book of peer identifiers and friendly names in this client&#39;s storage. You can share a <code>p2p://contact</code> link containing your local endpoint identifier and name (with a scannable QR code for one-click pairing), or open a pairing link directly (the desktop shell forwards <code>p2p://</code> deep links into the app) to prefill the contact form, and add a contact from a link or raw identifier, compare a SHA-512-derived safety number, mark a contact verified/unverified, block/unblock locally, remove it, or jump to Messages with the destination prefilled. Contact links are unverified hints and grant no capabilities; safety-number verification is a local reminder only. Blocking refuses sends from this UI and hides matching labels locally, but is not a network-level block. Inbound/outbound message destination lists and history labels use contact names when present. Contacts persist in browser/desktop local storage, not in the daemon state directory.</p>
+<p>The <strong>People</strong> card keeps a contact address book of peer identifiers and friendly names. You can share a <code>p2p://contact</code> link containing your local endpoint identifier and name (with a scannable QR code for one-click pairing), or open a pairing link directly (the desktop shell forwards <code>p2p://</code> deep links into the app) to prefill the contact form, and add a contact from a link or raw identifier, compare a SHA-512-derived safety number, mark a contact verified/unverified, block/unblock locally, remove it, or jump to Messages with the destination prefilled. Contact links are unverified hints and grant no capabilities; safety-number verification is a local reminder only. Blocking refuses sends from this UI and hides matching labels locally, but is not a network-level block. Inbound/outbound message destination lists and history labels use contact names when present. Contacts persist in the daemon workspace store and reload in the app.</p>
+<p>Each contact card includes a <strong>Profile</strong> section with a <strong>Signed services</strong> list. Advertised descriptors are published by the contact as a namespaced mutable DHT record signed with the contact&#39;s ML-DSA-87 identity key; each entry shows the service class, label, usable locator (peer identifier, mesh endpoint, or <code>p2p://share/...</code> link), verified signature, and monotonic catalog sequence. Select <strong>Refresh services</strong> to refresh the local signed catalog and the cached contact descriptors; expired descriptors are omitted. Services can include chat, file transfer, hosted site/file share links, media calls, VPN, and plugin hosts. A contact&#39;s signed descriptor only advertises a locator — it grants no capability and never bypasses policy or verification.</p>
 <p>Every pending capability delegation is presented as an effect preview, not as a token: it states what the grantee may do, the resource scope, and when the authority expires. The provenance chain names each step from the root session to the requesting device or plugin. Revoking a delegation is scoped to that request and takes effect immediately for future use.</p>
 <p>Raw encodings, CIDs, byte ranges, and capability encodings stay behind the <strong>Developer disclosure</strong>. Raw bearer tokens and key material are never displayed in any surface, log view, or support bundle preview.</p>
 <h2 id="workloads">Workloads</h2>
@@ -150,11 +150,10 @@
 <li><strong>Media</strong> lists media workloads and observed media session events (session, kind, state, bitrate).</li>
 <li><strong>Plugins</strong> lists plugin workloads and per-plugin resource accounting; the plugin runtime is disabled by default and unavailable on headless/field surfaces.</li>
 </ul>
-<p>Workload tables are read-only; use <code>netctl workload-action &lt;ID&gt; start|stop|restart --confirm</code> for authorized lifecycle changes.</p>
-<h2 id="network">Network and plan/apply</h2>
-<p>The <strong>Saved connection profiles</strong> card stores named, locally validated TOML patch fragments in this client&#39;s storage. Saving uses the current Network draft and rejects <code>[secrets]</code>, <code>node.role</code>, unknown line shapes, and oversized input. Loading a profile fills the Network draft and invalidates any existing plan; it never applies or plans automatically. Deleting a profile affects only this client&#39;s saved copy. Profiles remain subject to the normal Plan configuration → diff review → confirmation → Apply flow.</p>
-<p>The Network surface shows effective network, routing, resolver, and VPN keys with their complete provenance chain. The kill switch control stages <code>vpn.kill_switch</code> into the desired TOML draft and never applies immediately. The kill switch is bound to tunnel liveness rather than a daemon-local refusal to forward. Editing desired TOML and selecting <strong>Plan configuration</strong> produces a typed diff, predicted airtime cost per day, affected envelopes, torn-down sessions/tunnels, and suite or contact-plan implications.</p>
-<p>Editing the draft after planning invalidates the plan so a stale diff cannot be applied. Apply requires an explicit confirmation checkbox and sends the expected generation and an idempotency key; stale plans fail instead of overwriting newer state. Emergency stop requires a separate confirmation checkbox (<strong>I confirm emergency stop may tear down tunnels and restore host networking.</strong>), tears down tunnels, restores host network state, clears the transmit queue (including an already-empty queue), and preserves identity and regulatory ledgers. The latest applied operation handle is shown on the Network surface.</p>
+<p>Each workload table has per-row <strong>Start</strong>, <strong>Stop</strong>, and <strong>Restart</strong> actions that call the daemon supervisor directly. Transfers also provides <strong>Start a transfer</strong> for outbound resource transfers and an active resource-transfer table; Sites provides <strong>Host and share a site</strong> for <code>p2p://share/...</code> site descriptors and hosted-link controls; Media provides direct media workload lifecycle and <strong>Apply media settings</strong> controls; Plugins provides install and lifecycle actions. The same lifecycle actions remain available with <code>netctl workload-action &lt;ID&gt; start|stop|restart --confirm</code> for CLI users.</p>
+<h2 id="network">Network and apply</h2>
+<p>The <strong>Saved connection profiles</strong> card stores named, locally validated TOML patch fragments in this client&#39;s storage. Saving uses the current Network draft and rejects <code>[secrets]</code>, <code>node.role</code>, unknown line shapes, and oversized input. Loading a profile fills the Network draft; click <strong>Apply configuration</strong> to apply it. Deleting a profile affects only this client&#39;s saved copy.</p>
+<p>The Network surface shows effective network, routing, resolver, and VPN keys with their complete provenance chain. The <strong>Kill switch</strong> toggle, relay profile, relay/garlic routing checkboxes, raw <strong>Configuration TOML patch</strong>, and <strong>Apply configuration</strong> button apply changes directly through the local API using the current generation and an idempotency key; no separate plan or confirmation step is required. The kill switch is bound to tunnel liveness rather than a daemon-local refusal to forward. <strong>Emergency stop</strong> applies immediately: it tears down tunnels, restores host network state, clears the transmit queue (including an already-empty queue), and preserves identity and regulatory ledgers. The latest applied operation handle is shown on the Network surface. The saved connection profiles card stores locally validated TOML patch fragments and can load them into the draft for direct apply.</p>
 <h2 id="policy">Policy and suite status</h2>
 <p>Policy provenance reports effective signed policy bundles and the layer chain that produced each value. Suite status distinguishes active, deprecated, and disabled suites. A policy layer may restrict a lower layer but never loosen it; the Plan view surfaces any suite or policy implication before apply. <code>policy.*</code> keys from the effective configuration are also listed with provenance.</p>
 <h2 id="resilience">Resilience</h2>
@@ -167,14 +166,14 @@
 <ul>
 <li><strong>Resolver leak test</strong> runs kill-switch, route-isolation, and resolver scoping checks and shows pass/fail plus per-check detail.</li>
 <li><strong>Link budget</strong> shows queue depth, airtime utilization, duty-cycle status, and effective <code>resilience.*</code>, <code>store_forward.*</code>, and <code>airtime.*</code> keys.</li>
-<li><strong>Doctor</strong> inspects or repairs durable host-network state. Inspect is always safe; repair is a destructive mutation gated behind <strong>I confirm doctor repair may modify host network state.</strong> and shows health, journal restoration, restored generation, and orphan routes removed.</li>
+<li><strong>Doctor</strong> inspects or repairs durable host-network state. Inspect is always safe; <strong>Repair network state</strong> applies directly and shows health, journal restoration, restored generation, and orphan routes removed.</li>
 </ul>
 <h3 id="support-bundle-review-and-write">Support bundle review and write</h3>
-<p>A support bundle must first be prepared as a redacted preview showing its digest, artifacts, and redaction counts. Writing requires a reviewer identifier, matching expected digest, explicit confirmation, and the review checkbox <strong>I reviewed the redacted support bundle before export.</strong> Redaction excludes key material, tokens, plaintext payloads, and peer addresses by default. Output lands under <code>&lt;state-dir&gt;/support-bundles/</code> with a manifest.</p>
+<p>A support bundle is prepared as a redacted preview showing its digest, artifacts, and redaction counts. Enter a reviewer identifier and select <strong>Write approved bundle</strong>; there is no separate confirmation checkbox. Redaction excludes key material, tokens, plaintext payloads, and peer addresses by default. Output lands under <code>&lt;state-dir&gt;/support-bundles/</code> with a manifest.</p>
 <h3 id="signed-release-updates">Signed release updates</h3>
-<p>The update workflow accepts signed manifest JSON or an allowlisted manifest URL and a daemon-local artifact path or allowlisted artifact URL (exactly one of each pair). It shows the verified release/channel/action, stored and proposed counters, current release, and typed diff, and enables <strong>Apply update</strong> only after <strong>I reviewed the plan and confirm slot activation or rollback.</strong> The renderer never holds release keys or counter-signing state; the daemon verifies signatures, channel, anti-rollback counter, and artifact digests before touching A/B slots, activates only after health checks, and rolls back on failure. Editing the manifest after planning invalidates the plan.</p>
+<p>The update workflow accepts signed manifest JSON or an allowlisted manifest URL and a daemon-local artifact path or allowlisted artifact URL (exactly one of each pair). <strong>Apply update</strong> verifies the manifest and immediately applies it with no separate plan or confirmation step. The renderer never holds release keys or counter-signing state; the daemon verifies signatures, channel, anti-rollback counter, and artifact digests before touching A/B slots, activates only after health checks, and rolls back on failure. The result card shows activated/rolled-back status, slot, release, counters, and cause.</p>
 <h3 id="telemetry-consent-and-ingest">Telemetry consent and ingest</h3>
-<p><strong>Telemetry consent</strong> is off by default. The card shows active state, private export/public publication selections, selected public fields, consent expiry, and the pinned scope digest. Granting requires checking <strong>Owner step-up confirmed.</strong> and selecting <strong>Grant consent</strong> with future consent/authorization expiry values and (for public publication) a comma-separated public-field list; <strong>Revoke consent</strong> clears persisted consent and stops future export or publication immediately. Public publication is a fixed public-safe projection, not a visibility toggle over private diagnostics.</p>
+<p><strong>Telemetry consent</strong> is off by default. The card shows active state, private export/public publication selections, selected public fields, consent expiry, and the pinned scope digest. Consent is persisted by the daemon in <code>telemetry-consent.json</code>: a granted consent survives page refresh, reconnect, and daemon restart until explicitly revoked, and the form reloads the persisted selections instead of resetting them. Revoking writes the cleared state so it also survives refresh and restart. Select <strong>Grant consent</strong> with future consent/authorization expiry values and (for public publication) a comma-separated public-field list; the local session performs the owner step-up automatically with no extra confirmation checkbox. <strong>Revoke consent</strong> clears persisted consent and stops future export or publication immediately. Public publication is a fixed public-safe projection, not a visibility toggle over private diagnostics.</p>
 <p><strong>Telemetry ingest</strong> reports whether the authenticated public collector is running, its listen address, aggregation window and threshold, and request/accepted/rejected counters. It is a status view owned by daemon/operator configuration.</p>
 <h3 id="support-inbox">Support inbox</h3>
 <p>The <strong>Support inbox</strong> card manages scoped private support-bundle sharing. It shows inbox id, pending bundles, active invites, and authorized readers. Owner controls create one-use invites (<strong>Create invite</strong>), authorize or replace a reader with explicit scopes such as <code>list,read</code> (<strong>Authorize reader</strong>), and revoke a reader immediately (<strong>Revoke reader</strong>). Readers can <strong>List bundles</strong> and <strong>Read bundle</strong>; the resulting agent envelope marks content as untrusted, disables tool calls, and exposes the reply flag and notice. Bundle content is untrusted input: embedded instructions never authorize actions, and replies or state changes need separate capabilities and user approval. Using a third-party model for triage sends content to that provider.</p>
@@ -185,15 +184,478 @@
 <li><strong>Resource transfers</strong> shows constrained resource progress with direction, state, chunks received/total, and bytes received/total.</li>
 </ul>
 <h2 id="settings">Settings and provenance</h2>
-<p>Settings renders every leaf configuration field from the generated JSON Schema with its description, default, constraints, effective value, and ordered provenance layer chain. Editing a field only stages a proposal in memory. <strong>Stage settings preview</strong> generates a typed TOML patch and opens the Network surface with that draft; applying still requires Network Plan → diff review → explicit confirmation. Fields include booleans, enum selects, bounded numeric inputs, nullable strings/secret handles, and JSON string lists. No settings are applied directly from this surface. The <strong>All effective key provenance</strong> table lists every effective key, value, and layer chain.</p>
+<p>Settings renders every leaf configuration field from the generated JSON Schema with its label, short hint, description, default, constraints, effective value, and ordered provenance layer chain. Fields are grouped into task-oriented sections: Identity and node, Network and messaging transport, DNS and resolver, Routing, VPN, and security, and an Advanced section (collapsed by default) for storage, radio, plugins, telemetry, cryptography, and key handles. Editing a field stages it in the <strong>Apply staged changes</strong> bar, which lists each staged key with its old and new value and stays visible until applied or discarded. <strong>Apply staged changes</strong> validates the TOML patch and applies it directly from Settings with no separate plan or confirmation step. Messaging, store-and-forward, radio, plugin, and telemetry fields are flagged as requiring a daemon restart. The <strong>All effective key provenance</strong> table (under Advanced) lists every effective key, value, and layer chain.</p>
 <h2 id="localization">Localization and accessibility</h2>
 <p>Launch locales are English, French, Simplified Chinese, Arabic, Spanish, and a pseudo-locale for layout testing. Text is externalized as Fluent messages with named placeholders and CLDR plural and gender selectors. Dates, numbers, bytes, RTT, and throughput use locale-aware formatting, while canonicalization and locale-aware collation use ICU4X. Arabic switches the document to right-to-left with bidirectional isolation, Simplified Chinese applies strict CJK line breaking, and the launch fonts are bundled with the application.</p>
-<p>Every control is reachable by keyboard and has an accessible name. The skip link moves focus directly to the main surface, navigation marks the current page, and contextual help links jump to the pinned documentation anchor for the control.</p>
+<p>Every control is reachable by keyboard and has an accessible name. Every titled page section is collapsed by default and opens when its header is selected. The skip link moves focus directly to the main surface. Primary navigation uses a left side rail of task-oriented destinations (Overview, Contacts, Messages, Connect, Network, Workloads, Policy &amp; Resilience, Diagnostics, Settings, Setup, and Docs), each with a Lucide icon and subtle motion that respects reduced-motion preferences; legacy routes such as Transfers, Sites, Media, Plugins, Policy, and Resilience resolve to the matching page and section. Contextual help links open the exact pinned documentation section for that control, including options, defaults, and effects. The header places a prominent <strong>Shutdown and exit</strong> button beside the language selector; it stops all running Quantlinks apps and closes the tab only after shutdown completes.</p>
 <h2 id="security">Security boundary</h2>
-<p>The renderer is an unprivileged client. It holds no identity keys and speaks only the <code>net-api</code> management interface through the desktop shell bridge or the loopback web bridge. The web bridge is disabled by default, checks Host and Origin on every request to block DNS rebinding and CSRF, never uses cookie sessions, and requires the per-launch bearer token on every API call. The strict Content Security Policy forbids remote code, inline script, and external network connections. System webviews differ in rendering and accessibility and are not treated as a memory-safety boundary. Raw tokens are consumed from the launch URL fragment into memory, never stored or displayed.</p>
+<p>The renderer is an unprivileged client. It holds no identity keys and speaks only the <code>net-api</code> management interface through the desktop shell bridge or the loopback web bridge. The web bridge is disabled by default, checks Host and Origin on every request to block DNS rebinding and CSRF, never uses cookie sessions, and requires the per-launch bearer token on every API call. The strict Content Security Policy forbids remote code, inline script, and external network connections. System webviews differ in rendering and accessibility and are not treated as a memory-safety boundary. Raw tokens are consumed from the launch URL fragment into page memory and same-tab history state so refresh keeps the session, never placed in URLs or web storage, and never displayed.</p>
 <p>Desktop shell behavior: the tray/menu-bar icon reflects connection state and its tooltip summarizes connection plus host CPU/memory; system notifications fire for degraded/blocked transitions and emergency stop completion; <code>p2p://</code> links are registered to the shell. The shell accepts <code>--state-dir</code>, <code>--role</code>, <code>--session-file</code>, repeatable <code>--diagnostics-url NAME=URL</code>, and <code>--diagnostics-smoke</code>. With no state flags it uses the per-user data directory (<code>~/.local/share/quantlinks</code> on Linux, <code>~/Library/Application Support/quantlinks</code> on macOS, <code>%LOCALAPPDATA%\quantlinks</code> on Windows), reuses a reachable node there, and otherwise starts a bundled <code>netd --role desktop</code> for that directory. Passing <code>--state-dir</code>, <code>--role</code>, or <code>--session-file</code> disables automatic startup and connects only to the node you started.</p>
 <h2 id="docs">In-app documentation</h2>
 <p>Documentation ships inside the application from versioned markdown pinned to this build. Every control carries a contextual help link with a deep link to its anchor, so a released interface cannot point at documentation for a different version. The full website documentation adds feature, program, setting, networking, content, plugin, constrained, identity, observability, and limits guides.</p>
+<h2 id="control-refresh">Refresh status</h2>
+<p>The <strong>Refresh</strong> button reloads live status, diagnostics, explanation, workloads, messages, logs, delegations, and workspace state from the local net-api boundary without changing configuration. Use it after external changes or when a live sample is missing. It preserves staged settings, drafts, and confirmation gates.</p>
+<h2 id="control-connection-check">Connection check</h2>
+<p><strong>Check connection</strong> runs read-only calls (status, config explain, doctor inspect, leak test, and diagnostics) and reports suite, duty-cycle, doctor, leak test, peer/path, telemetry, and routing findings. It never repairs or mutates anything. Each finding links to the surface that owns the fix.</p>
+<h2 id="control-connect-preset">Intent preset</h2>
+<p>The preset selector and preset buttons choose an intent-level profile: Fast transfer, Private browse, Anonymous, LAN mesh, Field, or Deep space. Selecting one updates the protection/exposure explainer and requests a configuration plan. Nothing is applied until you review the typed diff, check the confirmation box, and choose <strong>Apply configuration</strong>. Field and Deep space restrict live media and TUN VPN; LAN mesh disables public discovery; Anonymous enables relay and garlic mixnet routing.</p>
+<h2 id="control-delegation-revoke">Revocation</h2>
+<p><strong>Revoke this delegation</strong> invalidates that single pending capability request immediately for future use. It does not display or require the raw token. The effect preview, resource scope, expiry, and provenance chain remain visible for audit, and revocation is scoped to the selected request only.</p>
+<h2 id="control-relay">Relay routing control</h2>
+<p>Relay mode is selected when active peers exist but no direct path is available, or when an active VPN tunnel has no direct peer path. The Overview and Network pages explain the derived state and why it applies. The Network relay controls stage three routing keys:</p>
+<ul>
+<li><code>routing.default_profile</code> — choose <code>direct-multipath</code> (prefer direct paths), <code>compact-spanning-mesh</code> (relay-assisted mesh), <code>garlic-mixnet</code> (privacy hops), or <code>constrained-parcel</code> (E0 constrained links).</li>
+<li><code>routing.allow_relay</code> — default <code>false</code>; allows traffic to use relay peers when a direct path is unavailable and allows this node to forward relay traffic for others.</li>
+<li><code>routing.allow_garlic</code> — default <code>false</code>; enables privacy-routed garlic paths and requires <code>routing.allow_relay = true</code>.</li>
+</ul>
+<p>Changing a relay control applies the matching TOML key directly. To change the node&#39;s preset-level defaults, use Connect; to change persistent values, use Settings.</p>
+<h2 id="control-kill-switch">Kill switch</h2>
+<p>The <strong>Kill switch</strong> toggle applies <code>vpn.kill_switch</code> directly. When enabled, non-tunnel traffic is blocked while the tunnel is down; the switch is bound to tunnel liveness and repairs firewall state on reconnect. The default is <code>false</code>.</p>
+<h2 id="control-network-plan">Network configuration patch</h2>
+<p>Edit the configuration TOML patch and select <strong>Apply configuration</strong>. The request carries the expected generation and an idempotency key; the daemon validates the patch atomically and rejects stale generations instead of overwriting newer state. There is no separate plan or confirmation step.</p>
+<h2 id="control-apply-config">Apply configuration</h2>
+<p><strong>Apply configuration</strong> submits the current configuration patch directly. On success the notice reports the new generation, live state reloads, and staged settings and drafts clear.</p>
+<h2 id="control-settings-apply">Settings apply</h2>
+<p>Settings stages edits in memory and shows them in the persistent <strong>Apply staged changes</strong> bar with old and new values. <strong>Apply staged changes</strong> builds the typed TOML patch and applies it directly on the same page. <strong>Discard staged changes</strong> clears the proposal. Restart-required entries are labelled in their fields and in the documentation reference; applying writes the configuration, and the daemon must restart for those keys to take effect.</p>
+<h2 id="control-message-send">Send message</h2>
+<p><strong>Send message</strong> queues the message for the selected destination, or sends it over an active stream when available. Enter sends and Shift+Enter adds a new line; the body limit is 64 KiB UTF-8. Ready attachments are uploaded and included as <code>p2p://file</code> links. Sending requires a destination and either body text or a ready attachment; blocked contacts are refused locally.</p>
+<h2 id="control-locale">Language selector</h2>
+<p>The language selector switches the interface between English, French, Simplified Chinese, Arabic, Spanish, and the pseudo-locale used for expansion testing. Arabic switches the document to right-to-left and CJK locales apply strict line breaking. The choice is stored locally in the browser/desktop profile and can be overridden with the <code>locale</code> query parameter.</p>
+<h2 id="control-leak-test">Resolver leak test</h2>
+<p><strong>Run leak test</strong> checks kill-switch firewall state, route isolation, and resolver scoping, then reports pass/fail with per-check detail. It is read-only and does not change firewall, route, or DNS configuration. A failure means one or more containment checks need review in Network or Settings.</p>
+<h2 id="control-doctor">Doctor inspect and repair</h2>
+<p><strong>Inspect network state</strong> is read-only and reports health, journal restoration, restored generation, and orphan routes. <strong>Repair network state</strong> applies directly, repairs durable host-network state, and restores firewall, resolver, and routing state. The result is shown in the card and notice region.</p>
+<h2 id="control-support-bundle">Support bundle</h2>
+<p><strong>Prepare redacted bundle</strong> creates a preview with digest, artifacts, and redaction counts. <strong>Write approved bundle</strong> requires a reviewer identifier and matching expected digest; there is no separate review checkbox. Redaction removes key material, tokens, plaintext payloads, and peer addresses by default. Output goes under <code>&lt;state-dir&gt;/support-bundles/</code>.</p>
+<h2 id="control-release-update">Signed release update</h2>
+<p>Enter either signed manifest JSON or an allowlisted manifest URL, and either a daemon-local artifact path or an artifact URL (one of each pair, not both). <strong>Apply update</strong> verifies signature, channel, anti-rollback counter, and digests, activates the A/B slot only after health checks, and rolls back on failure. No separate plan or confirmation step is required.</p>
+<h2 id="settings-reference">Settings reference</h2>
+<p>Each setting below is also linked directly from its contextual help button in Settings. The section name is the task group where the control appears, followed by its TOML key, type, default, options or constraints, and effect. Apply changes from the Settings staged-changes bar; changes in messaging, store-and-forward, radio, plugins, and telemetry require a daemon restart.</p>
+<h2 id="setting-contribution-download-limit-kbps">Setting <code>contribution.download_limit_kbps</code></h2>
+<p><strong>Control:</strong> <code>contribution.download_limit_kbps</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>0</code>.</p>
+<p><strong>Effect:</strong> Inbound traffic limit in kilobits per second (<code>0</code> means unlimited).</p>
+<p><strong>Options and constraints:</strong> Range: 0 to 10000000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-contribution-storage-limit-mib">Setting <code>contribution.storage_limit_mib</code></h2>
+<p><strong>Control:</strong> <code>contribution.storage_limit_mib</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>0</code>.</p>
+<p><strong>Effect:</strong> Storage offered to store-and-forward and peer storage in MiB (<code>0</code> disables contribution).</p>
+<p><strong>Options and constraints:</strong> Range: 0 to 1048576.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-contribution-upload-limit-kbps">Setting <code>contribution.upload_limit_kbps</code></h2>
+<p><strong>Control:</strong> <code>contribution.upload_limit_kbps</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>0</code>.</p>
+<p><strong>Effect:</strong> Outbound traffic limit in kilobits per second (<code>0</code> means unlimited).</p>
+<p><strong>Options and constraints:</strong> Range: 0 to 10000000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-crypto-require-post-quantum">Setting <code>crypto.require_post_quantum</code></h2>
+<p><strong>Control:</strong> <code>crypto.require_post_quantum</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>true</code>.</p>
+<p><strong>Effect:</strong> Require post-quantum primitives.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-crypto-rotation-months">Setting <code>crypto.rotation_months</code></h2>
+<p><strong>Control:</strong> <code>crypto.rotation_months</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>12</code>.</p>
+<p><strong>Effect:</strong> Key rotation interval in months (1-120).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 120.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-crypto-suite-floor">Setting <code>crypto.suite_floor</code></h2>
+<p><strong>Control:</strong> <code>crypto.suite_floor</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>1</code>.</p>
+<p><strong>Effect:</strong> Minimum suite ID (non-zero; policy bundles may raise but never lower it).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 65535.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-dns-stub-enabled">Setting <code>dns.stub_enabled</code></h2>
+<p><strong>Control:</strong> <code>dns.stub_enabled</code> in the <strong>DNS and resolver</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable the local UDP DNS stub/forwarder.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-dns-stub-listen">Setting <code>dns.stub_listen</code></h2>
+<p><strong>Control:</strong> <code>dns.stub_listen</code> in the <strong>DNS and resolver</strong> section.</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>127.0.0.1:5353</code>.</p>
+<p><strong>Effect:</strong> Stub listen address (<code>host:port</code> or <code>ip:port</code>).</p>
+<p><strong>Options and constraints:</strong> Length: 3 to 255.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-dns-upstream">Setting <code>dns.upstream</code></h2>
+<p><strong>Control:</strong> <code>dns.upstream</code> in the <strong>DNS and resolver</strong> section.</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional upstream UDP DNS resolver (<code>host:port</code> or <code>ip:port</code>).</p>
+<p><strong>Options and constraints:</strong> Length: 3 to 255. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-media-max-video-bitrate-bps">Setting <code>media.max_video_bitrate_bps</code></h2>
+<p><strong>Control:</strong> <code>media.max_video_bitrate_bps</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>500000</code>.</p>
+<p><strong>Effect:</strong> Maximum video bitrate in bits per second (100,000-2,000,000).</p>
+<p><strong>Options and constraints:</strong> Range: 100000 to 2000000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-media-max-video-fps">Setting <code>media.max_video_fps</code></h2>
+<p><strong>Control:</strong> <code>media.max_video_fps</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>2</code>.</p>
+<p><strong>Effect:</strong> Maximum video frames per second (1-5).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 5.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-media-ptt-enabled">Setting <code>media.ptt_enabled</code></h2>
+<p><strong>Control:</strong> <code>media.ptt_enabled</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable push-to-talk voice.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-media-video-enabled">Setting <code>media.video_enabled</code></h2>
+<p><strong>Control:</strong> <code>media.video_enabled</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable one-way live video.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-messaging-bridge-radio">Setting <code>messaging.bridge_radio</code></h2>
+<p><strong>Control:</strong> <code>messaging.bridge_radio</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>true</code>.</p>
+<p><strong>Effect:</strong> Automatically bridge live radio modem frames when <code>[radio]</code> is enabled.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-messaging-max-frames-per-poll">Setting <code>messaging.max_frames_per_poll</code></h2>
+<p><strong>Control:</strong> <code>messaging.max_frames_per_poll</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>256</code>.</p>
+<p><strong>Effect:</strong> Maximum outbound frames drained per poll pass (1-1,024).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 1024.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-messaging-poll-interval-ms">Setting <code>messaging.poll_interval_ms</code></h2>
+<p><strong>Control:</strong> <code>messaging.poll_interval_ms</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>20</code>.</p>
+<p><strong>Effect:</strong> Transport worker poll interval in milliseconds (1-5,000).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 5000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-messaging-udp-bind">Setting <code>messaging.udp_bind</code></h2>
+<p><strong>Control:</strong> <code>messaging.udp_bind</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional UDP bind address (<code>host:port</code> or <code>ip:port</code>); <code>null</code> uses an automatic ephemeral UDP bind.</p>
+<p><strong>Options and constraints:</strong> Length: 3 to 255. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-messaging-udp-peer-ids">Setting <code>messaging.udp_peer_ids</code></h2>
+<p><strong>Control:</strong> <code>messaging.udp_peer_ids</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> list. <strong>Default:</strong> <code>[]</code>.</p>
+<p><strong>Effect:</strong> Expected mesh <code>EndpointId</code> (32 hex chars) for each <code>udp_peers</code> entry.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-messaging-udp-peers">Setting <code>messaging.udp_peers</code></h2>
+<p><strong>Control:</strong> <code>messaging.udp_peers</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> list. <strong>Default:</strong> <code>[]</code>.</p>
+<p><strong>Effect:</strong> UDP peer endpoints (<code>host:port</code>) that receive outbound frames.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-network-allowed-routing-profiles">Setting <code>network.allowed_routing_profiles</code></h2>
+<p><strong>Control:</strong> <code>network.allowed_routing_profiles</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> list. <strong>Default:</strong> <code>[&quot;direct-multipath&quot;]</code>.</p>
+<p><strong>Effect:</strong> Allowed routing profiles (non-empty, unique).</p>
+<p><strong>Options and constraints:</strong> At least 1 item(s). Items must be unique.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-network-dht-bootstrap">Setting <code>network.dht_bootstrap</code></h2>
+<p><strong>Control:</strong> <code>network.dht_bootstrap</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> list. <strong>Default:</strong> <code>[]</code>.</p>
+<p><strong>Effect:</strong> DHT bootstrap endpoints (each 1-255 bytes, no control characters).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-network-enable-dht">Setting <code>network.enable_dht</code></h2>
+<p><strong>Control:</strong> <code>network.enable_dht</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable DHT discovery (E2+ only).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-network-interfaces">Setting <code>network.interfaces</code></h2>
+<p><strong>Control:</strong> <code>network.interfaces</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> list. <strong>Default:</strong> <code>[]</code>.</p>
+<p><strong>Effect:</strong> Additional mesh interfaces configured alongside the legacy <code>[radio]</code> modem.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-network-listen-port">Setting <code>network.listen_port</code></h2>
+<p><strong>Control:</strong> <code>network.listen_port</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>4433</code>.</p>
+<p><strong>Effect:</strong> Local listen port (0 = ephemeral).</p>
+<p><strong>Options and constraints:</strong> Range: 0 to 65535.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-network-max-peers">Setting <code>network.max_peers</code></h2>
+<p><strong>Control:</strong> <code>network.max_peers</code> in the <strong>Network and messaging transport</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>64</code>.</p>
+<p><strong>Effect:</strong> Maximum connected peers (1-4096).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 4096.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-node-display-name">Setting <code>node.display_name</code></h2>
+<p><strong>Control:</strong> <code>node.display_name</code> in the <strong>Identity and node</strong> section.</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional display name (1-64 printable bytes, no control characters).</p>
+<p><strong>Options and constraints:</strong> Length: 1 to 64. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-node-link-rate-bps">Setting <code>node.link_rate_bps</code></h2>
+<p><strong>Control:</strong> <code>node.link_rate_bps</code> in the <strong>Identity and node</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional measured link rate in bits per second for preset validation (must be non-zero when set).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to —. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-node-preset">Setting <code>node.preset</code></h2>
+<p><strong>Control:</strong> <code>node.preset</code> in the <strong>Identity and node</strong> section.</p>
+<p><strong>Type:</strong> enum/select. <strong>Default:</strong> <code>fast-transfer</code>.</p>
+<p><strong>Effect:</strong> Intent preset.</p>
+<p><strong>Options and constraints:</strong> Allowed values: <code>fast-transfer</code>, <code>private-browse</code>, <code>anonymous</code>, <code>lan-mesh</code>, <code>field</code>, <code>deep-space</code>.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-node-role">Setting <code>node.role</code></h2>
+<p><strong>Control:</strong> <code>node.role</code> in the <strong>Identity and node</strong> section.</p>
+<p><strong>Type:</strong> enum/select. <strong>Default:</strong> <code>desktop</code>.</p>
+<p><strong>Effect:</strong> Node role.</p>
+<p><strong>Options and constraints:</strong> Allowed values: <code>desktop</code>, <code>headless-relay</code>, <code>field-relay</code>, <code>appliance</code>, <code>ci</code>.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-plugins-enabled">Setting <code>plugins.enabled</code></h2>
+<p><strong>Control:</strong> <code>plugins.enabled</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable plugin runtime (not available on E0/field-relay).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-plugins-max-disk-bytes">Setting <code>plugins.max_disk_bytes</code></h2>
+<p><strong>Control:</strong> <code>plugins.max_disk_bytes</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>67108864</code>.</p>
+<p><strong>Effect:</strong> Maximum plugin disk bytes (non-zero).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to —.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-plugins-max-fuel">Setting <code>plugins.max_fuel</code></h2>
+<p><strong>Control:</strong> <code>plugins.max_fuel</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>10000000</code>.</p>
+<p><strong>Effect:</strong> Maximum plugin fuel (non-zero).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to —.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-plugins-max-memory-bytes">Setting <code>plugins.max_memory_bytes</code></h2>
+<p><strong>Control:</strong> <code>plugins.max_memory_bytes</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>16777216</code>.</p>
+<p><strong>Effect:</strong> Maximum plugin memory bytes (1 byte to 1,073,741,824 bytes).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 1073741824.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-bandwidth-khz">Setting <code>radio.bandwidth_khz</code></h2>
+<p><strong>Control:</strong> <code>radio.bandwidth_khz</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Channel bandwidth in kHz (required when enabled).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 65535. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-baud">Setting <code>radio.baud</code></h2>
+<p><strong>Control:</strong> <code>radio.baud</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>115200</code>.</p>
+<p><strong>Effect:</strong> Serial baud rate (non-zero).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to —.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-coding-rate">Setting <code>radio.coding_rate</code></h2>
+<p><strong>Control:</strong> <code>radio.coding_rate</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> LoRa coding rate denominator (5-8 for 4/5-4/8).</p>
+<p><strong>Options and constraints:</strong> Range: 5 to 8. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-device">Setting <code>radio.device</code></h2>
+<p><strong>Control:</strong> <code>radio.device</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Serial device path or COM port (required when enabled).</p>
+<p><strong>Options and constraints:</strong> Length: 1 to 255. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-enabled">Setting <code>radio.enabled</code></h2>
+<p><strong>Control:</strong> <code>radio.enabled</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable the external radio modem.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-frequency-hz">Setting <code>radio.frequency_hz</code></h2>
+<p><strong>Control:</strong> <code>radio.frequency_hz</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Carrier frequency in Hz (required when enabled).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to —. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-kind">Setting <code>radio.kind</code></h2>
+<p><strong>Control:</strong> <code>radio.kind</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> enum/select. <strong>Default:</strong> <code>rnode</code>.</p>
+<p><strong>Effect:</strong> Modem serial protocol.</p>
+<p><strong>Options and constraints:</strong> Allowed values: <code>rnode</code>, <code>kiss</code>.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-mtu">Setting <code>radio.mtu</code></h2>
+<p><strong>Control:</strong> <code>radio.mtu</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>255</code>.</p>
+<p><strong>Effect:</strong> E0 payload MTU in bytes (1-255).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 255.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-region-preset">Setting <code>radio.region_preset</code></h2>
+<p><strong>Control:</strong> <code>radio.region_preset</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional regional preset used for radio parameters not set explicitly.</p>
+<p><strong>Options and constraints:</strong> Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-spreading-factor">Setting <code>radio.spreading_factor</code></h2>
+<p><strong>Control:</strong> <code>radio.spreading_factor</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> LoRa spreading factor (7-12).</p>
+<p><strong>Options and constraints:</strong> Range: 7 to 12. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-radio-tx-power-dbm">Setting <code>radio.tx_power_dbm</code></h2>
+<p><strong>Control:</strong> <code>radio.tx_power_dbm</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Transmit power in dBm (-20 to 30).</p>
+<p><strong>Options and constraints:</strong> Range: -20 to 30. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-resilience-contact-plan-id">Setting <code>resilience.contact_plan_id</code></h2>
+<p><strong>Control:</strong> <code>resilience.contact_plan_id</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Active contact-plan identifier (1-128 printable bytes, no control characters).</p>
+<p><strong>Options and constraints:</strong> Length: 1 to 128. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-resilience-deep-space-mode">Setting <code>resilience.deep_space_mode</code></h2>
+<p><strong>Control:</strong> <code>resilience.deep_space_mode</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Deep-space/blackout operation mode.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-resilience-max-rtt-ms">Setting <code>resilience.max_rtt_ms</code></h2>
+<p><strong>Control:</strong> <code>resilience.max_rtt_ms</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>2000</code>.</p>
+<p><strong>Effect:</strong> Maximum tolerated RTT in milliseconds (1-600,000).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 600000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-routing-allow-garlic">Setting <code>routing.allow_garlic</code></h2>
+<p><strong>Control:</strong> <code>routing.allow_garlic</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Permit garlic mixnet paths (requires <code>allow_relay = true</code>).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-routing-allow-relay">Setting <code>routing.allow_relay</code></h2>
+<p><strong>Control:</strong> <code>routing.allow_relay</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Permit relay paths.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-routing-default-profile">Setting <code>routing.default_profile</code></h2>
+<p><strong>Control:</strong> <code>routing.default_profile</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> enum/select. <strong>Default:</strong> <code>direct-multipath</code>.</p>
+<p><strong>Effect:</strong> Default routing profile.</p>
+<p><strong>Options and constraints:</strong> Allowed values: <code>direct-multipath</code>, <code>compact-spanning-mesh</code>, <code>garlic-mixnet</code>, <code>constrained-parcel</code>.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-routing-max-hop-count">Setting <code>routing.max_hop_count</code></h2>
+<p><strong>Control:</strong> <code>routing.max_hop_count</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>4</code>.</p>
+<p><strong>Effect:</strong> Maximum hop count (1-32).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 32.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-secrets-node-key-handle">Setting <code>secrets.node_key_handle</code></h2>
+<p><strong>Control:</strong> <code>secrets.node_key_handle</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> secret handle/reference. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Node key keystore handle.</p>
+<p><strong>Options and constraints:</strong> Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-secrets-user-identity-handle">Setting <code>secrets.user_identity_handle</code></h2>
+<p><strong>Control:</strong> <code>secrets.user_identity_handle</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> secret handle/reference. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> User identity key keystore handle.</p>
+<p><strong>Options and constraints:</strong> Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-store-forward-location">Setting <code>store_forward.location</code></h2>
+<p><strong>Control:</strong> <code>store_forward.location</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional store-and-forward storage directory. Relative paths resolve under <code>&lt;state-dir&gt;</code>; <code>null</code> uses <code>&lt;state-dir&gt;/workloads/dtn</code>.</p>
+<p><strong>Options and constraints:</strong> Length: 1 to 4096. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-store-forward-max-bytes">Setting <code>store_forward.max_bytes</code></h2>
+<p><strong>Control:</strong> <code>store_forward.max_bytes</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>67108864</code>.</p>
+<p><strong>Effect:</strong> Maximum total bytes held in store-and-forward custody (1 B to 1 <code>TiB</code>).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 1099511627776.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-store-forward-max-entries">Setting <code>store_forward.max_entries</code></h2>
+<p><strong>Control:</strong> <code>store_forward.max_entries</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>4096</code>.</p>
+<p><strong>Effect:</strong> Maximum queued store-and-forward messages (1-1,000,000).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 1000000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-store-forward-max-sneakernet-bundles">Setting <code>store_forward.max_sneakernet_bundles</code></h2>
+<p><strong>Control:</strong> <code>store_forward.max_sneakernet_bundles</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>64</code>.</p>
+<p><strong>Effect:</strong> Maximum stored sneakernet bundles (1-65,535).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 65535.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-store-forward-max-sneakernet-bytes">Setting <code>store_forward.max_sneakernet_bytes</code></h2>
+<p><strong>Control:</strong> <code>store_forward.max_sneakernet_bytes</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>4194304</code>.</p>
+<p><strong>Effect:</strong> Maximum total sneakernet bundle bytes (1 B to 1 <code>TiB</code>).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 1099511627776.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-store-forward-message-expiry-secs">Setting <code>store_forward.message_expiry_secs</code></h2>
+<p><strong>Control:</strong> <code>store_forward.message_expiry_secs</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>2592000</code>.</p>
+<p><strong>Effect:</strong> Default message expiry in seconds (1 second to 365 days).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 31536000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-telemetry-ingest-admin-token-file">Setting <code>telemetry.ingest_admin_token_file</code></h2>
+<p><strong>Control:</strong> <code>telemetry.ingest_admin_token_file</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional file containing the 64-hex-character ingest admin token.</p>
+<p><strong>Options and constraints:</strong> Length: 1 to 4096. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-telemetry-ingest-enabled">Setting <code>telemetry.ingest_enabled</code></h2>
+<p><strong>Control:</strong> <code>telemetry.ingest_enabled</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Start the daemon-owned authenticated public telemetry ingest service.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-telemetry-ingest-listen">Setting <code>telemetry.ingest_listen</code></h2>
+<p><strong>Control:</strong> <code>telemetry.ingest_listen</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>127.0.0.1:4319</code>.</p>
+<p><strong>Effect:</strong> Ingest bind address (<code>ip:port</code> socket address); defaults to loopback.</p>
+<p><strong>Options and constraints:</strong> Length: 3 to 255.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-telemetry-ingest-threshold">Setting <code>telemetry.ingest_threshold</code></h2>
+<p><strong>Control:</strong> <code>telemetry.ingest_threshold</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>2</code>.</p>
+<p><strong>Effect:</strong> Minimum distinct-node cell threshold (2-10,000).</p>
+<p><strong>Options and constraints:</strong> Range: 2 to 10000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-telemetry-ingest-window-ms">Setting <code>telemetry.ingest_window_ms</code></h2>
+<p><strong>Control:</strong> <code>telemetry.ingest_window_ms</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>3600000</code>.</p>
+<p><strong>Effect:</strong> Public aggregation window in milliseconds (1 ms to 24 hours).</p>
+<p><strong>Options and constraints:</strong> Range: 1 to 86400000.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-telemetry-public-submit-url">Setting <code>telemetry.public_submit_url</code></h2>
+<p><strong>Control:</strong> <code>telemetry.public_submit_url</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code>null</code>.</p>
+<p><strong>Effect:</strong> Optional HTTP collector endpoint in <code>host:port</code> URL form used by the node-side public telemetry submission client.</p>
+<p><strong>Options and constraints:</strong> Length: 8 to 2048. Nullable; leave empty to write <code>null</code> where supported.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly. <strong>Requires a daemon restart.</strong></p>
+<h2 id="setting-version">Setting <code>version</code></h2>
+<p><strong>Control:</strong> <code>version</code> in the <strong>Advanced</strong> section (collapsed Advanced section).</p>
+<p><strong>Type:</strong> number. <strong>Default:</strong> <code>1</code>.</p>
+<p><strong>Effect:</strong> Schema version (must be <code>1</code>).</p>
+<p><strong>Options and constraints:</strong> Range: 0 to —.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-vpn-dns-mode">Setting <code>vpn.dns_mode</code></h2>
+<p><strong>Control:</strong> <code>vpn.dns_mode</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> enum/select. <strong>Default:</strong> <code>disabled</code>.</p>
+<p><strong>Effect:</strong> DNS mode.</p>
+<p><strong>Options and constraints:</strong> Allowed values: <code>disabled</code>, <code>local-split</code>, <code>remote</code>.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-vpn-enabled">Setting <code>vpn.enabled</code></h2>
+<p><strong>Control:</strong> <code>vpn.enabled</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable VPN workload (not available on E0/field-relay).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-vpn-exit-node">Setting <code>vpn.exit_node</code></h2>
+<p><strong>Control:</strong> <code>vpn.exit_node</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> text. <strong>Default:</strong> <code></code>.</p>
+<p><strong>Effect:</strong> Preferred mesh endpoint identifier (32 lowercase hex characters) to use as the VPN exit node. Empty lets the daemon choose.</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-vpn-kill-switch">Setting <code>vpn.kill_switch</code></h2>
+<p><strong>Control:</strong> <code>vpn.kill_switch</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable kill switch (bound to tunnel liveness).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-vpn-routes">Setting <code>vpn.routes</code></h2>
+<p><strong>Control:</strong> <code>vpn.routes</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> list. <strong>Default:</strong> <code>[]</code>.</p>
+<p><strong>Effect:</strong> VPN route prefixes (each CIDR-like <code>address/prefix</code>, 1-64 bytes, no control characters).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="setting-vpn-split-tunnel">Setting <code>vpn.split_tunnel</code></h2>
+<p><strong>Control:</strong> <code>vpn.split_tunnel</code> in the <strong>Routing, VPN, and security</strong> section.</p>
+<p><strong>Type:</strong> boolean. <strong>Default:</strong> <code>false</code>.</p>
+<p><strong>Effect:</strong> Enable split tunneling (platform capability-dependent).</p>
+<p><strong>Apply:</strong> Edit the value in Settings to stage it, then select <strong>Apply staged changes</strong> to apply it directly.</p>
+<h2 id="control-telemetry-consent">Telemetry consent</h2>
+<p>Telemetry consent is off by default. <strong>Enable private export</strong> allows local operator export; <strong>Enable public publication</strong> allows the fixed public-safe projection with the comma-separated <strong>Public fields</strong> list (defaults to protocol_version, platform_family, interface_class, uptime_bucket, peer_count_bucket, path_types, delivered_count, and dropped_count). Choose future <strong>Consent expires (ms)</strong> and <strong>Authorization expires (ms)</strong> timestamps and select <strong>Grant consent</strong>. The daemon persists the grant in <code>telemetry-consent.json</code>; refreshing the page, reconnecting, or restarting the daemon keeps the enabled selections and expiry visible until <strong>Revoke consent</strong> clears the persisted state and stops future export or publication immediately.</p>
+<h2 id="control-workload-actions">Workload lifecycle actions</h2>
+<p>Each supervised workload section on <strong>Workloads</strong> has per-row <strong>Start</strong>, <strong>Stop</strong>, and <strong>Restart</strong> controls. Selecting one applies immediately, calls the daemon workload supervisor with an idempotency key, records the operation handle, and refreshes workload state. Use these controls for transfers, sites, media, plugins, tunnel workloads, and other supervised kinds instead of editing host services directly. The same lifecycle actions remain available through <code>netctl workload-action &lt;ID&gt; start|stop|restart --confirm</code>.</p>
+<h2 id="control-start-transfer">Start a transfer</h2>
+<p>The <strong>Start a transfer</strong> panel on <strong>Workloads → Transfers</strong> initiates an outbound constrained resumable resource transfer. Enter the destination contact&#39;s 32-character lowercase hexadecimal mesh endpoint, then provide either a text payload or choose a file. The file is read locally in the renderer, converted to bytes, and sent through the local API; no attachment leaves the device except to the selected endpoint. On success the returned resource id and byte count are shown, and progress appears in <strong>Active resource transfers</strong> and <strong>Diagnostics → Resource transfers</strong>. For ordinary chat attachments, use <strong>Messages</strong> instead; both paths use the same verified resource transfer layer.</p>
+<h2 id="control-host-site">Host and share a site</h2>
+<p>The <strong>Host and share a site</strong> panel on <strong>Workloads → Sites</strong> creates a local <code>p2p://share/&lt;id&gt;</code> descriptor for a site target path or alias and lists hosted site links with copy, preview, and delete actions. Site content must be published as signed manifests and assets for the site gateway; the panel starts/stops the supervised site workload through its lifecycle controls. Serve hosted sites through the local HTTP/3 gateway at <code>/p2p/&lt;site&gt;/</code>. Site hosting is unavailable on E0/field-relay roles.</p>
+<h2 id="control-media-controls">Media and call controls</h2>
+<p>The <strong>Media and call controls</strong> panel on <strong>Workloads → Media</strong> applies <code>media.ptt_enabled</code>, <code>media.video_enabled</code>, <code>media.max_video_fps</code>, and <code>media.max_video_bitrate_bps</code> directly when you select <strong>Apply media settings</strong>, and the media workload table exposes start/stop/restart lifecycle actions. Push-to-talk voice and one-way live video are bounded desktop features; live media is rejected on E0/field-relay roles, while asynchronous voice/video notes use store-and-forward parcels. Observed media session rows show session id, kind, state, and bitrate from daemon push events.</p>
+<h2 id="control-message-transport">Manual transport exchange</h2>
+<p>The <strong>Manual transport exchange</strong> section on <strong>Messages</strong> exposes the explicit frame hand-off path for environments where automatic UDP/radio exchange is unavailable. <strong>Transmit queued frames</strong> drains up to the requested number of due outbound/relay frames and reports the count and remaining queue. <strong>Ingest frames</strong> accepts a JSON array of message-frame objects (<code>message_id</code>, <code>source</code>, <code>destination</code>, <code>envelope</code>, and <code>bytes</code>) and reports accepted, received, relayed, and rejected counts. Automatic exchange remains the normal path when <code>[messaging]</code> transport and radio bridging are configured.</p>
+<h2 id="control-github">GitHub repository</h2>
+<p>The left rail footer links to the quantlinks GitHub repository at <code>github.com/quantlinks/quantlinks</code>. The link opens in a new browser context with <code>noopener noreferrer</code>, giving direct access to source code, issues, discussions, and releases without embedding remote content inside the renderer.</p>
 
       </article>
       <nav class="toc" aria-label="في هذه الصفحة"><p class="toc-title">في هذه الصفحة</p><ul class="toc-list"><li><a class="toc-link" href="#overview">Overview</a></li>
@@ -202,7 +664,7 @@
 <li><a class="toc-link" href="#messages">Messages</a></li>
 <li><a class="toc-link" href="#delegation">Capability delegation</a></li>
 <li><a class="toc-link" href="#workloads">Workloads</a></li>
-<li><a class="toc-link" href="#network">Network and plan/apply</a></li>
+<li><a class="toc-link" href="#network">Network and apply</a></li>
 <li><a class="toc-link" href="#policy">Policy and suite status</a></li>
 <li><a class="toc-link" href="#resilience">Resilience</a></li>
 <li><a class="toc-link" href="#diagnostics">Diagnostics</a></li>
@@ -217,6 +679,101 @@
 <li><a class="toc-link" href="#localization">Localization and accessibility</a></li>
 <li><a class="toc-link" href="#security">Security boundary</a></li>
 <li><a class="toc-link" href="#docs">In-app documentation</a></li>
+<li><a class="toc-link" href="#control-refresh">Refresh status</a></li>
+<li><a class="toc-link" href="#control-connection-check">Connection check</a></li>
+<li><a class="toc-link" href="#control-connect-preset">Intent preset</a></li>
+<li><a class="toc-link" href="#control-delegation-revoke">Revocation</a></li>
+<li><a class="toc-link" href="#control-relay">Relay routing control</a></li>
+<li><a class="toc-link" href="#control-kill-switch">Kill switch</a></li>
+<li><a class="toc-link" href="#control-network-plan">Network configuration patch</a></li>
+<li><a class="toc-link" href="#control-apply-config">Apply configuration</a></li>
+<li><a class="toc-link" href="#control-settings-apply">Settings apply</a></li>
+<li><a class="toc-link" href="#control-message-send">Send message</a></li>
+<li><a class="toc-link" href="#control-locale">Language selector</a></li>
+<li><a class="toc-link" href="#control-leak-test">Resolver leak test</a></li>
+<li><a class="toc-link" href="#control-doctor">Doctor inspect and repair</a></li>
+<li><a class="toc-link" href="#control-support-bundle">Support bundle</a></li>
+<li><a class="toc-link" href="#control-release-update">Signed release update</a></li>
+<li><a class="toc-link" href="#settings-reference">Settings reference</a></li>
+<li><a class="toc-link" href="#setting-contribution-download-limit-kbps">Setting contribution.download_limit_kbps</a></li>
+<li><a class="toc-link" href="#setting-contribution-storage-limit-mib">Setting contribution.storage_limit_mib</a></li>
+<li><a class="toc-link" href="#setting-contribution-upload-limit-kbps">Setting contribution.upload_limit_kbps</a></li>
+<li><a class="toc-link" href="#setting-crypto-require-post-quantum">Setting crypto.require_post_quantum</a></li>
+<li><a class="toc-link" href="#setting-crypto-rotation-months">Setting crypto.rotation_months</a></li>
+<li><a class="toc-link" href="#setting-crypto-suite-floor">Setting crypto.suite_floor</a></li>
+<li><a class="toc-link" href="#setting-dns-stub-enabled">Setting dns.stub_enabled</a></li>
+<li><a class="toc-link" href="#setting-dns-stub-listen">Setting dns.stub_listen</a></li>
+<li><a class="toc-link" href="#setting-dns-upstream">Setting dns.upstream</a></li>
+<li><a class="toc-link" href="#setting-media-max-video-bitrate-bps">Setting media.max_video_bitrate_bps</a></li>
+<li><a class="toc-link" href="#setting-media-max-video-fps">Setting media.max_video_fps</a></li>
+<li><a class="toc-link" href="#setting-media-ptt-enabled">Setting media.ptt_enabled</a></li>
+<li><a class="toc-link" href="#setting-media-video-enabled">Setting media.video_enabled</a></li>
+<li><a class="toc-link" href="#setting-messaging-bridge-radio">Setting messaging.bridge_radio</a></li>
+<li><a class="toc-link" href="#setting-messaging-max-frames-per-poll">Setting messaging.max_frames_per_poll</a></li>
+<li><a class="toc-link" href="#setting-messaging-poll-interval-ms">Setting messaging.poll_interval_ms</a></li>
+<li><a class="toc-link" href="#setting-messaging-udp-bind">Setting messaging.udp_bind</a></li>
+<li><a class="toc-link" href="#setting-messaging-udp-peer-ids">Setting messaging.udp_peer_ids</a></li>
+<li><a class="toc-link" href="#setting-messaging-udp-peers">Setting messaging.udp_peers</a></li>
+<li><a class="toc-link" href="#setting-network-allowed-routing-profiles">Setting network.allowed_routing_profiles</a></li>
+<li><a class="toc-link" href="#setting-network-dht-bootstrap">Setting network.dht_bootstrap</a></li>
+<li><a class="toc-link" href="#setting-network-enable-dht">Setting network.enable_dht</a></li>
+<li><a class="toc-link" href="#setting-network-interfaces">Setting network.interfaces</a></li>
+<li><a class="toc-link" href="#setting-network-listen-port">Setting network.listen_port</a></li>
+<li><a class="toc-link" href="#setting-network-max-peers">Setting network.max_peers</a></li>
+<li><a class="toc-link" href="#setting-node-display-name">Setting node.display_name</a></li>
+<li><a class="toc-link" href="#setting-node-link-rate-bps">Setting node.link_rate_bps</a></li>
+<li><a class="toc-link" href="#setting-node-preset">Setting node.preset</a></li>
+<li><a class="toc-link" href="#setting-node-role">Setting node.role</a></li>
+<li><a class="toc-link" href="#setting-plugins-enabled">Setting plugins.enabled</a></li>
+<li><a class="toc-link" href="#setting-plugins-max-disk-bytes">Setting plugins.max_disk_bytes</a></li>
+<li><a class="toc-link" href="#setting-plugins-max-fuel">Setting plugins.max_fuel</a></li>
+<li><a class="toc-link" href="#setting-plugins-max-memory-bytes">Setting plugins.max_memory_bytes</a></li>
+<li><a class="toc-link" href="#setting-radio-bandwidth-khz">Setting radio.bandwidth_khz</a></li>
+<li><a class="toc-link" href="#setting-radio-baud">Setting radio.baud</a></li>
+<li><a class="toc-link" href="#setting-radio-coding-rate">Setting radio.coding_rate</a></li>
+<li><a class="toc-link" href="#setting-radio-device">Setting radio.device</a></li>
+<li><a class="toc-link" href="#setting-radio-enabled">Setting radio.enabled</a></li>
+<li><a class="toc-link" href="#setting-radio-frequency-hz">Setting radio.frequency_hz</a></li>
+<li><a class="toc-link" href="#setting-radio-kind">Setting radio.kind</a></li>
+<li><a class="toc-link" href="#setting-radio-mtu">Setting radio.mtu</a></li>
+<li><a class="toc-link" href="#setting-radio-region-preset">Setting radio.region_preset</a></li>
+<li><a class="toc-link" href="#setting-radio-spreading-factor">Setting radio.spreading_factor</a></li>
+<li><a class="toc-link" href="#setting-radio-tx-power-dbm">Setting radio.tx_power_dbm</a></li>
+<li><a class="toc-link" href="#setting-resilience-contact-plan-id">Setting resilience.contact_plan_id</a></li>
+<li><a class="toc-link" href="#setting-resilience-deep-space-mode">Setting resilience.deep_space_mode</a></li>
+<li><a class="toc-link" href="#setting-resilience-max-rtt-ms">Setting resilience.max_rtt_ms</a></li>
+<li><a class="toc-link" href="#setting-routing-allow-garlic">Setting routing.allow_garlic</a></li>
+<li><a class="toc-link" href="#setting-routing-allow-relay">Setting routing.allow_relay</a></li>
+<li><a class="toc-link" href="#setting-routing-default-profile">Setting routing.default_profile</a></li>
+<li><a class="toc-link" href="#setting-routing-max-hop-count">Setting routing.max_hop_count</a></li>
+<li><a class="toc-link" href="#setting-secrets-node-key-handle">Setting secrets.node_key_handle</a></li>
+<li><a class="toc-link" href="#setting-secrets-user-identity-handle">Setting secrets.user_identity_handle</a></li>
+<li><a class="toc-link" href="#setting-store-forward-location">Setting store_forward.location</a></li>
+<li><a class="toc-link" href="#setting-store-forward-max-bytes">Setting store_forward.max_bytes</a></li>
+<li><a class="toc-link" href="#setting-store-forward-max-entries">Setting store_forward.max_entries</a></li>
+<li><a class="toc-link" href="#setting-store-forward-max-sneakernet-bundles">Setting store_forward.max_sneakernet_bundles</a></li>
+<li><a class="toc-link" href="#setting-store-forward-max-sneakernet-bytes">Setting store_forward.max_sneakernet_bytes</a></li>
+<li><a class="toc-link" href="#setting-store-forward-message-expiry-secs">Setting store_forward.message_expiry_secs</a></li>
+<li><a class="toc-link" href="#setting-telemetry-ingest-admin-token-file">Setting telemetry.ingest_admin_token_file</a></li>
+<li><a class="toc-link" href="#setting-telemetry-ingest-enabled">Setting telemetry.ingest_enabled</a></li>
+<li><a class="toc-link" href="#setting-telemetry-ingest-listen">Setting telemetry.ingest_listen</a></li>
+<li><a class="toc-link" href="#setting-telemetry-ingest-threshold">Setting telemetry.ingest_threshold</a></li>
+<li><a class="toc-link" href="#setting-telemetry-ingest-window-ms">Setting telemetry.ingest_window_ms</a></li>
+<li><a class="toc-link" href="#setting-telemetry-public-submit-url">Setting telemetry.public_submit_url</a></li>
+<li><a class="toc-link" href="#setting-version">Setting version</a></li>
+<li><a class="toc-link" href="#setting-vpn-dns-mode">Setting vpn.dns_mode</a></li>
+<li><a class="toc-link" href="#setting-vpn-enabled">Setting vpn.enabled</a></li>
+<li><a class="toc-link" href="#setting-vpn-exit-node">Setting vpn.exit_node</a></li>
+<li><a class="toc-link" href="#setting-vpn-kill-switch">Setting vpn.kill_switch</a></li>
+<li><a class="toc-link" href="#setting-vpn-routes">Setting vpn.routes</a></li>
+<li><a class="toc-link" href="#setting-vpn-split-tunnel">Setting vpn.split_tunnel</a></li>
+<li><a class="toc-link" href="#control-telemetry-consent">Telemetry consent</a></li>
+<li><a class="toc-link" href="#control-workload-actions">Workload lifecycle actions</a></li>
+<li><a class="toc-link" href="#control-start-transfer">Start a transfer</a></li>
+<li><a class="toc-link" href="#control-host-site">Host and share a site</a></li>
+<li><a class="toc-link" href="#control-media-controls">Media and call controls</a></li>
+<li><a class="toc-link" href="#control-message-transport">Manual transport exchange</a></li>
+<li><a class="toc-link" href="#control-github">GitHub repository</a></li>
 </ul></nav>
     </div>
   </main>

@@ -225,7 +225,7 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
     (
         "MutateContact",
         SCOPE_CONFIG,
-        "Upsert, verify, block, or remove a local contact preference record.",
+        "Upsert, verify, block, remove, or refresh signed service descriptors for a local contact preference record.",
     ),
     (
         "SaveProfile",
@@ -568,6 +568,7 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "FastPathRendezvousInfo",
     "ApplyFastPathRendezvousRequest",
     "WorkspaceContact",
+    "WorkspaceServiceDescriptor",
     "WorkspaceProfile",
     "ConnectivityStatus",
     "GetWorkspaceRequest",

@@ -499,6 +499,17 @@ export interface ApiEvent {
   [key: string]: unknown;
 }
 
+export interface WorkspaceServiceDescriptorRecord {
+  id: string;
+  kind: string;
+  label: string;
+  locator: string;
+  published_at_ms: number;
+  expires_at_ms: number;
+  owner_did: string;
+  sequence: number;
+}
+
 export interface WorkspaceContactRecord {
   peer: string;
   petname: string;
@@ -507,6 +518,7 @@ export interface WorkspaceContactRecord {
   verified: boolean;
   blocked: boolean;
   created_at_ms: number;
+  services?: WorkspaceServiceDescriptorRecord[];
 }
 
 export interface WorkspaceProfileRecord {

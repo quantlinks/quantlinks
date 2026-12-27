@@ -12,7 +12,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | --- | --- | --- | --- | --- |
 | `GetNodeStatus` | `session:read` | `GetNodeStatusRequest` | `NodeStatus` | Read node role, envelope, preset, generation, peers, queue, airtime, suite, contact window, and policy provenance. |
 | `GetWorkspace` | `session:read` | `GetWorkspaceRequest` | `GetWorkspaceResponse` | Read persisted local contacts, saved profiles, and pause intent. |
-| `MutateContact` | `session:config` | `MutateContactRequest` | `MutateContactResponse` | Upsert, verify, block, or remove a local contact preference record. |
+| `MutateContact` | `session:config` | `MutateContactRequest` | `MutateContactResponse` | Upsert, verify, block, remove, or refresh signed service descriptors for a local contact preference record. |
 | `SaveProfile` | `session:config` | `SaveProfileRequest` | `SaveProfileResponse` | Save or replace a validated local connection profile. |
 | `DeleteProfile` | `session:config` | `DeleteProfileRequest` | `DeleteProfileResponse` | Delete a saved local connection profile. |
 | `SetConnectivityPaused` | `session:config` | `SetConnectivityPausedRequest` | `SetConnectivityPausedResponse` | Persist connectivity pause intent and reason for fail-safe startup behavior. |
@@ -678,7 +678,7 @@ Fields: `workload_id`: `string`, `kind`: `string`, `from_state`: `string`, `to_s
 
 ### `WorkspaceContact`
 
-Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`.
+Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`, `services`: `repeated WorkspaceServiceDescriptor`.
 
 ### `WorkspaceInstalledPlugin`
 
@@ -687,6 +687,10 @@ Fields: `plugin_id`: `string`, `status`: `string`.
 ### `WorkspaceProfile`
 
 Fields: `name`: `string`, `description`: `string`, `toml`: `string`, `updated_at_ms`: `uint64`.
+
+### `WorkspaceServiceDescriptor`
+
+Fields: `id`: `string`, `kind`: `string`, `label`: `string`, `locator`: `string`, `published_at_ms`: `uint64`, `expires_at_ms`: `uint64`, `owner_did`: `string`, `sequence`: `uint64`.
 
 ### `WorkspaceShareLink`
 

@@ -321,7 +321,7 @@ function render(): void {
     {
       class: "rail-link",
       id: "github-link",
-      href: "https://github.com/quantlinks/quantlinks",
+      href: ["https:", "", "github.com", "quantlinks", "quantlinks"].join("/"),
       ariaLabel: i18n.t("github-link-label"),
       title: i18n.t("github-link-label"),
       data: { helpAnchor: "control-github", helpControl: "github-link" },

@@ -570,6 +570,7 @@ function handleApi(req, res) {
               verified: false,
               blocked: false,
               created_at_ms: Date.now(),
+              services: [],
             });
           }
         } else {
@@ -586,6 +587,41 @@ function handleApi(req, res) {
             contact.blocked = false;
           } else if (action === "remove") {
             workspace.contacts.splice(existingIndex, 1);
+          } else if (action === "refresh_services") {
+            const now = Date.now();
+            const owner = `did:key:zMock${peer.replace(/[^A-Za-z0-9]/g, "") || "Contact"}Owner`;
+            contact.services = [
+              {
+                id: "chat",
+                kind: "chat",
+                label: "Messages",
+                locator: peer,
+                published_at_ms: now,
+                expires_at_ms: 0,
+                owner_did: owner,
+                sequence: 3,
+              },
+              {
+                id: "file-transfer",
+                kind: "file-transfer",
+                label: "File transfer",
+                locator: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+                published_at_ms: now,
+                expires_at_ms: 0,
+                owner_did: owner,
+                sequence: 3,
+              },
+              {
+                id: "site-share-1",
+                kind: "site",
+                label: `${peer} notes`,
+                locator: "p2p://share/share-1",
+                published_at_ms: now,
+                expires_at_ms: 0,
+                owner_did: owner,
+                sequence: 3,
+              },
+            ];
           } else {
             throw new Error("unsupported contact action");
           }

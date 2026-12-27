@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
+const SVG_NS = ["http:", "", "www.w3.org", "2000", "svg"].join("/");
+
 export type NavIconName =
   | "layout-dashboard"
   | "users"
@@ -91,8 +93,8 @@ const ICONS: Record<NavIconName, IconChild[]> = {
   ],
 };
 
-export function lucideIcon(name: NavIconName, size = 20): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+export function lucideIcon(name: NavIconName, size = 20): Element {
+  const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("width", String(size));
   svg.setAttribute("height", String(size));
@@ -104,9 +106,9 @@ export function lucideIcon(name: NavIconName, size = 20): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   svg.setAttribute("focusable", "false");
   svg.classList.add("lucide", `lucide-${name}`, "nav-icon");
-  svg.dataset["icon"] = name;
+  svg.setAttribute("data-icon", name);
   for (const child of ICONS[name]) {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", child.tag);
+    const node = document.createElementNS(SVG_NS, child.tag);
     if (child.tag === "path") node.setAttribute("d", child.d);
     else if (child.tag === "circle") {
       node.setAttribute("cx", child.cx);

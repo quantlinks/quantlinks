@@ -25,6 +25,9 @@ use crate::dht::{DhtKey, DhtNode, DhtRecord, MutableRecord, ensure_dht_envelope}
 use crate::error::OverlayError;
 use crate::mesh::{MeshTreeCrdt, SignedMeshBeacon};
 use crate::rendezvous::SignedPeerBinding;
+use crate::service::{
+    SERVICE_CATALOG_NAMESPACE, ServiceDescriptor, SignedServiceCatalog, service_catalog_key_for,
+};
 use crate::tunnel::TunnelCell;
 use crate::wire::{OverlayReader, put_bytes, put_key, put_u8, put_u64};
 
@@ -60,6 +63,8 @@ pub enum OverlayPacket {
     Announce(Vec<u8>),
     /// Targeted removal of a peer binding, carrying an owner-signed tombstone.
     Unannounce(Vec<u8>),
+    /// Signed service catalog announcement stored as a namespaced mutable record.
+    ServiceAnnounce(Vec<u8>),
     /// Signed Profile B mesh beacon.
     MeshBeacon(Vec<u8>),
     /// Profile C garlic tunnel cell.
@@ -123,6 +128,10 @@ impl OverlayPacket {
                 put_u8(&mut out, 10);
                 put_bytes(&mut out, bytes)?;
             }
+            Self::ServiceAnnounce(bytes) => {
+                put_u8(&mut out, 11);
+                put_bytes(&mut out, bytes)?;
+            }
         }
         if out.len() > MAX_OVERLAY_PACKET_BYTES {
             return Err(OverlayError::InvalidEncoding("overlay packet too large"));
@@ -165,6 +174,7 @@ impl OverlayPacket {
             8 => Self::MeshBeacon(reader.bytes()?),
             9 => Self::TunnelCell(reader.bytes()?),
             10 => Self::Revocation(reader.bytes()?),
+            11 => Self::ServiceAnnounce(reader.bytes()?),
             _ => return Err(OverlayError::InvalidEncoding("unknown overlay packet tag")),
         };
         reader.finish()?;
@@ -183,6 +193,8 @@ pub struct OverlayDriver {
     mesh: MeshTreeCrdt,
     /// Verified peer bindings learned from announcements.
     bindings: BTreeMap<DhtKey, SignedPeerBinding>,
+    /// Verified signed service catalogs learned from announcements or DHT.
+    service_catalogs: BTreeMap<DhtKey, SignedServiceCatalog>,
     /// Received tunnel cells.
     received_cells: Vec<TunnelCell>,
     /// Received verified revocation bundles (encoded bytes).
@@ -212,6 +224,7 @@ impl OverlayDriver {
             dht,
             mesh: MeshTreeCrdt::new(),
             bindings: BTreeMap::new(),
+            service_catalogs: BTreeMap::new(),
             received_cells: Vec::new(),
             revocations: Vec::new(),
             outbound: Vec::new(),
@@ -240,6 +253,31 @@ impl OverlayDriver {
     #[must_use]
     pub fn binding(&self, key: &DhtKey) -> Option<&SignedPeerBinding> {
         self.bindings.get(key)
+    }
+
+    /// Returns a learned signed service catalog for an owner key.
+    #[must_use]
+    pub fn service_catalog(&self, public_key: &VerifyingKey) -> Option<&SignedServiceCatalog> {
+        let key = service_catalog_key_for(public_key).ok()?;
+        self.service_catalogs.get(&key)
+    }
+
+    /// Returns descriptors for an owner key filtered to the given clock.
+    #[must_use]
+    pub fn service_descriptors(
+        &self,
+        public_key: &VerifyingKey,
+        now_ms: u64,
+    ) -> Vec<ServiceDescriptor> {
+        self.service_catalog(public_key)
+            .map_or_else(Vec::new, |catalog| {
+                catalog
+                    .descriptors()
+                    .iter()
+                    .filter(|descriptor| !descriptor.is_expired(now_ms))
+                    .cloned()
+                    .collect()
+            })
     }
 
     /// Returns received tunnel cells.
@@ -299,6 +337,33 @@ impl OverlayDriver {
         self.outbound
             .push(OverlayPacket::Announce(record.encode()?));
         Ok(())
+    }
+
+    /// Queues a signed service catalog announcement as a targeted DHT put.
+    ///
+    /// # Errors
+    ///
+    /// Rejects DHT below E2 or invalid catalogs.
+    pub fn queue_service_announcement(
+        &mut self,
+        catalog: &SignedServiceCatalog,
+    ) -> Result<(), OverlayError> {
+        ensure_dht_envelope(self.envelope)?;
+        catalog.verify()?;
+        let record = DhtRecord::Mutable(catalog.record().clone());
+        self.outbound
+            .push(OverlayPacket::ServiceAnnounce(record.encode()?));
+        Ok(())
+    }
+
+    /// Queues a targeted DHT lookup for an owner's signed service catalog.
+    ///
+    /// # Errors
+    ///
+    /// Rejects DHT below E2 or key derivation errors.
+    pub fn queue_service_lookup(&mut self, public_key: &VerifyingKey) -> Result<(), OverlayError> {
+        ensure_dht_envelope(self.envelope)?;
+        self.queue_dht_get(service_catalog_key_for(public_key)?)
     }
 
     /// Queues an owner-signed targeted unannounce tombstone.
@@ -382,11 +447,15 @@ impl OverlayDriver {
                 ensure_dht_envelope(self.envelope)?;
                 let record = DhtRecord::decode_verified(&bytes)?;
                 let key = record.key();
+                let observed_catalog = Self::observe_service_catalog(&record);
                 let node = self
                     .dht
                     .as_mut()
                     .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
                 let _outcome = node.put_verified(record)?;
+                if let Some((catalog_key, catalog)) = observed_catalog {
+                    let _previous = self.service_catalogs.insert(catalog_key, catalog);
+                }
                 Ok(vec![OverlayPacket::DhtValue {
                     key,
                     record: Some(bytes),
@@ -408,12 +477,34 @@ impl OverlayDriver {
                     if decoded.key() != key {
                         return Err(OverlayError::RecordKeyMismatch);
                     }
+                    let observed_catalog = Self::observe_service_catalog(&decoded);
                     let node = self
                         .dht
                         .as_mut()
                         .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
                     let _outcome = node.put_verified(decoded)?;
+                    if let Some((catalog_key, catalog)) = observed_catalog {
+                        let _previous = self.service_catalogs.insert(catalog_key, catalog);
+                    }
                 }
+                Ok(Vec::new())
+            }
+            OverlayPacket::ServiceAnnounce(bytes) => {
+                ensure_dht_envelope(self.envelope)?;
+                let record = DhtRecord::decode_verified(&bytes)?;
+                let DhtRecord::Mutable(mutable) = record else {
+                    return Err(OverlayError::InvalidEncoding(
+                        "service announcement must be a signed mutable record",
+                    ));
+                };
+                let catalog = SignedServiceCatalog::from_verified_record(&mutable)?;
+                let key = catalog.dht_key();
+                let node = self
+                    .dht
+                    .as_mut()
+                    .ok_or(OverlayError::DhtCutoff("DHT unavailable below E2"))?;
+                let _outcome = node.put_verified(DhtRecord::Mutable(mutable))?;
+                let _previous = self.service_catalogs.insert(key, catalog);
                 Ok(Vec::new())
             }
             OverlayPacket::Announce(bytes) => {
@@ -516,6 +607,19 @@ impl OverlayDriver {
                 Ok(Vec::new())
             }
         }
+    }
+
+    /// Parses and verifies a service catalog record when its namespace matches.
+    fn observe_service_catalog(record: &DhtRecord) -> Option<(DhtKey, SignedServiceCatalog)> {
+        let DhtRecord::Mutable(mutable) = record else {
+            return None;
+        };
+        if mutable.namespace() != Some(SERVICE_CATALOG_NAMESPACE) {
+            return None;
+        }
+        let catalog = SignedServiceCatalog::from_verified_record(mutable).ok()?;
+        let key = catalog.dht_key();
+        Some((key, catalog))
     }
 }
 

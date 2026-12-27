@@ -204,7 +204,12 @@ and ALPN `doq`.
   path requests; see [constrained-guide.md](constrained-guide.md).
 
 DHT records are E2+ only. Mutable records are signed with ML-DSA-87 and strict
-monotonic sequence numbers; immutable records are content-addressed. Record
+monotonic sequence numbers; immutable records are content-addressed. Namespaced
+mutable records use `SHA-384("mutable-key" || namespace || publicKey)` so peer
+bindings and signed service catalogs can coexist for one identity. Service
+catalogs advertise bounded descriptors (id, kind, label, locator,
+publication/expiry) with signature, identity/handle, namespace, and sequence
+verification; contact profiles show unexpired verified descriptors. Record
 limits: 48-byte keys, 16 KiB DHT values, 128 KiB records, default k=20, find
 limit 64, and 32 KiB mesh beacons. Unannounce is a single non-blocking attempt
 with timeout (no retry loop), so suspend/standby transitions are never blocked

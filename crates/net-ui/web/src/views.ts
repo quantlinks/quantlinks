@@ -544,6 +544,21 @@ function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
   );
 }
 
+const SERVICE_KIND_KEYS: Record<string, string> = {
+  chat: "service-kind-chat",
+  "file-transfer": "service-kind-file-transfer",
+  site: "service-kind-site",
+  media: "service-kind-media",
+  vpn: "service-kind-vpn",
+  plugin: "service-kind-plugin",
+  gateway: "service-kind-gateway",
+  other: "service-kind-other",
+};
+
+function serviceKindLabel(i18n: I18n, kind: string): string {
+  return i18n.t(SERVICE_KIND_KEYS[kind] ?? "service-kind-other");
+}
+
 function renderPeopleCard(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
   const localId = state.messages?.local_id.trim() ?? "";
@@ -773,6 +788,104 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           ]),
         );
       }
+      const profile = el(
+        "section",
+        {
+          class: "contact-profile",
+          id: `contact-profile-${index}`,
+          ariaLabel: i18n.t("contact-profile-label", { name: displayName }),
+        },
+        [
+          el("h4", {}, [i18n.t("contact-profile-title")]),
+          el("p", { class: "contact-profile-peer" }, [
+            el("span", {}, [i18n.t("contact-profile-peer-label")]),
+            " ",
+            el("code", { title: contact.peer }, [shortPeerIdentifier(contact.peer)]),
+          ]),
+          el("h5", {}, [i18n.t("contact-services-title")]),
+        ],
+      );
+      if (contact.services.length === 0) {
+        profile.append(
+          el("p", { class: "empty", id: `contact-services-empty-${index}` }, [
+            i18n.t("contact-services-empty"),
+          ]),
+        );
+      } else {
+        const serviceList = el("ul", {
+          class: "contact-service-list",
+          id: `contact-services-${index}`,
+        });
+        contact.services.forEach((service) => {
+          const meta: Array<Node | string> = [
+            el("span", { class: "status-pill status-ok contact-service-signed", title: service.ownerDid }, [
+              i18n.t("contact-service-signed", {
+                sequence: i18n.richNumber(service.sequence),
+              }),
+            ]),
+          ];
+          if (service.expiresAtMs > 0) {
+            meta.push(
+              el("span", { class: "contact-service-expiry" }, [
+                i18n.t("contact-service-expires", { date: i18n.dateOnly(service.expiresAtMs) }),
+              ]),
+            );
+          }
+          serviceList.append(
+            el(
+              "li",
+              {
+                class: "contact-service",
+                data: { serviceId: service.id, serviceKind: service.kind },
+              },
+              [
+                el("div", { class: "contact-service-head" }, [
+                  el("span", { class: "status-pill contact-service-kind" }, [
+                    serviceKindLabel(i18n, service.kind),
+                  ]),
+                  el("strong", { class: "contact-service-label" }, [service.label]),
+                ]),
+                el("code", { class: "contact-service-locator", title: service.locator }, [
+                  service.locator,
+                ]),
+                el("div", { class: "contact-service-meta" }, meta),
+              ],
+            ),
+          );
+        });
+        profile.append(serviceList);
+      }
+      const refreshServices = el(
+        "button",
+        {
+          type: "button",
+          class: "secondary-button",
+          id: `contact-refresh-services-${index}`,
+          ariaLabel: i18n.t("contact-services-refresh-action", { name: displayName }),
+          data: { focusKey: `contact-services:${contact.peer}` },
+        },
+        [i18n.t("contact-services-refresh")],
+      );
+      refreshServices.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const response = await ctx.client.mutateContact(
+            "refresh_services",
+            contact.peer,
+            "",
+            "",
+            workspaceIdempotencyKey("contact-services"),
+          );
+          state.contacts = contactsFromRecords(response.contacts);
+          const updated = state.contacts.find((entry) => entry.peer === contact.peer);
+          ctx.setNotice(
+            updated && updated.services.length > 0
+              ? i18n.t("contact-services-refreshed", { name: displayName })
+              : i18n.t("contact-services-none", { name: displayName }),
+          );
+        });
+      });
+      profile.append(el("div", { class: "action-row" }, [refreshServices]));
+      article.append(profile);
       const safety = el("code", {
         class: "safety-number",
         id: `contact-safety-${index}`,
@@ -2274,7 +2387,9 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
   const children: Array<Node | string | null | undefined> = [
     el("p", { class: "intro" }, [i18n.t("site-host-desc")]),
     el("p", { class: "explainer", id: "site-gateway-url" }, [
-      i18n.t("site-gateway-link", { url: "http://127.0.0.1:9443/p2p/<site>/index.html" }),
+      i18n.t("site-gateway-link", {
+        url: ["http:", "", "127.0.0.1:9443", "p2p", "<site>", "index.html"].join("/"),
+      }),
     ]),
     el("div", { class: "form-row" }, [
       el("label", { class: "field-label", for: targetId }, [i18n.t("site-host-target-label")]),

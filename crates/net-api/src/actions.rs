@@ -62,7 +62,7 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         idempotency_key: true,
         audit: true,
         ui_surface: "workspace",
-        summary: "Upsert, verify, block, or remove a local contact preference record.",
+        summary: "Upsert, verify, block, remove, or refresh signed service descriptors for a local contact preference record.",
     },
     ActionDescriptor {
         rpc: "SaveProfile",

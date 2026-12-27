@@ -115,19 +115,30 @@ details stay on Diagnostics; **Manual transport exchange** lives under
 
 ## Capability delegation {#delegation}
 
-The **People** card keeps a local address book of peer identifiers and
-friendly names in this client's storage. You can share a `p2p://contact` link
-containing your local endpoint identifier and name (with a scannable QR code for
-one-click pairing), or open a pairing link directly (the desktop shell forwards
-`p2p://` deep links into the app) to prefill the contact form, and add a
-contact from a link or raw identifier, compare a SHA-512-derived safety number, mark a contact
+The **People** card keeps a contact address book of peer identifiers and
+friendly names. You can share a `p2p://contact` link containing your local
+endpoint identifier and name (with a scannable QR code for one-click pairing),
+or open a pairing link directly (the desktop shell forwards `p2p://` deep links
+into the app) to prefill the contact form, and add a contact from a link or raw
+identifier, compare a SHA-512-derived safety number, mark a contact
 verified/unverified, block/unblock locally, remove it, or jump to Messages with
 the destination prefilled. Contact links are unverified hints and grant no
 capabilities; safety-number verification is a local reminder only. Blocking
 refuses sends from this UI and hides matching labels locally, but is not a
 network-level block. Inbound/outbound message destination lists and history
-labels use contact names when present. Contacts persist in browser/desktop
-local storage, not in the daemon state directory.
+labels use contact names when present. Contacts persist in the daemon workspace
+store and reload in the app.
+
+Each contact card includes a **Profile** section with a **Signed services**
+list. Advertised descriptors are published by the contact as a namespaced
+mutable DHT record signed with the contact's ML-DSA-87 identity key; each entry
+shows the service class, label, usable locator (peer identifier, mesh endpoint,
+or `p2p://share/...` link), verified signature, and monotonic catalog sequence.
+Select **Refresh services** to refresh the local signed catalog and the cached
+contact descriptors; expired descriptors are omitted. Services can include
+chat, file transfer, hosted site/file share links, media calls, VPN, and plugin
+hosts. A contact's signed descriptor only advertises a locator — it grants no
+capability and never bypasses policy or verification.
 
 Every pending capability delegation is presented as an effect preview, not as
 a token: it states what the grantee may do, the resource scope, and when the
@@ -1360,7 +1371,7 @@ The **Manual transport exchange** section on **Messages** exposes the explicit f
 ## GitHub repository {#control-github}
 
 The left rail footer links to the quantlinks GitHub repository at
-`https://github.com/quantlinks/quantlinks`. The link opens in a new browser
+`github.com/quantlinks/quantlinks`. The link opens in a new browser
 context with `noopener noreferrer`, giving direct access to source code,
 issues, discussions, and releases without embedding remote content inside the
 renderer.

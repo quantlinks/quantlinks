@@ -850,6 +850,7 @@ impl DaemonClient for MockClient {
                 verified: action == "verify",
                 blocked: action == "block",
                 created_at_ms: 1,
+                services: Vec::new(),
             }],
         })
     }

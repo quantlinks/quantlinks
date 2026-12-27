@@ -94,6 +94,42 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#notice-region")).toContainText(/Contact removed/i);
   });
 
+  test("contact profiles show signed service descriptors and refresh them", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-mira&name=Mira");
+    await page.locator("#contact-add-petname").fill("Mira");
+    await page.locator("#contact-add-button").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain("Contact added");
+
+    const profile = page.locator("#contact-profile-0");
+    await expect(profile).toBeVisible();
+    await expect(profile).toContainText("Profile");
+    await expect(profile).toContainText("Signed services");
+    await expect(page.locator("#contact-services-empty-0")).toContainText(
+      "No signed service descriptors announced yet.",
+    );
+
+    await page.locator("#contact-refresh-services-0").click();
+    await expect.poll(() => regionText(page, "#notice-region")).toContain(
+      "Service descriptors refreshed for Mira",
+    );
+    const services = page.locator("#contact-services-0");
+    await expect(services.locator(".contact-service")).toHaveCount(3);
+    await expect(services).toContainText("Chat");
+    await expect(services).toContainText("File transfer");
+    await expect(services).toContainText("Site");
+    await expect(services).toContainText("peer-mira");
+    await expect(services).toContainText("p2p://share/share-1");
+    expect(
+      stripIsolation(await services.locator(".contact-service-signed").first().innerText()),
+    ).toContain("Verified signature · seq 3");
+    await expect(services.locator(".contact-service-signed").first()).toHaveAttribute(
+      "title",
+      /^did:key:z/,
+    );
+    await expect(page.locator("#contact-services-empty-0")).toHaveCount(0);
+  });
+
   test("invalid contact links and blocked recipients show clear errors", async ({ page }) => {
     await openApp(page, { route: "peers-requests" });
     await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");

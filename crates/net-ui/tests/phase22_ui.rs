@@ -721,6 +721,7 @@ impl WebApiBackend for MockBackend {
                 verified: false,
                 blocked: false,
                 created_at_ms: 1,
+                services: Vec::new(),
             }],
             profiles: vec![WorkspaceProfile {
                 name: String::from("home"),
@@ -758,6 +759,7 @@ impl WebApiBackend for MockBackend {
                 verified: false,
                 blocked: false,
                 created_at_ms: 1,
+                services: Vec::new(),
             }],
         })
     }

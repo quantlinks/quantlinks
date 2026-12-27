@@ -61,7 +61,8 @@ and [Policy and envelopes](policy.md).
 ## Network, DNS, and VPN
 
 - **Peer discovery** uses the overlay DHT and local discovery with signed peer
-  bindings.
+  bindings and signed service descriptors advertised in each contact's profile
+  (chat, file transfer, hosted share links, media, VPN, and plugin services).
 - **VPN** provides a TUN device over authenticated QUIC datagrams with route
   isolation, a kill switch bound to tunnel liveness, and journaled host
   restoration after a crash.
