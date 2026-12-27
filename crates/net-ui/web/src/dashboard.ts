@@ -3,6 +3,7 @@
 import type { ConfigPlanResponse, DiagnosticsMetric } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
+import { pageSection } from "./layout";
 import { setTomlMessagingUdpBind } from "./settings";
 import { contactLabel } from "./workspace";
 import { activePeerCount, derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
@@ -235,9 +236,12 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
           total: metrics.tunnelsTotal,
         });
   const tunnelOk = metrics.tunnelsAttached > 0;
-  const dashboardCard = el("section", { class: "card dashboard-card" }, [
-    el("h2", { class: "card-title" }, [i18n.t("dashboard-title")]),
-    el("p", { class: "intro" }, [i18n.t("dashboard-intro")]),
+  const dashboardCard = pageSection({
+    id: "overview-status",
+    title: i18n.t("dashboard-title"),
+    description: i18n.t("dashboard-intro"),
+    className: "dashboard-card",
+    children: [
     el("div", { class: "dashboard-grid" }, [
       metricTile(
         "dashboard-connection",
@@ -250,7 +254,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         "dashboard-peers",
         i18n.t("dashboard-peers"),
         i18n.richNumber(metrics.peers),
-        i18n.t("dashboard-peers-detail"),
+        i18n.t("active-peers", { count: metrics.peers }),
       ),
       metricTile(
         "dashboard-latency",
@@ -290,8 +294,19 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         tunnelOk ? "ok" : "",
       ),
     ]),
-    el("p", { class: "explainer connection-explainer", id: "connection-explainer" }, [
-      `${i18n.t("connection-state-explain")}: ${i18n.t(`connection-${metrics.connection}-help`)} ${i18n.t("connection-state-source")}`,
+    el("div", { class: "connection-explainer-block", id: "connection-explainer" }, [
+      el("p", { class: "explainer connection-explainer" }, [
+        `${i18n.t("connection-state-explain")}: ${i18n.t(`connection-${metrics.connection}-help`)} ${i18n.t("connection-state-source")}`,
+      ]),
+      el("p", { class: "explainer connection-why", id: "connection-why" }, [
+        el("strong", {}, [i18n.t("connection-why-title")]),
+        `: ${i18n.t(`connection-${metrics.connection}-help`)} ${i18n.t(`connection-reason-${metrics.connection}`)}`,
+      ]),
+      el("p", { class: "explainer" }, [
+        el("a", { class: "inline-link", href: "#/network" }, [i18n.t("relay-open-settings")]),
+        " · ",
+        el("a", { class: "inline-link", href: "#/settings" }, [i18n.t("privacy-open-settings")]),
+      ]),
     ]),
     el("div", { class: "health-strip" }, [
       el("span", { class: tunnelOk ? "status-pill status-ok" : "status-pill status-pending", id: "dashboard-tunnel-health" }, [
@@ -304,7 +319,8 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         state.vpnEnabled ? i18n.t("dashboard-vpn-on") : i18n.t("dashboard-vpn-off"),
       ]),
     ]),
-  ]);
+    ],
+  });
   wrapper.append(dashboardCard);
 
   // Quick VPN / overlay controls. All changes are staged as a plan and require
@@ -612,10 +628,13 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     vpnChildren.push(planBody);
   }
   wrapper.append(
-    el("section", { class: "card vpn-card" }, [
-      el("h2", { class: "card-title" }, [i18n.t("dashboard-vpn-title")]),
-      ...vpnChildren,
-    ]),
+    pageSection({
+      id: "overview-vpn",
+      title: i18n.t("dashboard-vpn-title"),
+      description: i18n.t("dashboard-vpn-intro"),
+      className: "vpn-card",
+      children: vpnChildren,
+    }),
   );
 
   // Human-readable network diagnostics (port/NAT/reachability).
@@ -677,8 +696,12 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
     });
   }
   wrapper.append(
-    el("section", { class: "card network-diagnostics-card" }, [
-      el("h2", { class: "card-title" }, [i18n.t("dashboard-diagnostics-title")]),
+    pageSection({
+      id: "overview-network-diagnostics",
+      title: i18n.t("dashboard-diagnostics-title"),
+      description: i18n.t("dashboard-nat-hint"),
+      className: "network-diagnostics-card",
+      children: [
       el("dl", { class: "kv-list" }, [
         el("dt", {}, [i18n.t("dashboard-port-status")]),
         el("dd", { id: "port-status" }, [
@@ -710,7 +733,8 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         el("a", { class: "inline-link", href: "#/diagnostics" }, [i18n.t("dashboard-open-diagnostics")]),
         el("a", { class: "inline-link", href: "#/setup" }, [i18n.t("dashboard-open-setup")]),
       ]),
-    ]),
+      ],
+    }),
   );
   return wrapper;
 }

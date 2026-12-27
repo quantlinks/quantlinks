@@ -286,6 +286,13 @@ export function settingFieldsFromSchema(): SettingField[] {
 
 export const SETTING_FIELDS: SettingField[] = settingFieldsFromSchema();
 
+export const ROUTING_PROFILES = [
+  "direct-multipath",
+  "compact-spanning-mesh",
+  "garlic-mixnet",
+  "constrained-parcel",
+] as const;
+
 export function settingDisplayValue(field: SettingField, value: string | undefined): string {
   const selected = value ?? field.defaultValue;
   if (field.nullable && selected === "null") return "";
@@ -362,15 +369,20 @@ export function setTomlKillSwitch(draft: string, enabled: boolean): string {
   return `${trimmed.length > 0 ? `${trimmed}\n\n` : ""}[vpn]\n${line}\n`;
 }
 
-export function setTomlMessagingUdpBind(draft: string, bind: string): string {
-  const rendered = `udp_bind = ${JSON.stringify(bind)}`;
+export function setTomlValue(
+  draft: string,
+  section: string,
+  key: string,
+  renderedValue: string,
+): string {
+  const rendered = `${key} = ${renderedValue}`;
   const lines = draft.split("\n");
-  const headerIndex = lines.findIndex((line) => line.trim() === "[messaging]");
+  const headerIndex = lines.findIndex((line) => line.trim() === `[${section}]`);
   if (headerIndex >= 0) {
     for (let index = headerIndex + 1; index < lines.length; index += 1) {
       const line = lines[index] ?? "";
       if (/^\s*\[/.test(line)) break;
-      if (/^\s*udp_bind\s*=/.test(line)) {
+      if (new RegExp(`^\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*=`).test(line)) {
         lines[index] = rendered;
         return lines.join("\n");
       }
@@ -379,5 +391,9 @@ export function setTomlMessagingUdpBind(draft: string, bind: string): string {
     return lines.join("\n");
   }
   const trimmed = draft.trimEnd();
-  return `${trimmed.length > 0 ? `${trimmed}\n\n` : ""}[messaging]\n${rendered}\n`;
+  return `${trimmed.length > 0 ? `${trimmed}\n\n` : ""}[${section}]\n${rendered}\n`;
+}
+
+export function setTomlMessagingUdpBind(draft: string, bind: string): string {
+  return setTomlValue(draft, "messaging", "udp_bind", JSON.stringify(bind));
 }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_TOKEN, openApp, stripIsolation } from "./helpers";
+import { E2E_TOKEN, openApp, openSection, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
   return stripIsolation(await page.locator(selector).innerText());
@@ -175,6 +175,7 @@ test("offline pause persists its reason across restarts and resume clears it", a
 
 test("plugins page explains install permissions and resource caps", async ({ page }) => {
   await openApp(page, { route: "plugins" });
+  await openSection(page, "workloads-plugins");
   const card = page.locator(".plugins-permissions-card");
   await expect(card).toBeVisible();
   await expect(card).toContainText("signed manifest");
@@ -187,6 +188,7 @@ test("plugins page explains install permissions and resource caps", async ({ pag
 
 test("workspace extras manage share links and sync folder invites", async ({ page }) => {
   await openApp(page, { route: "peers-requests" });
+  await openSection(page, "contacts-sharing");
   const extras = page.locator(".workspace-extras-card");
   await expect(extras).toBeVisible();
 
@@ -246,6 +248,7 @@ test("dns card saves blocklists and shows stub status", async ({ page }) => {
 
 test("plugin install flow requires confirmation and lists installed plugins", async ({ page }) => {
   await openApp(page, { route: "plugins" });
+  await openSection(page, "workloads-plugins");
   const card = page.locator(".plugins-install-card");
   await expect(card).toBeVisible();
   await expect(card).toContainText("No plugins installed yet");

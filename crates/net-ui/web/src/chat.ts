@@ -3,6 +3,7 @@
 import type { MessageRecord, SendMessageResponse } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
+import { pageSection } from "./layout";
 import type { I18n } from "./i18n";
 import type { AppState, ChatAttachment, ResourcePreview } from "./state";
 import { latestPaths, loadState, saveChatLastRead } from "./state";
@@ -672,18 +673,14 @@ function renderMessage(
 
 export function renderChat(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
-  const cardEl = el("section", { class: "card chat-card", id: "chat-card" });
-  cardEl.append(
-    el("h2", { class: "card-title" }, [i18n.t("messages-card")]),
-    el("p", { class: "intro" }, [i18n.t("messages-intro")]),
-  );
-
+  const cardEl = el("div", { class: "chat-stack", id: "chat-card" });
+  const inboxChildren: Array<Node | string | null | undefined> = [];
   const messages = state.messages;
   if (!messages) {
-    cardEl.append(el("p", { class: "loading", role: "status" }, [i18n.t("loading")]));
+    inboxChildren.push(el("p", { class: "loading", role: "status" }, [i18n.t("loading")]));
   }
   const typing = el("p", { class: "chat-typing", id: "chat-typing", ariaLive: "polite" }, [""]);
-  cardEl.append(typing);
+  inboxChildren.push(typing);
 
   const searchInput = el("input", {
     id: "messages-search",
@@ -718,7 +715,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     });
     searchWrap.append(clear);
   }
-  cardEl.append(searchWrap);
+  inboxChildren.push(searchWrap);
 
   const query = state.messageSearch.trim().toLowerCase();
   const threadMessages = messagesForConversation(state, state.selectedConversation);
@@ -874,12 +871,6 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     id: "chat-details",
     ariaLabel: i18n.t("chat-details"),
   });
-  const detailsToggle = el("details", { class: "chat-details-disclosure", id: "chat-details-disclosure" });
-  detailsToggle.open = state.chatDetailsOpen;
-  detailsToggle.addEventListener("toggle", () => {
-    state.chatDetailsOpen = detailsToggle.open;
-  });
-  detailsToggle.append(el("summary", {}, [i18n.t("chat-details")]));
   const detailsBody = el("div", { class: "chat-details-body" });
   if (state.selectedConversation) {
     const peer = state.selectedConversation;
@@ -909,21 +900,20 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   } else {
     detailsBody.append(el("p", { class: "explainer" }, [i18n.t("chat-details-all")]));
   }
-  detailsToggle.append(detailsBody);
-  details.append(detailsToggle);
-  chatLayout.append(details);
-  cardEl.append(chatLayout);
+  details.append(detailsBody);
+  inboxChildren.push(chatLayout);
 
-  if (state.sharedFiles.length > 0) {
-    const shared = el("section", { class: "chat-shared-files" }, [
-      el("h3", {}, [i18n.t("chat-shared-files-title")]),
-    ]);
-    const list = el("div", { class: "chat-shared-list" });
+  const shared = el("section", { class: "chat-shared-files" }, [
+    el("h3", {}, [i18n.t("chat-shared-files-title")]),
+  ]);
+  const list = el("div", { class: "chat-shared-list" });
+  if (state.sharedFiles.length === 0) {
+    shared.append(el("p", { class: "empty" }, [i18n.t("chat-shared-files-empty")]));
+  } else {
     for (const attachment of state.sharedFiles) {
       list.append(attachmentCard(ctx, attachment, false));
     }
     shared.append(list);
-    cardEl.append(shared);
   }
 
   const destinationId = "messages-destination";
@@ -1123,7 +1113,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       type: "button",
       id: "messages-send",
       ariaLabel: i18n.t("messages-send"),
-      data: { helpAnchor: "messages" },
+      data: { helpAnchor: "control-message-send" },
     },
     [i18n.t("messages-send")],
   );
@@ -1268,16 +1258,40 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   composerChildren.push(
     el("div", { class: "action-row" }, [
       send,
-      el("a", { class: "help-link", href: "#/docs/messages", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }) }, ["?"]),
+      el("a", { class: "help-link", href: "#/docs/control-message-send", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }), data: { helpAnchor: "control-message-send", helpControl: "messages-send" } }, ["?"]),
     ]),
   );
 
   cardEl.append(
-    el("div", { class: "chat-composer" }, [
-      el("h3", {}, [i18n.t("chat-composer-title")]),
-      contactOptions,
-      ...composerChildren,
-    ]),
+    pageSection({
+      id: "messages-inbox",
+      title: i18n.t("messages-inbox-title"),
+      description: i18n.t("messages-inbox-desc"),
+      className: "chat-card",
+      children: inboxChildren,
+    }),
+    pageSection({
+      id: "messages-composer",
+      title: i18n.t("chat-composer-title"),
+      description: i18n.t("messages-composer-desc"),
+      children: [
+        el("div", { class: "chat-composer" }, [contactOptions, ...composerChildren]),
+      ],
+    }),
+    pageSection({
+      id: "messages-shared-files",
+      title: i18n.t("chat-shared-files-title"),
+      description: i18n.t("messages-shared-files-desc"),
+      collapsed: state.sharedFiles.length === 0,
+      children: [shared],
+    }),
+    pageSection({
+      id: "messages-details",
+      title: i18n.t("chat-details"),
+      description: i18n.t("messages-details-desc"),
+      collapsed: true,
+      children: [details],
+    }),
   );
   return cardEl;
 }

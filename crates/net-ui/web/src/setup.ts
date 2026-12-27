@@ -107,7 +107,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     el("h1", { id: "surface-heading", class: "section-title" }, [
       i18n.t("setup-wizard-title"),
       " ",
-      el("a", { class: "help-link", href: "#/docs/setup", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("setup-wizard-title") }) }, ["?"]),
+      el("a", { class: "help-link", href: "#/docs/setup", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("setup-wizard-title") }), data: { helpAnchor: "setup", helpControl: "setup-wizard-title" } }, ["?"]),
     ]),
     el("p", { class: "intro" }, [i18n.t("setup-wizard-intro")]),
   );

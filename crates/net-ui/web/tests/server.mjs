@@ -442,6 +442,14 @@ function workspaceFor(req) {
       generation: statusTemplate.generation,
       displayName: "lunar-ops",
       explainOverrides: {},
+      telemetryConsent: {
+        active: false,
+        private_export: false,
+        public_publish: false,
+        public_fields: [],
+        expires_at_ms: 0,
+        digest_hex: "",
+      },
       shutdown: false,
       delegations: structuredClone(delegationFixtures),
       resources: new Map(),
@@ -975,14 +983,7 @@ function handleApi(req, res) {
           },
           workload_count: 5,
           subscriber_count: 1,
-          telemetry_consent: {
-            active: false,
-            private_export: false,
-            public_publish: false,
-            public_fields: [],
-            expires_at_ms: 0,
-            digest_hex: "",
-          },
+          telemetry_consent: structuredClone(diagnosticsWorkspace.telemetryConsent),
           support_inbox: {
             inbox_id: "inbox-1",
             pending_bundles: 1,
@@ -992,8 +993,9 @@ function handleApi(req, res) {
         };
         break;
       }
-      case "telemetry_consent_grant":
-        result = {
+      case "telemetry_consent_grant": {
+        const workspace = workspaceFor(req);
+        workspace.telemetryConsent = {
           active: true,
           private_export: Boolean(params.private_export),
           public_publish: Boolean(params.public_publish),
@@ -1001,9 +1003,12 @@ function handleApi(req, res) {
           expires_at_ms: Number(params.expires_at_ms ?? 0),
           digest_hex: "abcd1234ef567890",
         };
+        result = structuredClone(workspace.telemetryConsent);
         break;
-      case "telemetry_consent_revoke":
-        result = {
+      }
+      case "telemetry_consent_revoke": {
+        const workspace = workspaceFor(req);
+        workspace.telemetryConsent = {
           active: false,
           private_export: false,
           public_publish: false,
@@ -1011,7 +1016,9 @@ function handleApi(req, res) {
           expires_at_ms: 0,
           digest_hex: "",
         };
+        result = structuredClone(workspace.telemetryConsent);
         break;
+      }
       case "support_invite_create":
         result = {
           id: "invite-1",

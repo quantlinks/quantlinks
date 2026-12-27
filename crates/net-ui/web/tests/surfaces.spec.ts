@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from "@playwright/test";
-import { E2E_TOKEN, clickNav, navigate, openApp, stripIsolation, surfaceText } from "./helpers";
+import { E2E_TOKEN, canonicalNavRoute, clickNav, navigate, openApp, openSection, stripIsolation, surfaceText } from "./helpers";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -33,12 +33,12 @@ test.describe("control-plane surfaces", () => {
       await expect(page.locator("h1")).toBeVisible();
       const active = page.locator('.app-nav a[aria-current="page"]');
       await expect(active).toHaveCount(1);
-      await expect(active).toHaveAttribute("data-route", surface.route);
+      await expect(active).toHaveAttribute("data-route", canonicalNavRoute(surface.route));
       await expect(page.locator("#error-region")).not.toHaveText(/\S/);
     });
   }
 
-  test("header controls stay in view and navigation keeps secondary tabs visible", async ({ page }) => {
+  test("header controls stay in view and navigation exposes top-level destinations", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openApp(page, { route: "overview" });
     const selectBox = await page.locator("#language-select").boundingBox();
@@ -52,19 +52,9 @@ test.describe("control-plane surfaces", () => {
     expect(shutdownBox.x + shutdownBox.width).toBeLessThanOrEqual(1280);
     await expect(page.locator(".nav-tabs-primary")).toBeVisible();
     await expect(page.locator(".nav-tabs-secondary")).toHaveCount(0);
-
-    await page.locator('.app-nav a[data-route="more"]').click();
-    await expect(page.locator(".nav-tabs-secondary")).toBeVisible();
-    await expect(page.locator('.app-nav a[data-route="more"]')).toHaveClass(/active/);
-    await expect(page.locator('.app-nav a[data-route="settings"]')).toHaveAttribute(
-      "aria-current",
-      "page",
-    );
-    await expect(page.locator('.app-nav a[data-route="settings"]')).toHaveClass(/active/);
-    await expect(page.locator('.app-nav a[data-route="overview"]')).not.toHaveAttribute(
-      "aria-current",
-      "page",
-    );
+    for (const route of ["overview", "peers-requests", "messages", "connect", "network", "workloads", "policy-resilience", "diagnostics", "settings", "setup", "docs"]) {
+      await expect(page.locator(`.app-nav a[data-route="${route}"]`)).toBeVisible();
+    }
   });
 
   test("navigates between surfaces with hash routing and contextual help links", async ({ page }) => {
@@ -72,7 +62,7 @@ test.describe("control-plane surfaces", () => {
     for (const surface of SURFACES) {
       await clickNav(page, surface.route);
       await expect(page.locator("#main-content .surface")).toContainText(surface.marker);
-      await expect(page.locator(`.app-nav a[data-route="${surface.route}"]`)).toHaveAttribute(
+      await expect(page.locator(`.app-nav a[data-route="${canonicalNavRoute(surface.route)}"]`)).toHaveAttribute(
         "aria-current",
         "page",
       );
@@ -202,6 +192,7 @@ test.describe("control-plane surfaces", () => {
 
   test("diagnostics update plan, confirmation, apply, and rollback", async ({ page }) => {
     await openApp(page, { route: "diagnostics" });
+    await openSection(page, "diagnostics-advanced");
     await page.locator("#update-manifest-json").fill('{"manifest":{"release_id":"v2.0.0"}}');
     await page.locator("#update-artifact-path").fill("/var/lib/quantlinks/update.tar.gz");
     await page.getByRole("button", { name: /Plan update/i }).click();
@@ -269,6 +260,7 @@ test.describe("control-plane surfaces", () => {
 
   test("diagnostics update plan from URL sources", async ({ page }) => {
     await openApp(page, { route: "diagnostics" });
+    await openSection(page, "diagnostics-advanced");
     await page.locator("#update-manifest-url").fill("http://127.0.0.1:8080/manifest.json");
     await page.locator("#update-artifact-url").fill("http://127.0.0.1:8080/quantlinks.tar.gz");
     await page.getByRole("button", { name: /Plan update/i }).click();
@@ -297,6 +289,7 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#setting-routing-default_profile")).toHaveValue("direct-multipath");
     await expect(page.locator("#setting-node-role")).toHaveValue("desktop");
     await expect(page.locator("#setting-network-max_peers")).toHaveValue("64");
+    await openSection(page, "settings-advanced");
     await expect(page.locator("#setting-radio-enabled")).toBeVisible();
     await expect(page.locator("#setting-radio-kind")).toHaveValue("rnode");
     await expect(page.locator("#setting-secrets-node_key_handle")).toBeVisible();
@@ -418,6 +411,7 @@ test.describe("control-plane surfaces", () => {
 
   test("staged kill switch survives a status refresh", async ({ page }) => {
     await openApp(page, { route: "network" });
+    await openSection(page, "network-advanced-danger");
     const killSwitch = page.locator("#network-kill-switch");
     await expect(killSwitch).toBeChecked();
     await killSwitch.uncheck();
@@ -426,6 +420,7 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#refresh-status").click();
     await expect(page.locator("#notice-region")).toContainText(/Status refreshed/i);
     await navigate(page, "network");
+    await openSection(page, "network-advanced-danger");
     await expect(page.locator("#network-kill-switch")).not.toBeChecked();
     await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = false/);
     await navigate(page, "overview");
@@ -437,6 +432,7 @@ test.describe("control-plane surfaces", () => {
     await openApp(page, { route: "peers-requests" });
     await page.locator("#contact-add-input").fill("p2p://contact?peer=draft-peer&name=Draft");
     await page.locator("#contact-add-petname").fill("Draft Peer");
+    await openSection(page, "contacts-sharing");
     await page.locator("#share-target").fill("/tmp/draft.pdf");
     await page.locator("h1").click();
     await page.waitForTimeout(6_000);

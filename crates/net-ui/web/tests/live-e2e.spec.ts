@@ -40,6 +40,8 @@ const LIVE_ROUTES = [
   "messages",
   "connect",
   "peers-requests",
+  "workloads",
+  "policy-resilience",
   "transfers",
   "sites",
   "media",

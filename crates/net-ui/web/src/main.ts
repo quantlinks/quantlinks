@@ -13,8 +13,6 @@ import { createState, derivedConnectionKind, loadState, refreshLiveState } from 
 import { parseContactLink } from "./workspace";
 import { chatUnreadCount, flushReadReceipts } from "./chat";
 import {
-  PRIMARY_NAV_ROUTES,
-  SECONDARY_NAV_ROUTES,
   SURFACES,
   ensureSurfaceHelpAnchor,
   renderSurface,
@@ -51,8 +49,21 @@ const state = createState();
 const client = createClient();
 let loaded = false;
 let lastRenderedRoute = "";
-let lastSecondaryRoute = "settings";
 let shutdownInProgress = false;
+
+const NAV_ITEMS: Array<{ route: string; labelKey: string; match: string[] }> = [
+  { route: "overview", labelKey: "nav-overview", match: ["overview"] },
+  { route: "peers-requests", labelKey: "nav-peers-requests", match: ["peers-requests"] },
+  { route: "messages", labelKey: "nav-messages", match: ["messages"] },
+  { route: "connect", labelKey: "nav-connect", match: ["connect"] },
+  { route: "network", labelKey: "nav-network", match: ["network"] },
+  { route: "workloads", labelKey: "nav-workloads", match: ["workloads", "transfers", "sites", "media", "plugins"] },
+  { route: "policy-resilience", labelKey: "nav-policy-resilience", match: ["policy-resilience", "policy", "resilience"] },
+  { route: "diagnostics", labelKey: "nav-diagnostics", match: ["diagnostics"] },
+  { route: "settings", labelKey: "nav-settings", match: ["settings"] },
+  { route: "setup", labelKey: "nav-setup", match: ["setup"] },
+  { route: "docs", labelKey: "nav-docs", match: ["docs"] },
+];
 
 function currentRoute(): { route: string; docAnchor: string | null } {
   const hash = window.location.hash.replace(/^#/, "");
@@ -131,8 +142,6 @@ function render(): void {
   const activeFocusKey = activeElement?.dataset["focusKey"] ?? "";
   const hadFocus = activeElement !== null && activeElement !== document.body;
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
-  const secondaryActive = (SECONDARY_NAV_ROUTES as readonly string[]).includes(route);
-  if (secondaryActive) lastSecondaryRoute = route;
   const routeChanged = route !== lastRenderedRoute;
   const chatLog = document.getElementById("chat-log");
   if (chatLog) {
@@ -173,7 +182,7 @@ function render(): void {
     id: localeId,
     name: "locale",
     ariaLabel: i18n.t("locale-label"),
-    data: { helpAnchor: "localization" },
+    data: { helpAnchor: "control-locale" },
   });
   for (const locale of SUPPORTED_LOCALES) {
     const option = el("option", { value: locale.id }, [i18n.t(locale.labelKey)]);
@@ -219,9 +228,9 @@ function render(): void {
       "a",
       {
         class: "help-link",
-        href: "#/docs/localization",
+        href: "#/docs/control-locale",
         ariaLabel: i18n.t("help-link-aria", { control: i18n.t("locale-label") }),
-        data: { helpAnchor: "localization", focusKey: "help:localization:locale-label" },
+        data: { helpAnchor: "control-locale", helpControl: "locale-label", focusKey: "help:control-locale:locale-label" },
       },
       ["?"],
     ),
@@ -248,55 +257,32 @@ function render(): void {
   ]);
 
   const nav = el("nav", { class: "app-nav", ariaLabel: i18n.t("nav-label") });
-  const surfaceByRoute = new Map(SURFACES.map((surface) => [surface.route, surface]));
-  const buildNavList = (routes: readonly string[], className: string): HTMLUListElement => {
-    const list = el("ul", { class: className });
-    for (const routeName of routes) {
-      if (routeName === "more") {
-        const link = el(
-          "a",
-          {
-            href: `#/${lastSecondaryRoute}`,
-            class: secondaryActive ? "nav-link nav-tab-more active" : "nav-link nav-tab-more",
-            ...(secondaryActive ? { ariaCurrent: "true" as const } : {}),
-            data: { route: "more", focusKey: "nav:more" },
-          },
-          [i18n.t("nav-more")],
+  const navList = el("ul", { class: "nav-tabs nav-tabs-primary" });
+  for (const item of NAV_ITEMS) {
+    const isActive = item.match.includes(route);
+    const link = el(
+      "a",
+      {
+        href: `#/${item.route}`,
+        ...(isActive ? { ariaCurrent: "page" as const } : {}),
+        class: isActive ? "nav-link active" : "nav-link",
+        data: { route: item.route, focusKey: `nav:${item.route}` },
+      },
+      [i18n.t(item.labelKey)],
+    );
+    if (item.route === "messages") {
+      const unread = chatUnreadCount(state);
+      if (unread > 0) {
+        link.append(
+          el("span", { class: "nav-unread", id: "nav-messages-unread", ariaLabel: i18n.t("chat-unread-count", { count: unread }) }, [
+            String(unread),
+          ]),
         );
-        list.append(el("li", {}, [link]));
-        continue;
       }
-      const surface = surfaceByRoute.get(routeName);
-      if (!surface) continue;
-      const isActive = surface.route === route;
-      const link = el(
-        "a",
-        {
-          href: `#/${surface.route}`,
-          ...(isActive ? { ariaCurrent: "page" as const } : {}),
-          class: isActive ? "nav-link active" : "nav-link",
-          data: { route: surface.route, focusKey: `nav:${surface.route}` },
-        },
-        [i18n.t(surface.navKey)],
-      );
-      if (routeName === "messages") {
-        const unread = chatUnreadCount(state);
-        if (unread > 0) {
-          link.append(
-            el("span", { class: "nav-unread", id: "nav-messages-unread", ariaLabel: i18n.t("chat-unread-count", { count: unread }) }, [
-              String(unread),
-            ]),
-          );
-        }
-      }
-      list.append(el("li", {}, [link]));
     }
-    return list;
-  };
-  nav.append(buildNavList([...PRIMARY_NAV_ROUTES, "more"], "nav-tabs nav-tabs-primary"));
-  if (secondaryActive) {
-    nav.append(buildNavList(SECONDARY_NAV_ROUTES, "nav-tabs nav-tabs-secondary"));
+    navList.append(el("li", {}, [link]));
   }
+  nav.append(navList);
 
   const notice = el("div", {
     id: "notice-region",

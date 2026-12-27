@@ -62,27 +62,39 @@ export function navLink(page: Page, route: string) {
   return page.locator(`.app-nav a[data-route="${route}"]`);
 }
 
-const SECONDARY_ROUTES = new Set([
-  "setup",
-  "transfers",
-  "sites",
-  "media",
-  "plugins",
-  "policy",
-  "resilience",
-  "settings",
-  "docs",
-]);
+export const LEGACY_NAV_ALIASES: Record<string, string> = {
+  transfers: "workloads",
+  sites: "workloads",
+  media: "workloads",
+  plugins: "workloads",
+  policy: "policy-resilience",
+  resilience: "policy-resilience",
+};
+
+export function canonicalNavRoute(route: string): string {
+  return LEGACY_NAV_ALIASES[route] ?? route;
+}
 
 export async function clickNav(page: Page, route: string): Promise<void> {
-  if (SECONDARY_ROUTES.has(route) && (await navLink(page, route).count()) === 0) {
-    await page.locator('.app-nav a[data-route="more"]').click();
-    await expect(page.locator(".nav-tabs-secondary")).toBeVisible();
+  const canonical = canonicalNavRoute(route);
+  if (canonical !== route) {
+    await navigate(page, route);
+    await expect(navLink(page, canonical)).toHaveAttribute("aria-current", "page");
+    return;
   }
   await expect(navLink(page, route)).toBeVisible();
   await navLink(page, route).click();
   await expect(page).toHaveURL(new RegExp(`#/${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
   await expect(navLink(page, route)).toHaveAttribute("aria-current", "page");
+}
+
+export async function openSection(page: Page, id: string): Promise<void> {
+  const details = page.locator(`#section-${id}`);
+  const open = await details.evaluate((node) => (node instanceof HTMLDetailsElement ? node.open : true));
+  if (!open) {
+    await details.locator(":scope > summary").click();
+  }
+  await expect(details).toHaveAttribute("open", "");
 }
 
 export function stripIsolation(text: string): string {
