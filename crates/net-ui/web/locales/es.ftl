@@ -988,3 +988,17 @@ shutdown-complete = Todas las aplicaciones de Quantlinks están apagadas.
 shutdown-complete-hint = Ya puede cerrar esta pestaña.
 shutdown-complete-title = Quantlinks apagado
 diagnostics-telemetry-fields-required = Introduce al menos un campo público cuando la publicación pública está activada.
+
+connection-state-explain = Por qué este estado
+connection-state-source = Se deriva de los pares activos, las rutas activas, el cumplimiento del ciclo de trabajo y los ajustes de túnel. Cambie el enrutamiento en Conectar o Red.
+dashboard-port-bind-default = Usar transporte UDP predeterminado
+dashboard-port-bind-staged = Transporte UDP predeterminado preparado; revíselo y aplíquelo en Red (los cambios de transporte requieren reiniciar netd).
+privacy-open-settings = Revisar en Ajustes
+resolver-card = Resolvedor y DNS
+resolver-intro = Configure el modo DNS del túnel, el stub DNS local y el resolvedor ascendente.
+resolver-vpn-dns-mode = Modo DNS del túnel
+resolver-stub-enabled = Habilitar stub DNS local
+resolver-stub-listen = Dirección de escucha del stub
+resolver-upstream = Resolvedor ascendente
+diagnostics-confirm-repair-required = Marque "Confirmo que la reparación del doctor puede modificar el estado de red del host" antes de reparar.
+diagnostics-doctor-repaired = Reparación de red completada.

@@ -988,3 +988,17 @@ shutdown-complete = ⟦Åļļ Ɋüåñţļïñķş åṕṕş åŕë şħüţ đ
 shutdown-complete-hint = ⟦Ýöü çåñ çļöşë ţħïş ţåƀ ñöŵ.⟧
 shutdown-complete-title = ⟦Ɋüåñţļïñķş şħüţ đöŵñ⟧
 diagnostics-telemetry-fields-required = ⟦Ëñţëŕ åţ ļëåşţ öñë ṕüƀļïç ƒïëļđ ŵħëñ ṕüƀļïç ṕüƀļïçåţïöñ ïş ëñåƀļëđ.⟧
+
+connection-state-explain = ⟦Ŵħý ţħïş şţåţüş⟧
+connection-state-source = ⟦Đëŕïṽëđ ƒŕöɱ åçţïṽë ṕëëŕş, ļïṽë ṕåţħş, đüţý-çýçļë çöɱṕļïåñçë, åñđ ţüññëļ şëţţïñĝş. Çħåñĝë ŕöüţïñĝ ïñ Çöññëçţ öŕ Ñëţŵöŕķ.⟧
+dashboard-port-bind-default = ⟦Üşë đëƒåüļţ ÜĐṔ ţŕåñşṕöŕţ⟧
+dashboard-port-bind-staged = ⟦Đëƒåüļţ ÜĐṔ ţŕåñşṕöŕţ şţåĝëđ; ŕëṽïëŵ åñđ åṕṕļý ïţ ïñ Ñëţŵöŕķ (ţŕåñşṕöŕţ çħåñĝëş ŕëqüïŕë å ñëţđ ŕëşţåŕţ).⟧
+privacy-open-settings = ⟦Ŕëṽïëŵ ïñ Şëţţïñĝş⟧
+resolver-card = ⟦Ŕëşöļṽëŕ åñđ ĐÑŞ⟧
+resolver-intro = ⟦Çöñƒïĝüŕë ţħë ţüññëļ ĐÑŞ ɱöđë, ļöçåļ ĐÑŞ şţüƀ, åñđ üṕşţŕëåɱ ŕëşöļṽëŕ.⟧
+resolver-vpn-dns-mode = ⟦Ţüññëļ ĐÑŞ ɱöđë⟧
+resolver-stub-enabled = ⟦Ëñåƀļë ļöçåļ ĐÑŞ şţüƀ⟧
+resolver-stub-listen = ⟦Şţüƀ ļïşţëñ åđđŕëşş⟧
+resolver-upstream = ⟦Üṕşţŕëåɱ ŕëşöļṽëŕ⟧
+diagnostics-confirm-repair-required = ⟦Çħëçķ "Ï çöñƒïŕɱ đöçţöŕ ŕëṕåïŕ ɱåý ɱöđïƒý ħöşţ ñëţŵöŕķ şţåţë" ƀëƒöŕë ŕëṕåïŕïñĝ.⟧
+diagnostics-doctor-repaired = ⟦Ñëţŵöŕķ ŕëṕåïŕ çöɱṕļëţëđ.⟧

@@ -197,7 +197,7 @@ function render(): void {
   });
 
   const connection = state.status ? derivedConnectionKind(state) : "blocked";
-  const connectionHelp = i18n.t(`connection-${connection}-help`);
+  const connectionHelp = `${i18n.t(`connection-${connection}-help`)} ${i18n.t("connection-state-source")}`;
   const connectionBadge = el(
     "span",
     {

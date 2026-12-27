@@ -23,13 +23,15 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#setup-step-network")).toBeVisible();
     await expect(page.locator("#setup-network-mode")).toHaveValue("internet");
     await expect(page.locator("#setup-step-vpn")).toBeVisible();
+    await expect(page.locator("#setup-nat")).toBeVisible();
+    await expect(page.locator("#setup-nat")).toBeChecked();
+    await expect(page.locator("#setup-discovery")).toBeVisible();
+    await expect(page.locator("#setup-discovery")).toBeChecked();
     await expect(page.locator("#setup-network-advanced")).toBeVisible();
     expect(await page.locator("#setup-network-advanced").evaluate((node) => (node instanceof HTMLDetailsElement ? node.open : null))).toBe(false);
     await page.locator("#setup-network-advanced-summary").click();
     await expect(page.locator("#setup-storage-location")).toHaveValue(/store-forward$/);
     await expect(page.locator("#setup-preset")).toHaveValue("fast-transfer");
-    await expect(page.locator("#setup-nat")).toBeChecked();
-    await expect(page.locator("#setup-discovery")).toBeChecked();
     await page.locator("#setup-vpn-enabled").check();
     await expect(page.locator("#setup-dns-mode")).toHaveValue("remote");
     await page.locator("#setup-routing-mode").selectOption("full");
@@ -122,6 +124,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
   test("dashboard shows connection metrics, port/NAT diagnostics, and VPN plan/apply", async ({ page }) => {
     await openApp(page, { route: "overview" });
     await expect(page.locator("#dashboard-connection")).toContainText("Direct");
+    await expect(page.locator("#connection-explainer")).toContainText("Derived from active peers");
     await expect(page.locator("#dashboard-peers")).toContainText("3");
     await expect(page.locator("#dashboard-latency")).toContainText(/ms/);
     await expect(page.locator("#dashboard-tx")).not.toBeEmpty();

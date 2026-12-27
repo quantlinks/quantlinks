@@ -29,20 +29,21 @@ let networkAdvancedOpen = false;
 function setupDefaults(ctx: ViewContext): SetupDefaults {
   const state = ctx.state;
   const stateDir = state.diagnostics?.service?.state_dir ?? state.shellDiagnostics?.state_dir ?? "";
-  const allowRelay = state.explain?.entries.find((entry) => entry.key === "routing.allow_relay")?.value;
-  const dht = state.explain?.entries.find((entry) => entry.key === "network.enable_dht")?.value;
+  const preset = state.status?.preset ?? "fast-transfer";
+  const presetConstrained =
+    preset === "lan-mesh" || preset === "field" || preset === "deep-space";
   return {
     displayName: state.messages?.local_id.trim() ?? "",
     stateDir,
     storageLocation: stateDir.length > 0 ? `${stateDir.replace(/\/+$/, "")}/store-forward` : "store-forward",
-    preset: state.status?.preset ?? "fast-transfer",
+    preset,
     vpnEnabled: state.vpnEnabled,
     routingMode: state.vpnSplitTunnel ? "split" : "full",
     exitNode: state.vpnExitNode,
     dnsMode: state.vpnDnsMode,
     killSwitch: state.killSwitch,
-    natTraversal: allowRelay === undefined ? state.setup.natTraversal : allowRelay === "true",
-    peerDiscovery: dht === undefined ? state.setup.peerDiscovery : dht === "true",
+    natTraversal: !presetConstrained,
+    peerDiscovery: !presetConstrained,
   };
 }
 
@@ -371,16 +372,6 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       ]),
       field(i18n, "setup-storage-location", "setup-storage-location", storageInput, "setup-storage-hint"),
       field(i18n, "setup-preset", "connect-preset-label", presetSelect, "setup-preset-hint"),
-      el("div", { class: "form-row switch-row" }, [
-        natToggle,
-        el("label", { class: "field-label", for: "setup-nat" }, [i18n.t("setup-nat")]),
-        el("span", { class: "explainer", id: "setup-nat-hint" }, [i18n.t("setup-nat-hint")]),
-      ]),
-      el("div", { class: "form-row switch-row" }, [
-        discoveryToggle,
-        el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
-        el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
-      ]),
       field(i18n, "setup-routing-mode", "dashboard-vpn-routing-mode", routingSelect, "setup-routing-hint"),
       field(i18n, "setup-exit-node", "dashboard-vpn-exit-node", exitSelect, "dashboard-vpn-exit-note"),
       field(i18n, "setup-dns-mode", "dashboard-vpn-dns-mode", dnsSelect),
@@ -402,6 +393,16 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
         el("dd", {}, [i18n.t("setup-smart-defaults-value")]),
       ]),
       field(i18n, "setup-network-mode", "setup-network-mode", networkModeSelect, "setup-network-mode-hint"),
+      el("div", { class: "form-row switch-row" }, [
+        natToggle,
+        el("label", { class: "field-label", for: "setup-nat" }, [i18n.t("setup-nat")]),
+        el("span", { class: "explainer", id: "setup-nat-hint" }, [i18n.t("setup-nat-hint")]),
+      ]),
+      el("div", { class: "form-row switch-row" }, [
+        discoveryToggle,
+        el("label", { class: "field-label", for: "setup-discovery" }, [i18n.t("setup-discovery")]),
+        el("span", { class: "explainer", id: "setup-discovery-hint" }, [i18n.t("setup-discovery-hint")]),
+      ]),
       el("h3", { class: "wizard-subheading", id: "setup-step-vpn" }, [i18n.t("setup-step-vpn")]),
       el("p", { class: "intro" }, [i18n.t("setup-vpn-intro")]),
       el("div", { class: "form-row switch-row" }, [

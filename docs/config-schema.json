@@ -277,7 +277,7 @@
         },
         "udp_bind": {
           "default": null,
-          "description": "Optional UDP bind address (`host:port` or `ip:port`); `null` disables UDP transport.",
+          "description": "Optional UDP bind address (`host:port` or `ip:port`); `null` uses an automatic ephemeral UDP bind.",
           "maxLength": 255,
           "minLength": 3,
           "type": [

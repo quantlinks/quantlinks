@@ -983,3 +983,17 @@ shutdown-complete = 所有 Quantlinks 应用均已关闭。
 shutdown-complete-hint = 现在可以关闭此标签页。
 shutdown-complete-title = Quantlinks 已关闭
 diagnostics-telemetry-fields-required = 启用公开发布时，请至少输入一个公开字段。
+
+connection-state-explain = 状态原因
+connection-state-source = 根据活动对等节点、活动路径、占空比合规性和隧道设置得出。请在“连接”或“网络”中更改路由。
+dashboard-port-bind-default = 使用默认 UDP 传输
+dashboard-port-bind-staged = 已暂存默认 UDP 传输；请在“网络”中查看并应用（传输更改需要重启 netd）。
+privacy-open-settings = 在设置中查看
+resolver-card = 解析器和 DNS
+resolver-intro = 配置隧道 DNS 模式、本地 DNS 存根和上游解析器。
+resolver-vpn-dns-mode = 隧道 DNS 模式
+resolver-stub-enabled = 启用本地 DNS 存根
+resolver-stub-listen = 存根监听地址
+resolver-upstream = 上游解析器
+diagnostics-confirm-repair-required = 修复前请勾选“我确认 Doctor 修复可能会修改主机网络状态”。
+diagnostics-doctor-repaired = 网络修复已完成。

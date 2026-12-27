@@ -128,7 +128,7 @@ Automatic live frame transport settings for cross-envelope messaging.
 | `bridge_radio` | `boolean` | Automatically bridge live radio modem frames when `[radio]` is enabled. |  | `true` |
 | `max_frames_per_poll` | `integer` | Maximum outbound frames drained per poll pass (1-1,024). | range 1-1024 | `256` |
 | `poll_interval_ms` | `integer` | Transport worker poll interval in milliseconds (1-5,000). | range 1-5000 | `20` |
-| `udp_bind` | `string` or `null` | Optional UDP bind address (`host:port` or `ip:port`); `null` disables UDP transport. | length 3-255 | `null` |
+| `udp_bind` | `string` or `null` | Optional UDP bind address (`host:port` or `ip:port`); `null` uses an automatic ephemeral UDP bind. | length 3-255 | `null` |
 | `udp_peer_ids` | `array` | Expected mesh `EndpointId` (32 hex chars) for each `udp_peers` entry. | each item: length 32-32 | `[]` |
 | `udp_peers` | `array` | UDP peer endpoints (`host:port`) that receive outbound frames. | each item: length 3-255 | `[]` |
 

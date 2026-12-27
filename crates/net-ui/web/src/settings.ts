@@ -361,3 +361,23 @@ export function setTomlKillSwitch(draft: string, enabled: boolean): string {
   const trimmed = draft.trimEnd();
   return `${trimmed.length > 0 ? `${trimmed}\n\n` : ""}[vpn]\n${line}\n`;
 }
+
+export function setTomlMessagingUdpBind(draft: string, bind: string): string {
+  const rendered = `udp_bind = ${JSON.stringify(bind)}`;
+  const lines = draft.split("\n");
+  const headerIndex = lines.findIndex((line) => line.trim() === "[messaging]");
+  if (headerIndex >= 0) {
+    for (let index = headerIndex + 1; index < lines.length; index += 1) {
+      const line = lines[index] ?? "";
+      if (/^\s*\[/.test(line)) break;
+      if (/^\s*udp_bind\s*=/.test(line)) {
+        lines[index] = rendered;
+        return lines.join("\n");
+      }
+    }
+    lines.splice(headerIndex + 1, 0, rendered);
+    return lines.join("\n");
+  }
+  const trimmed = draft.trimEnd();
+  return `${trimmed.length > 0 ? `${trimmed}\n\n` : ""}[messaging]\n${rendered}\n`;
+}

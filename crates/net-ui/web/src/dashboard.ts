@@ -3,6 +3,7 @@
 import type { ConfigPlanResponse, DiagnosticsMetric } from "./api";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
+import { setTomlMessagingUdpBind } from "./settings";
 import { contactLabel } from "./workspace";
 import { activePeerCount, derivedConnectionKind, latestPaths, loadState, setKillSwitch, vpnDraftHasChanges } from "./state";
 import type { ViewContext } from "./views";
@@ -288,6 +289,9 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
         metrics.killSwitch ? i18n.t("dashboard-kill-switch-on") : i18n.t("dashboard-kill-switch-off"),
         tunnelOk ? "ok" : "",
       ),
+    ]),
+    el("p", { class: "explainer connection-explainer", id: "connection-explainer" }, [
+      `${i18n.t("connection-state-explain")}: ${i18n.t(`connection-${metrics.connection}-help`)} ${i18n.t("connection-state-source")}`,
     ]),
     el("div", { class: "health-strip" }, [
       el("span", { class: tunnelOk ? "status-pill status-ok" : "status-pill status-pending", id: "dashboard-tunnel-health" }, [
@@ -616,7 +620,8 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
 
   // Human-readable network diagnostics (port/NAT/reachability).
   const frame = parseDetail(subsystemDetail(state, "frame-transport"));
-  const bound = frame.get("udp_bound");
+  const boundRaw = frame.get("udp_bound");
+  const bound = boundRaw && boundRaw !== "disabled" ? boundRaw : undefined;
   const udpPeers = frame.get("udp_peers");
   const paths = latestPaths(state);
   const directPaths = paths.filter((path) => path.kind === "added" || path.kind === "migrated");
@@ -642,6 +647,35 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
             paths: paths.length,
           })
         : i18n.t("dashboard-reachability-empty");
+  const defaultUdpBind = "0.0.0.0:9443";
+  const bindDefaultButton =
+    !bound && state.diagnostics
+      ? el(
+          "button",
+          {
+            type: "button",
+            id: "port-bind-default",
+            class: "secondary-button",
+            ariaLabel: i18n.t("dashboard-port-bind-default"),
+          },
+          [i18n.t("dashboard-port-bind-default")],
+        )
+      : null;
+  if (bindDefaultButton) {
+    bindDefaultButton.addEventListener("click", () => {
+      state.draftToml = setTomlMessagingUdpBind(state.draftToml, defaultUdpBind);
+      state.settingsDraft["messaging.udp_bind"] = defaultUdpBind;
+      if (state.planSource === "network") {
+        state.plan = null;
+        state.plannedToml = "";
+        state.planSource = null;
+        state.confirmGates.networkApply = false;
+      }
+      state.error = "";
+      state.notice = i18n.t("dashboard-port-bind-staged");
+      window.location.hash = "#/network";
+    });
+  }
   wrapper.append(
     el("section", { class: "card network-diagnostics-card" }, [
       el("h2", { class: "card-title" }, [i18n.t("dashboard-diagnostics-title")]),
@@ -655,6 +689,7 @@ export function renderDashboard(ctx: ViewContext): HTMLElement {
           el("span", { class: "diagnostic-hint", id: "port-status-hint" }, [
             bound ? i18n.t("dashboard-port-hint") : i18n.t("dashboard-port-unbound-hint"),
           ]),
+          bindDefaultButton,
         ]),
         el("dt", {}, [i18n.t("dashboard-nat-status")]),
         el("dd", { id: "nat-status" }, [

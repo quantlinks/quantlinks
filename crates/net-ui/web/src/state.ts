@@ -639,8 +639,6 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
         const setupPreset = state.status?.preset || "fast-transfer";
         const presetConstrained =
           setupPreset === "lan-mesh" || setupPreset === "field" || setupPreset === "deep-space";
-        const allowRelayEntry = vpnEntry("routing.allow_relay");
-        const dhtEntry = vpnEntry("network.enable_dht");
         const splitTunnelEntry = vpnEntry("vpn.split_tunnel");
         state.setup = defaultSetupDraft({
           displayName:
@@ -659,8 +657,8 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
                 ? "local-split"
                 : "disabled",
           killSwitch: state.killSwitch,
-          natTraversal: allowRelayEntry === null ? !presetConstrained : allowRelayEntry === "true",
-          peerDiscovery: dhtEntry === null ? !presetConstrained : dhtEntry === "true",
+          natTraversal: !presetConstrained,
+          peerDiscovery: !presetConstrained,
         });
         if (belongsToOtherState) {
           state.onboardingDismissed = false;

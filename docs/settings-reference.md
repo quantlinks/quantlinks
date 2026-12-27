@@ -140,7 +140,7 @@ verification.
 
 | Key | Type | Default | Allowed values / effect |
 | --- | --- | --- | --- |
-| `messaging.udp_bind` | string or null | `null` | Optional UDP bind address (`ip:port` or resolvable `host:port`) for automatic live frame exchange. `null` disables UDP transport. |
+| `messaging.udp_bind` | string or null | `null` | Optional UDP bind address (`ip:port` or resolvable `host:port`) for automatic live frame exchange. `null` uses an automatic ephemeral UDP bind. |
 | `messaging.udp_peers` | array of strings | `[]` | UDP peer addresses (`host:port`) that receive outbound E0/E3 message frames. Inbound datagrams must authenticate through a mesh link session sealed to the configured peer endpoint; unauthenticated frames are rejected before inbox, relay, or peer-envelope learning. |
 | `messaging.udp_peer_ids` | array of strings | `[]` | Expected 32-hex-character mesh `EndpointId` for each `udp_peers` entry (same length). Required to authenticate UDP peers. |
 | `messaging.bridge_radio` | boolean | `true` | When `[radio]` is enabled, automatically bridges queued E0 frames to the radio modem and ingests received wire frames into the live messaging runtime. |

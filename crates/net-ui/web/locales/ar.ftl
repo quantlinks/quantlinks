@@ -1000,3 +1000,17 @@ shutdown-complete = تم إيقاف جميع تطبيقات Quantlinks.
 shutdown-complete-hint = يمكنك إغلاق علامة التبويب هذه الآن.
 shutdown-complete-title = تم إيقاف Quantlinks
 diagnostics-telemetry-fields-required = أدخل حقلاً عاماً واحداً على الأقل عند تفعيل النشر العام.
+
+connection-state-explain = سبب هذه الحالة
+connection-state-source = مشتقة من الأقران النشطين والمسارات النشطة والامتثال لدورة العمل وإعدادات النفق. غيّر التوجيه في الاتصال أو الشبكة.
+dashboard-port-bind-default = استخدام نقل UDP الافتراضي
+dashboard-port-bind-staged = تم تجهيز نقل UDP الافتراضي؛ راجعه وطبّقه في الشبكة (تتطلب تغييرات النقل إعادة تشغيل netd).
+privacy-open-settings = راجع في الإعدادات
+resolver-card = المحلل و DNS
+resolver-intro = اضبط وضع DNS للنفق وstub DNS المحلي والمحلل الأعلى.
+resolver-vpn-dns-mode = وضع DNS للنفق
+resolver-stub-enabled = تفعيل stub DNS المحلي
+resolver-stub-listen = عنوان استماع stub
+resolver-upstream = المحلل الأعلى
+diagnostics-confirm-repair-required = حدد "أؤكد أن إصلاح الطبيب قد يعدّل حالة شبكة المضيف" قبل الإصلاح.
+diagnostics-doctor-repaired = اكتمل إصلاح الشبكة.

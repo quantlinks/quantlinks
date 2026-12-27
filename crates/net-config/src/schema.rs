@@ -799,7 +799,7 @@ impl RadioConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct MessagingConfig {
-    /// Optional UDP bind address (`host:port` or `ip:port`); `null` disables UDP transport.
+    /// Optional UDP bind address (`host:port` or `ip:port`); `null` uses an automatic ephemeral UDP bind.
     #[schemars(length(min = 3, max = 255))]
     pub udp_bind: Option<String>,
     /// UDP peer endpoints (`host:port`) that receive outbound frames.

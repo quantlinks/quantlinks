@@ -635,8 +635,23 @@ function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
       : dhtRaw === "true"
         ? i18n.t("privacy-on")
         : i18n.t("privacy-off");
+  const dnsModeRaw = explainValue("vpn.dns_mode");
+  const dnsModeText =
+    dnsModeRaw === "remote"
+      ? i18n.t("dashboard-vpn-dns-remote")
+      : dnsModeRaw === "local-split"
+        ? i18n.t("dashboard-vpn-dns-local")
+        : dnsModeRaw === "disabled"
+          ? i18n.t("dashboard-vpn-dns-disabled")
+          : null;
+  const upstreamRaw = explainValue("dns.upstream");
+  const upstreamText =
+    upstreamRaw !== null && upstreamRaw !== "null" && upstreamRaw.length > 0
+      ? `${i18n.t("dns-upstream")}: ${upstreamRaw}`
+      : null;
   const resolverValue =
-    explainValue("resolver.upstream") ?? explainValue("vpn.dns_mode") ?? i18n.t("privacy-unknown");
+    [dnsModeText, upstreamText].filter((value): value is string => value !== null).join(" · ") ||
+    i18n.t("privacy-unknown");
   const inbox = diagnostics?.support_inbox;
   const supportValue = inbox
     ? i18n.t("privacy-support-value", {
@@ -658,7 +673,7 @@ function renderPrivacySummaryCard(ctx: ViewContext): HTMLElement {
         row(i18n.t("privacy-kill-switch"), killSwitchValue, "network", "privacy-open-network"),
         row(i18n.t("privacy-routing"), routingValue, "connect", "privacy-open-connect"),
         row(i18n.t("privacy-dht"), dhtValue, "network", "privacy-open-network"),
-        row(i18n.t("privacy-resolver"), resolverValue, "network", "privacy-open-network"),
+        row(i18n.t("privacy-resolver"), resolverValue, "settings", "privacy-open-settings"),
         row(i18n.t("privacy-support"), supportValue, "diagnostics", "privacy-open-diagnostics"),
         row(
           i18n.t("privacy-offline-pause"),
@@ -2769,17 +2784,21 @@ function renderDiagnostics(ctx: ViewContext): HTMLElement {
       id: "doctor-repair",
       class: "danger-button",
       ariaLabel: i18n.t("diagnostics-doctor-repair"),
-      disabled: true,
       data: { helpAnchor: "diagnostics" },
     },
     [i18n.t("diagnostics-doctor-repair")],
   );
-  bindConfirmGate(repairConfirm, repair, state, "doctorRepair");
+  repairConfirm.checked = state.confirmGates.doctorRepair;
+  repairConfirm.addEventListener("change", () => {
+    state.confirmGates.doctorRepair = repairConfirm.checked;
+  });
   repair.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      if (!repairConfirm.checked) throw new Error(i18n.t("confirm-required"));
+      if (!repairConfirm.checked) {
+        throw new Error(i18n.t("diagnostics-confirm-repair-required"));
+      }
       state.doctor = await client.doctor(true);
-      ctx.setNotice(i18n.t("diagnostics-doctor-ready"));
+      ctx.setNotice(i18n.t("diagnostics-doctor-repaired"));
     });
   });
   const doctorBody = state.doctor
@@ -3978,6 +3997,93 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "settings-title", "settings"));
   section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
 
+  const resolverKeys = new Set([
+    "dns.stub_enabled",
+    "dns.stub_listen",
+    "dns.upstream",
+    "vpn.dns_mode",
+  ]);
+  const resolverLabels: Record<string, string> = {
+    "dns.stub_enabled": "resolver-stub-enabled",
+    "dns.stub_listen": "resolver-stub-listen",
+    "dns.upstream": "resolver-upstream",
+    "vpn.dns_mode": "resolver-vpn-dns-mode",
+  };
+  const resolverChildren: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("resolver-intro")]),
+  ];
+  for (const field of SETTING_FIELDS) {
+    if (!resolverKeys.has(field.key)) continue;
+    const entry = explainEntry(state, field.key);
+    const inputId = `setting-${field.key.replaceAll(".", "-")}`;
+    const labelText = i18n.t(resolverLabels[field.key] ?? field.key);
+    const stagedValue = state.settingsDraft[field.key];
+    const initialValue = settingDisplayValue(field, stagedValue ?? entry?.value);
+    const stage = (value: string): void => {
+      state.settingsDraft[field.key] = value;
+    };
+    let control: HTMLInputElement | HTMLSelectElement;
+    if (field.kind === "boolean") {
+      const input = el("input", {
+        id: inputId,
+        type: "checkbox",
+        name: field.key,
+        ariaLabel: labelText,
+      });
+      input.checked = initialValue === "true";
+      input.addEventListener("change", () => {
+        stage(input.checked ? "true" : "false");
+      });
+      control = input;
+    } else if (field.kind === "select") {
+      const select = el("select", { id: inputId, name: field.key, ariaLabel: labelText });
+      for (const optionValue of field.options) {
+        const optionText =
+          field.key === "vpn.dns_mode"
+            ? optionValue === "remote"
+              ? i18n.t("dashboard-vpn-dns-remote")
+              : optionValue === "local-split"
+                ? i18n.t("dashboard-vpn-dns-local")
+                : i18n.t("dashboard-vpn-dns-disabled")
+            : optionValue;
+        const option = el("option", { value: optionValue }, [optionText]);
+        if (initialValue === optionValue) option.selected = true;
+        select.append(option);
+      }
+      select.value = initialValue;
+      select.addEventListener("change", () => {
+        stage(select.value);
+      });
+      control = select;
+    } else {
+      const input = el("input", {
+        id: inputId,
+        type: "text",
+        name: field.key,
+        ariaLabel: labelText,
+        value: initialValue,
+        data: { helpAnchor: "settings" },
+      });
+      if (field.nullable) input.placeholder = "null";
+      input.addEventListener("input", () => {
+        stage(input.value);
+      });
+      control = input;
+    }
+    resolverChildren.push(
+      el("div", { class: "form-row" }, [
+        el("label", { class: "field-label", for: inputId }, [
+          labelText,
+          " ",
+          helpLink(i18n, field.key, "settings", labelText, field.description),
+        ]),
+        control,
+        el("span", { class: "explainer" }, [field.description || field.key]),
+      ]),
+    );
+  }
+  section.append(card(i18n.t("resolver-card"), resolverChildren, "card resolver-card"));
+
   const form = el("form", { class: "settings-form", id: "settings-form" });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -4007,6 +4113,7 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   });
 
   for (const field of SETTING_FIELDS) {
+    if (resolverKeys.has(field.key)) continue;
     const entry = explainEntry(state, field.key);
     const inputId = `setting-${field.key.replaceAll(".", "-")}`;
     const label = el("label", { class: "field-label", for: inputId }, [field.key]);

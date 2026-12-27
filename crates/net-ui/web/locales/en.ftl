@@ -936,7 +936,7 @@ pairing-dismissed = Pairing link dismissed.
 
 nav-more = More
 setup-advanced = Advanced
-setup-network-simple-intro = Choose how this node should connect. Storage, presets, NAT, and VPN details stay under Advanced.
+setup-network-simple-intro = Choose how this node should connect. Storage, presets, and VPN details stay under Advanced.
 overview-technical-details = Technical details
 network-plan-technical = Technical impact
 connection-direct-help = A direct path to a peer is up.
@@ -987,3 +987,17 @@ shutdown-complete = All Quantlinks apps are shut down.
 shutdown-complete-hint = You can close this tab now.
 shutdown-complete-title = Quantlinks shut down
 diagnostics-telemetry-fields-required = Enter at least one public field when public publication is enabled.
+
+connection-state-explain = Why this status
+connection-state-source = Derived from active peers, live paths, duty-cycle compliance, and tunnel settings. Change routing in Connect or Network.
+dashboard-port-bind-default = Use default UDP transport
+dashboard-port-bind-staged = Default UDP transport staged; review and apply it in Network (transport changes require a netd restart).
+privacy-open-settings = Review in Settings
+resolver-card = Resolver and DNS
+resolver-intro = Configure the tunnel DNS mode, local DNS stub, and upstream resolver.
+resolver-vpn-dns-mode = Tunnel DNS mode
+resolver-stub-enabled = Enable local DNS stub
+resolver-stub-listen = Stub listen address
+resolver-upstream = Upstream resolver
+diagnostics-confirm-repair-required = Check "I confirm doctor repair may modify host network state" before repairing.
+diagnostics-doctor-repaired = Network repair completed.

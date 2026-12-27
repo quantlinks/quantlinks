@@ -988,3 +988,17 @@ shutdown-complete = Toutes les applications Quantlinks sont arrêtées.
 shutdown-complete-hint = Vous pouvez fermer cet onglet maintenant.
 shutdown-complete-title = Quantlinks arrêté
 diagnostics-telemetry-fields-required = Saisissez au moins un champ public lorsque la publication publique est activée.
+
+connection-state-explain = Pourquoi cet état
+connection-state-source = Dérivé des pairs actifs, des chemins actifs, de la conformité du cycle de service et des paramètres de tunnel. Modifiez le routage dans Connexion ou Réseau.
+dashboard-port-bind-default = Utiliser le transport UDP par défaut
+dashboard-port-bind-staged = Transport UDP par défaut préparé ; vérifiez et appliquez-le dans Réseau (les modifications de transport nécessitent un redémarrage de netd).
+privacy-open-settings = Vérifier dans Paramètres
+resolver-card = Résolveur et DNS
+resolver-intro = Configurez le mode DNS du tunnel, le stub DNS local et le résolveur amont.
+resolver-vpn-dns-mode = Mode DNS du tunnel
+resolver-stub-enabled = Activer le stub DNS local
+resolver-stub-listen = Adresse d’écoute du stub
+resolver-upstream = Résolveur amont
+diagnostics-confirm-repair-required = Cochez « Je confirme que la réparation du docteur peut modifier l’état réseau de l’hôte » avant de réparer.
+diagnostics-doctor-repaired = Réparation du réseau terminée.

@@ -3,6 +3,10 @@
 import { expect, test } from "@playwright/test";
 import { E2E_TOKEN, clickNav, navigate, openApp, stripIsolation, surfaceText } from "./helpers";
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
 const SURFACES: Array<{ route: string; marker: RegExp }> = [
   { route: "overview", marker: /headless-relay/i },
   { route: "setup", marker: /Guided setup/i },
@@ -153,10 +157,11 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#main-content")).toContainText(/Healthy/);
 
     const repair = page.locator("#doctor-repair");
-    await expect(repair).toBeDisabled();
-    await page.getByRole("checkbox", { name: /I confirm doctor repair/i }).check();
-    await expect(repair).toBeEnabled();
     await repair.click();
+    await expect(page.locator("#error-region")).toContainText(/confirm doctor repair/i);
+    await page.getByRole("checkbox", { name: /I confirm doctor repair/i }).check();
+    await repair.click();
+    await expect(page.locator("#notice-region")).toContainText(/Network repair completed/i);
     await expect(page.locator("#main-content")).toContainText(/Restored generation/i);
     await expect(page.locator("#main-content")).toContainText(/fd00::\/8 via tun0/);
   });
@@ -283,6 +288,11 @@ test.describe("control-plane surfaces", () => {
 
   test("settings are schema-driven, stage proposals, and show provenance", async ({ page }) => {
     await openApp(page, { route: "settings" });
+    await expect(page.locator(".resolver-card")).toContainText(/Resolver and DNS/i);
+    await expect(page.locator("#setting-vpn-dns_mode")).toBeVisible();
+    await expect(page.locator("#setting-dns-stub_enabled")).toBeVisible();
+    await expect(page.locator("#setting-dns-stub_listen")).toBeVisible();
+    await expect(page.locator("#setting-dns-upstream")).toBeVisible();
     await expect(page.locator("#setting-vpn-kill_switch")).toBeChecked();
     await expect(page.locator("#setting-routing-default_profile")).toHaveValue("direct-multipath");
     await expect(page.locator("#setting-node-role")).toHaveValue("desktop");
@@ -448,6 +458,36 @@ test.describe("control-plane surfaces", () => {
     await page.waitForTimeout(6_000);
     await expect(page.locator("#network-confirm-apply")).toBeChecked();
     await expect(page.locator("#network-apply-button")).toBeEnabled();
+  });
+
+  test("overview resolver summary links to resolver settings", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    const privacy = page.locator(".privacy-summary-card");
+    await expect(privacy).toContainText(/Resolver/i);
+    await expect(privacy.locator('a[href="#/settings"]')).toBeVisible();
+  });
+
+  test("unbound transport helper stages the default UDP bind", async ({ page }) => {
+    await page.route("**/api/diagnostics", async (route) => {
+      const response = await route.fetch();
+      const payload: unknown = await response.json();
+      if (isRecord(payload) && isRecord(payload["result"])) {
+        const subsystems = payload["result"]["subsystems"];
+        if (Array.isArray(subsystems)) {
+          for (const subsystem of subsystems) {
+            if (isRecord(subsystem) && subsystem["name"] === "frame-transport") {
+              subsystem["detail"] = "udp_bound=disabled udp_peers=0 radio_bridge=false";
+            }
+          }
+        }
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await openApp(page, { route: "overview" });
+    await expect(page.locator("#port-status")).toContainText(/No UDP transport is bound/i);
+    await page.locator("#port-bind-default").click();
+    await expect(page).toHaveURL(/#\/network$/);
+    await expect(page.locator("#network-draft-toml")).toHaveValue(/\[messaging\]\s+udp_bind = "0\.0\.0\.0:9443"/);
   });
 
   test("overview refreshes status", async ({ page }) => {
