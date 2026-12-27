@@ -33,6 +33,22 @@ function contactPresence(
   return online ? "online" : "unknown";
 }
 
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function bindTextDraft(
+  input: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  value: string,
+  write: (next: string) => void,
+): void {
+  input.value = value;
+  const eventName = input instanceof HTMLSelectElement ? "change" : "input";
+  input.addEventListener(eventName, () => {
+    write(input.value);
+  });
+}
+
 function utf8Bytes(value: string): number {
   return new TextEncoder().encode(value).length;
 }
@@ -1262,6 +1278,138 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     ]),
   );
 
+  const transportMaxId = "messages-transport-max";
+  const transportMax = el("input", {
+    id: transportMaxId,
+    type: "number",
+    name: "message_transport_max_frames",
+    ariaLabel: i18n.t("chat-transport-max-label"),
+  });
+  transportMax.min = "1";
+  transportMax.max = "1024";
+  bindTextDraft(transportMax, state.formDrafts.transportMaxFrames, (value) => {
+    state.formDrafts.transportMaxFrames = value;
+  });
+  const transmitButton = el(
+    "button",
+    {
+      type: "button",
+      id: "messages-transmit-button",
+      ariaLabel: i18n.t("chat-transport-transmit"),
+    },
+    [i18n.t("chat-transport-transmit")],
+  );
+  transmitButton.addEventListener("click", () => {
+    void (async () => {
+      try {
+        const maxFrames = Number.parseInt(transportMax.value || "16", 10);
+        if (!Number.isFinite(maxFrames) || maxFrames < 1 || maxFrames > 1024) {
+          throw new Error(i18n.t("chat-transport-invalid"));
+        }
+        const response = await client.transmitMessages(Date.now(), maxFrames);
+        state.transportLastResult = i18n.t("chat-transport-transmitted", {
+          frames: i18n.richNumber(response.frames.length),
+          remaining: i18n.richNumber(response.remaining),
+        });
+        ctx.setNotice(state.transportLastResult);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        ctx.setError(friendlyErrorMessage(message, i18n));
+      }
+      ctx.rerender();
+    })();
+  });
+  const framesId = "messages-transport-frames";
+  const framesInput = el("textarea", {
+    id: framesId,
+    name: "message_transport_frames",
+    ariaLabel: i18n.t("chat-transport-frames-label"),
+  });
+  framesInput.rows = 4;
+  framesInput.setAttribute("placeholder", i18n.t("chat-transport-frames-placeholder"));
+  bindTextDraft(framesInput, state.formDrafts.transportFramesJson, (value) => {
+    state.formDrafts.transportFramesJson = value;
+  });
+  const ingestButton = el(
+    "button",
+    {
+      type: "button",
+      id: "messages-ingest-button",
+      class: "secondary-button",
+      ariaLabel: i18n.t("chat-transport-ingest"),
+    },
+    [i18n.t("chat-transport-ingest")],
+  );
+  ingestButton.addEventListener("click", () => {
+    void (async () => {
+      try {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(framesInput.value);
+        } catch {
+          throw new Error(i18n.t("chat-transport-invalid"));
+        }
+        if (!Array.isArray(parsed)) throw new Error(i18n.t("chat-transport-invalid"));
+        const frames = parsed.map((item) => {
+          if (!isRecordValue(item)) throw new Error(i18n.t("chat-transport-invalid"));
+          const messageId = typeof item["message_id"] === "string" ? item["message_id"] : "";
+          const source = typeof item["source"] === "string" ? item["source"] : "";
+          const frameDestination = typeof item["destination"] === "string" ? item["destination"] : "";
+          const envelope = typeof item["envelope"] === "string" ? item["envelope"] : "";
+          const rawBytes = Array.isArray(item["bytes"]) ? item["bytes"] : [];
+          const bytes = rawBytes.map((byte) => (typeof byte === "number" && byte >= 0 && byte <= 255 ? byte : 0));
+          if (!messageId || !source || !frameDestination || !envelope) {
+            throw new Error(i18n.t("chat-transport-invalid"));
+          }
+          return { message_id: messageId, source, destination: frameDestination, envelope, bytes };
+        });
+        const response = await client.ingestMessageFrames(frames, Date.now());
+        state.transportLastResult = i18n.t("chat-transport-ingested", {
+          accepted: i18n.richNumber(response.accepted),
+          received: i18n.richNumber(response.received),
+          relayed: i18n.richNumber(response.relayed),
+          rejected: i18n.richNumber(response.rejected),
+        });
+        ctx.setNotice(state.transportLastResult);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        ctx.setError(friendlyErrorMessage(message, i18n));
+      }
+      ctx.rerender();
+    })();
+  });
+  const transportHelp = el(
+    "a",
+    {
+      class: "help-link",
+      href: "#/docs/control-message-transport",
+      ariaLabel: i18n.t("help-link-aria", { control: i18n.t("chat-transport-title") }),
+      data: { helpAnchor: "control-message-transport", helpControl: "chat-transport-title" },
+    },
+    ["?"],
+  );
+  const transportChildren: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("chat-transport-desc")]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: transportMaxId }, [i18n.t("chat-transport-max-label")]),
+      transportMax,
+    ]),
+    el("div", { class: "action-row" }, [
+      el("span", { class: "button-with-help" }, [transmitButton, transportHelp]),
+    ]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: framesId }, [i18n.t("chat-transport-frames-label")]),
+      framesInput,
+    ]),
+    el("div", { class: "action-row" }, [ingestButton]),
+  ];
+  if (state.transportLastResult.length > 0) {
+    transportChildren.push(
+      el("p", { class: "provenance-note", id: "chat-transport-result", role: "status" }, [
+        state.transportLastResult,
+      ]),
+    );
+  }
   cardEl.append(
     pageSection({
       id: "messages-inbox",
@@ -1291,6 +1439,13 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       description: i18n.t("messages-details-desc"),
       collapsed: true,
       children: [details],
+    }),
+    pageSection({
+      id: "messages-transport",
+      title: i18n.t("chat-transport-title"),
+      description: i18n.t("chat-transport-desc"),
+      collapsed: true,
+      children: transportChildren,
     }),
   );
   return cardEl;

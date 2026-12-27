@@ -316,7 +316,21 @@ function render(): void {
     el("p", { class: "footer-meta" }, [i18n.t("footer-build", { version: BUILD_VERSION })]),
   ]);
 
-  const rail = el("aside", { class: "app-rail" }, [brand, nav]);
+  const githubLink = el(
+    "a",
+    {
+      class: "rail-link",
+      id: "github-link",
+      href: "https://github.com/quantlinks/quantlinks",
+      ariaLabel: i18n.t("github-link-label"),
+      title: i18n.t("github-link-label"),
+      data: { helpAnchor: "control-github", helpControl: "github-link" },
+    },
+    [lucideIcon("github", 18), el("span", { class: "nav-label" }, [i18n.t("github-link-label")])],
+  );
+  githubLink.target = "_blank";
+  githubLink.rel = "noopener noreferrer";
+  const rail = el("aside", { class: "app-rail" }, [brand, nav, githubLink]);
   const workspace = el("div", { class: "app-workspace" }, [
     header,
     notice,

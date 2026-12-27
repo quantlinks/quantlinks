@@ -400,6 +400,27 @@ export interface MessageRecord {
   expires_ms: number;
 }
 
+export interface MessageFrame {
+  message_id: string;
+  source: string;
+  destination: string;
+  envelope: string;
+  bytes: number[];
+}
+
+export interface TransmitMessagesResponse {
+  frames: MessageFrame[];
+  remaining: number;
+}
+
+export interface IngestMessageFramesResponse {
+  accepted: number;
+  received: number;
+  relayed: number;
+  rejected: number;
+  errors: string[];
+}
+
 export interface ListMessagesResponse {
   local_id: string;
   messages: MessageRecord[];
@@ -699,6 +720,8 @@ export interface NetApiClient {
   leakTest(): Promise<LeakTestResponse>;
   sendMessage(destination: string, body: string, expiresInSecs?: number): Promise<SendMessageResponse>;
   listMessages(): Promise<ListMessagesResponse>;
+  transmitMessages(nowMs: number, maxFrames: number): Promise<TransmitMessagesResponse>;
+  ingestMessageFrames(frames: MessageFrame[], nowMs: number): Promise<IngestMessageFramesResponse>;
   markMessagesRead(messageIds: string[]): Promise<MarkMessagesReadResponse>;
   diagnostics(): Promise<DiagnosticsSnapshot>;
   grantTelemetryConsent(
@@ -971,6 +994,10 @@ function clientFromCall(call: ApiCall): NetApiClient {
         expires_in_secs: expiresInSecs,
       }),
     listMessages: () => call("list_messages"),
+    transmitMessages: (nowMs, maxFrames) =>
+      call("transmit_messages", { now_ms: nowMs, max_frames: maxFrames }),
+    ingestMessageFrames: (frames, nowMs) =>
+      call("ingest_message_frames", { frames, now_ms: nowMs }),
     markMessagesRead: (messageIds) => call("mark_messages_read", { message_ids: messageIds }),
     diagnostics: () => call("diagnostics"),
     grantTelemetryConsent: (

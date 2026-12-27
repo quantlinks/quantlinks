@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
-import { E2E_TOKEN, openApp, openSection, stripIsolation } from "./helpers";
+import { E2E_TOKEN, openAllPageSections, openApp, openSection, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
   return stripIsolation(await page.locator(selector).innerText());
@@ -62,6 +62,8 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-unblock-0").click();
     await page.locator("#contact-message-0").click();
     await expect(page).toHaveURL(/#\/messages$/);
+    await expect(page.locator("#section-messages-inbox")).toHaveCount(1);
+    await openAllPageSections(page);
     await expect(page.locator("#messages-destination")).toHaveValue("peer-mira");
     await page.locator("#messages-body").fill("hello Mira");
     await page.locator("#messages-send").click();
@@ -69,6 +71,8 @@ test.describe("friendly control-plane workspace", () => {
 
     // Duplicate adds update the existing contact rather than creating a second one.
     await page.locator('.app-nav a[data-route="peers-requests"]').click();
+    await expect(page.locator("#section-contacts-pairing")).toHaveCount(1);
+    await openAllPageSections(page);
     await page.locator("#contact-add-input").fill("peer-mira");
     await page.locator("#contact-add-petname").fill("Mira Laptop");
     await page.locator("#contact-add-button").click();
@@ -82,6 +86,7 @@ test.describe("friendly control-plane workspace", () => {
     }, E2E_TOKEN);
     await page.reload();
     await expect(page.locator("#main-content .surface")).toBeVisible();
+    await openAllPageSections(page);
     await expect(page.locator(".contact-card")).toHaveCount(1);
     await expect(page.locator(".contact-card")).toContainText("Mira Laptop");
 
@@ -100,6 +105,8 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-add-button").click();
     await page.locator("#contact-block-0").click();
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await expect(page.locator("#section-messages-inbox")).toHaveCount(1);
+    await openAllPageSections(page);
     await page.locator("#messages-destination").fill("blocked-peer");
     await page.locator("#messages-body").fill("should not send");
     await page.locator("#messages-send").click();
@@ -165,6 +172,7 @@ test("offline pause persists its reason across restarts and resume clears it", a
   }, E2E_TOKEN);
   await page.reload();
   await expect(page.locator("#main-content .surface")).toBeVisible();
+  await openSection(page, "connect-pause");
   await expect.poll(() => regionText(page, "#pause-status")).toContain("Paused: maintenance");
 
   await page.locator("#pause-resume-button").click();

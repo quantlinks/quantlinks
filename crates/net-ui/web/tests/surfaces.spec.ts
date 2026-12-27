@@ -296,6 +296,8 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#main-content")).toContainText(/compiled defaults → signed policy bundle/);
     await page.locator("#setting-network-max_peers").fill("32");
     await page.getByRole("button", { name: /Stage settings preview/i }).click();
+    await expect(page.locator("#section-network-plan-apply")).toHaveCount(1);
+    await openSection(page, "network-plan-apply");
     await expect(page.locator("#network-draft-toml")).toBeVisible();
     await expect(page.locator("#network-draft-toml")).toHaveValue(/\[network\]\s+max_peers = 32/);
     await expect(page.locator("#notice-region")).toContainText(/Settings preview staged/i);

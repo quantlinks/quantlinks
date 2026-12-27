@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
-import { BASE_URL, E2E_TOKEN, navigate, openApp, stripIsolation } from "./helpers";
+import { BASE_URL, E2E_TOKEN, navigate, openAllPageSections, openApp, openSection, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
   return stripIsolation(await page.locator(selector).innerText());
@@ -234,11 +234,15 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
       );
     });
     await expect(page).toHaveURL(/#\/peers-requests$/);
+    await expect(page.locator("#section-contacts-pairing")).toHaveCount(1);
+    await openAllPageSections(page);
     await page.locator("#contact-add-button").click();
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Contact added");
     await page.evaluate(() => {
       window.location.hash = "#/overview";
     });
+    await expect(page.locator("#section-overview-vpn")).toHaveCount(1);
+    await openAllPageSections(page);
     await expect(page.locator("#vpn-exit-node")).toBeVisible();
     await page.locator("#vpn-toggle").check();
     await page.locator("#vpn-exit-node").selectOption("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
@@ -360,6 +364,8 @@ test.describe("first-run gate and pairing deep links", () => {
       window.quantlinksHandleDeepLink?.("p2p://contact?peer=deep-peer&name=Deep%20Peer");
     });
     await expect(page).toHaveURL(/#\/peers-requests$/);
+    await expect(page.locator("#section-contacts-pairing")).toHaveCount(1);
+    await openAllPageSections(page);
     await expect(page.locator("#contact-add-input")).toHaveValue("p2p://contact?peer=deep-peer&name=Deep%20Peer");
     await expect(page.locator("#contact-add-petname")).toHaveValue("Deep Peer");
     await expect(page.locator("#notice-region")).toContainText("Pairing link loaded");
@@ -408,6 +414,7 @@ test.describe("first-run gate and pairing deep links", () => {
       window.quantlinksHandleDeepLink?.("p2p://share/share-1");
     });
     await expect(page).toHaveURL(/#\/messages$/);
+    await openSection(page, "messages-pending-share");
     await expect(page.locator("#pending-share-id")).toHaveText("p2p://share/share-1");
     await expect(page.locator("#pending-share-preview")).toBeVisible();
   });
@@ -427,6 +434,7 @@ test.describe("pairing accept banner", () => {
         "p2p://contact?peer=banner-peer&name=Banner%20Peer&endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
       );
     });
+    await openSection(page, "contacts-pairing");
     await expect(page.locator("#pairing-accept")).toBeVisible();
     await expect(page.locator("#pairing-accept")).toContainText("Banner Peer");
     await expect(page.locator("#pairing-accept")).toContainText("Included");

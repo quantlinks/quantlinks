@@ -114,9 +114,9 @@ automatically selects E0 store-and-forward parcels for constrained/5 kbps
 links or a direct E1–E3 stream for broadband links, learns E0 peers from
 inbound frames, and relays across envelopes when a node is not the destination.
 
-Messages is organized into four titled sections: **Inbox and conversation**,
-**New message**, **Shared files** (collapsed when empty), and **Conversation
-details** (collapsed by default). The details section shows the selected peer,
+Messages is organized into five titled sections: **Inbox and conversation**,
+**New message**, **Shared files** (collapsed when empty), **Conversation
+details**, and **Manual transport exchange**, all collapsed by default until opened. The details section shows the selected peer,
 verification, and presence only; networking and radio data stay on Diagnostics
 and Overview. Radio attach state and `daemon_radio_*` counters are listed on
 Diagnostics with a Settings shortcut; radio and messaging configuration still
@@ -337,8 +337,9 @@ locale-aware collation use ICU4X. Arabic switches the document to right-to-left
 with bidirectional isolation, Simplified Chinese applies strict CJK line
 breaking, and the launch fonts are bundled with the application.
 
-Every control is reachable by keyboard and has an accessible name. The skip link
-moves focus directly to the main surface. Primary navigation uses a left side
+Every control is reachable by keyboard and has an accessible name. Every titled
+page section is collapsed by default and opens when its header is selected. The
+skip link moves focus directly to the main surface. Primary navigation uses a left side
 rail of task-oriented destinations (Overview, Contacts, Messages, Connect,
 Network, Workloads, Policy & Resilience, Diagnostics, Settings, Setup, and
 Docs), each with a Lucide icon and subtle motion that respects reduced-motion
@@ -1359,3 +1360,31 @@ the grant in `telemetry-consent.json`; refreshing the page, reconnecting, or
 restarting the daemon keeps the enabled selections and expiry visible until
 **Revoke consent** clears the persisted state and stops future export or
 publication immediately.
+
+## Workload lifecycle actions {#control-workload-actions}
+
+Each supervised workload section on **Workloads** has a confirmation checkbox and per-row **Start**, **Stop**, and **Restart** controls. Confirming the section enables the controls; selecting one calls the daemon workload supervisor with an idempotency key, records the operation handle, and refreshes workload state. Use these controls for transfers, sites, media, plugins, tunnel workloads, and other supervised kinds instead of editing host services directly. The same lifecycle actions remain available through `netctl workload-action <ID> start|stop|restart --confirm`.
+
+## Start a transfer {#control-start-transfer}
+
+The **Start a transfer** panel on **Workloads → Transfers** initiates an outbound constrained resumable resource transfer. Enter the destination contact's 32-character lowercase hexadecimal mesh endpoint, then provide either a text payload or choose a file. The file is read locally in the renderer, converted to bytes, and sent through the local API; no attachment leaves the device except to the selected endpoint. On success the returned resource id and byte count are shown, and progress appears in **Active resource transfers** and **Diagnostics → Resource transfers**. For ordinary chat attachments, use **Messages** instead; both paths use the same verified resource transfer layer.
+
+## Host and share a site {#control-host-site}
+
+The **Host and share a site** panel on **Workloads → Sites** creates a local `p2p://share/<id>` descriptor for a site target path or alias and lists hosted site links with copy, preview, and delete actions. Site content must be published as signed manifests and assets for the site gateway; the panel starts/stops the supervised site workload through its lifecycle controls. Serve hosted sites through the local HTTP/3 gateway at `/p2p/<site>/`. Site hosting is unavailable on E0/field-relay roles.
+
+## Media and call controls {#control-media-controls}
+
+The **Media and call controls** panel on **Workloads → Media** stages `media.ptt_enabled`, `media.video_enabled`, `media.max_video_fps`, and `media.max_video_bitrate_bps` for the normal Network plan/apply flow, and the media workload table exposes start/stop/restart lifecycle actions. Push-to-talk voice and one-way live video are bounded desktop features; live media is rejected on E0/field-relay roles, while asynchronous voice/video notes use store-and-forward parcels. Observed media session rows show session id, kind, state, and bitrate from daemon push events.
+
+## Manual transport exchange {#control-message-transport}
+
+The **Manual transport exchange** section on **Messages** exposes the explicit frame hand-off path for environments where automatic UDP/radio exchange is unavailable. **Transmit queued frames** drains up to the requested number of due outbound/relay frames and reports the count and remaining queue. **Ingest frames** accepts a JSON array of message-frame objects (`message_id`, `source`, `destination`, `envelope`, and `bytes`) and reports accepted, received, relayed, and rejected counts. Automatic exchange remains the normal path when `[messaging]` transport and radio bridging are configured.
+
+## GitHub repository {#control-github}
+
+The left rail footer links to the quantlinks GitHub repository at
+`https://github.com/quantlinks/quantlinks`. The link opens in a new browser
+context with `noopener noreferrer`, giving direct access to source code,
+issues, discussions, and releases without embedding remote content inside the
+renderer.

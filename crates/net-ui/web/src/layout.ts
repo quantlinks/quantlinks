@@ -8,6 +8,7 @@ export interface PageSectionOptions {
   description: string;
   children: Array<Node | string | null | undefined>;
   collapsed?: boolean | undefined;
+  openByDefault?: boolean | undefined;
   danger?: boolean | undefined;
   className?: string | undefined;
 }
@@ -15,14 +16,14 @@ export interface PageSectionOptions {
 const sectionOpenState = new Map<string, boolean>();
 
 export function pageSection(options: PageSectionOptions): HTMLElement {
-  const { id, title, description, children, collapsed = false, danger = false, className = "" } = options;
+  const { id, title, description, children, danger = false, className = "" } = options;
   const details = el("details", {
     id: `section-${id}`,
     class: `page-section card${danger ? " page-section-danger" : ""}${className ? ` ${className}` : ""}`,
-    data: { sectionId: id },
+    data: { sectionId: id, defaultCollapsed: "true" },
   });
   const stored = sectionOpenState.get(id);
-  details.open = stored ?? !collapsed;
+  details.open = stored ?? options.openByDefault ?? false;
   details.addEventListener("toggle", () => {
     sectionOpenState.set(id, details.open);
   });

@@ -36,9 +36,20 @@ export async function requestWithHost(
   });
 }
 
+export async function openAllPageSections(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const details of document.querySelectorAll<HTMLDetailsElement>("details.page-section")) {
+      if (!details.open) {
+        details.open = true;
+        details.dispatchEvent(new Event("toggle"));
+      }
+    }
+  });
+}
+
 export async function openApp(
   page: Page,
-  options: { locale?: string; route?: string } = {},
+  options: { locale?: string; route?: string; openSections?: boolean } = {},
 ): Promise<void> {
   const locale = options.locale ?? "en";
   const route = options.route ?? "overview";
@@ -48,14 +59,20 @@ export async function openApp(
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(`${BASE_URL}/?locale=${encodeURIComponent(locale)}#token=${E2E_TOKEN}&route=${route}`);
   await expect(page.locator("#main-content .surface")).toBeVisible();
+  if (options.openSections !== false) await openAllPageSections(page);
   expect(errors, `page errors: ${errors.join("\n")}`).toEqual([]);
 }
 
-export async function navigate(page: Page, route: string): Promise<void> {
+export async function navigate(
+  page: Page,
+  route: string,
+  options: { openSections?: boolean } = {},
+): Promise<void> {
   await page.evaluate((target) => {
     window.location.hash = `#/${target}`;
   }, route);
   await expect(page.locator("#main-content .surface")).toBeVisible();
+  if (options.openSections !== false) await openAllPageSections(page);
 }
 
 export function navLink(page: Page, route: string) {
@@ -86,6 +103,7 @@ export async function clickNav(page: Page, route: string): Promise<void> {
   await navLink(page, route).click();
   await expect(page).toHaveURL(new RegExp(`#/${route.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
   await expect(navLink(page, route)).toHaveAttribute("aria-current", "page");
+  await openAllPageSections(page);
 }
 
 export async function openSection(page: Page, id: string): Promise<void> {

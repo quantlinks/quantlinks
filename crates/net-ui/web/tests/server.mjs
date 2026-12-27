@@ -414,6 +414,7 @@ function workspaceFor(req) {
     workspace = {
       next_id: 0,
       next_resource: 1,
+      workloads: structuredClone(workloads.workloads),
       contacts: [],
       messages: [
         {
@@ -823,7 +824,7 @@ function handleApi(req, res) {
         result = explainFor(req);
         break;
       case "list_workloads":
-        result = workloads;
+        result = { workloads: structuredClone(workspaceFor(req).workloads) };
         break;
       case "subscribe": {
         const after = Number(params.after_sequence ?? 0);
@@ -1194,15 +1195,75 @@ function handleApi(req, res) {
           };
         }
         break;
-      case "workload_action":
+      case "workload_action": {
+        const workspace = workspaceFor(req);
+        const id = String(params.workload_id ?? "").trim();
+        const action = String(params.action ?? "").trim();
+        if (!["start", "stop", "restart"].includes(action)) {
+          throw new Error("unsupported workload action");
+        }
+        const workload = workspace.workloads.find((entry) => entry.id === id);
+        if (!workload) throw new Error("workload not found");
+        if (action === "start") workload.state = "running";
+        else if (action === "stop") workload.state = "stopped";
+        else {
+          workload.state = "running";
+          workload.restart_count += 1;
+        }
         result = {
-          operation_id: "op-workload-1",
-          kind: String(params.action ?? "action"),
-          state: "running",
-          progress_permille: 500,
+          operation_id: `op-workload-${id}-${action}`,
+          kind: action,
+          state: "completed",
+          progress_permille: 1000,
           terminal_cause: "",
         };
         break;
+      }
+      case "transmit_messages": {
+        const workspace = workspaceFor(req);
+        const maxFrames = Number(params.max_frames ?? 16);
+        const pending = workspace.messages.filter((message) => message.status === "queued");
+        const selected = pending.slice(0, maxFrames);
+        for (const message of selected) message.status = "transmitted";
+        result = {
+          frames: selected.map((message) => ({
+            message_id: message.id,
+            source: message.source,
+            destination: message.destination,
+            envelope: message.envelope,
+            bytes: [],
+          })),
+          remaining: pending.length - selected.length,
+        };
+        break;
+      }
+      case "ingest_message_frames": {
+        const frames = Array.isArray(params.frames) ? params.frames : [];
+        let accepted = 0;
+        let received = 0;
+        let relayed = 0;
+        let rejected = 0;
+        const errors = [];
+        for (const frame of frames) {
+          if (
+            typeof frame !== "object" ||
+            frame === null ||
+            typeof frame.message_id !== "string" ||
+            typeof frame.source !== "string" ||
+            typeof frame.destination !== "string" ||
+            typeof frame.envelope !== "string"
+          ) {
+            rejected += 1;
+            errors.push("invalid message frame");
+            continue;
+          }
+          accepted += 1;
+          if (frame.destination === "lunar-ops") received += 1;
+          else relayed += 1;
+        }
+        result = { accepted, received, relayed, rejected, errors };
+        break;
+      }
       case "get_operation":
         result = {
           operation_id: String(params.operation_id ?? "op-1"),

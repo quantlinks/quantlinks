@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test, type Page } from "@playwright/test";
-import { openApp, stripIsolation } from "./helpers";
+import { openAllPageSections, openApp, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
   return stripIsolation(await page.locator(selector).innerText());
@@ -60,6 +60,8 @@ test.describe("messages conversations", () => {
       .toMatch(/1 unread/);
 
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await expect(page.locator("#section-messages-inbox")).toHaveCount(1);
+    await openAllPageSections(page);
     await expect(page.locator("#conversation-moon .conversation-unread")).toHaveText("1");
     await expect.poll(() => regionText(page, "#message-status-msg-001")).toContain("Received");
 

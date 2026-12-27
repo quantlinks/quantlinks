@@ -102,6 +102,13 @@ export interface FormDrafts {
   pluginManifestPath: string;
   pluginWasmPath: string;
   pluginTokenChain: string;
+  transferDestination: string;
+  transferPayload: string;
+  siteHostTarget: string;
+  siteHostLabel: string;
+  siteHostExpiry: string;
+  transportMaxFrames: string;
+  transportFramesJson: string;
 }
 
 export interface ConfirmGates {
@@ -112,6 +119,11 @@ export interface ConfirmGates {
   emergencyStop: boolean;
   doctorRepair: boolean;
   updateApply: boolean;
+  workloadTransfer: boolean;
+  workloadSite: boolean;
+  workloadMedia: boolean;
+  workloadPlugin: boolean;
+  workloadOther: boolean;
 }
 
 export interface LiveRefreshResult {
@@ -220,6 +232,10 @@ export interface AppState {
   syncFolders: WorkspaceSyncFolderRecord[];
   syncConflicts: WorkspaceSyncConflictRecord[];
   installedPlugins: WorkspaceInstalledPluginRecord[];
+  transferFileHex: string;
+  transferFileName: string;
+  transferStartNotice: string;
+  transportLastResult: string;
   dnsBlocklistText: string;
   dnsAllowlistText: string;
   dnsDraftDirty: boolean;
@@ -366,6 +382,10 @@ export function createState(): AppState {
     syncFolders: [],
     syncConflicts: [],
     installedPlugins: [],
+    transferFileHex: "",
+    transferFileName: "",
+    transferStartNotice: "",
+    transportLastResult: "",
     dnsBlocklistText: "",
     dnsAllowlistText: "",
     dnsDraftDirty: false,
@@ -428,6 +448,13 @@ export function createState(): AppState {
       pluginManifestPath: "",
       pluginWasmPath: "",
       pluginTokenChain: "",
+      transferDestination: "",
+      transferPayload: "",
+      siteHostTarget: "",
+      siteHostLabel: "",
+      siteHostExpiry: "0",
+      transportMaxFrames: "16",
+      transportFramesJson: "[]",
     },
     confirmGates: {
       networkApply: false,
@@ -437,6 +464,11 @@ export function createState(): AppState {
       emergencyStop: false,
       doctorRepair: false,
       updateApply: false,
+      workloadTransfer: false,
+      workloadSite: false,
+      workloadMedia: false,
+      workloadPlugin: false,
+      workloadOther: false,
     },
     notice: "",
     error: "",
