@@ -43,6 +43,35 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+  coverage:
+    name: code coverage report (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain and llvm-tools
+        run: |
+          rustup show
+          rustup component add llvm-tools-preview
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: cargo-nextest@0.9.154
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: cargo-llvm-cov@0.9.4
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: coverage
+      - name: Run workspace coverage with lcov, HTML, and summary
+        run: ./scripts/verify/coverage.sh
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ github.run_id }}
+          path: target/coverage
+          retention-days: 30
+          if-no-files-found: error
+
   bench-netns:
     name: Linux netns dual-envelope benchmarks
     runs-on: ubuntu-latest

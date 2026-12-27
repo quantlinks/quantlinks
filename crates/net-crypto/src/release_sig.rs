@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Stateful release-signature adapters (LMS/HSS and XMSS) for NIST SP 800-208
 //! software release signing. Runtime session cryptography remains on the
 //! Suite v1 KEM/signature provider boundary.

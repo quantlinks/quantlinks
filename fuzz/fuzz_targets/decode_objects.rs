@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target for suite-tagged object decoding and round-tripping.
 #![no_main]
 

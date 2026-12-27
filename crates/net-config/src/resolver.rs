@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deterministic four-layer configuration resolution with restrict-only policy
 //! enforcement and per-key provenance.
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Bolero property tests for DTN bundle identity and replay windows.
 #![allow(
     clippy::arithmetic_side_effects,

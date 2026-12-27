@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `quantlinks-bootstrap` self-hostable bootstrap role entrypoint.
 
 #![allow(

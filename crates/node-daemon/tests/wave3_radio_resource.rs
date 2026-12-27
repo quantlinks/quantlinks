@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Wave-3 radio resource transfer: sealed Link frames complete offer/chunk/ack
 //! over authenticated mesh radio framing.
 #![allow(

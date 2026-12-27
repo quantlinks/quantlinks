@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Server-side API service skeleton with injectable state sources, session
 //! authority, idempotency keys, and operation handles.
 

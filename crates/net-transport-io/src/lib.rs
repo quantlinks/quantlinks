@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-transport-io`: cross-platform UDP datapaths, batching/offload,
 //! multi-flow connection sharding, shared buffer pools, pacing/constrained-path
 //! hooks, and tokio/compio runtime workers.

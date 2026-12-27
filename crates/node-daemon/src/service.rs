@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Daemon state source implementing the `net-api` plan/apply, workload,
 //! emergency-stop, log-tail, and subscribe contracts over real daemon policy,
 //! journal, host, and supervisor components.

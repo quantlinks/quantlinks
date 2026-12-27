@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Linux netns integration smoke with loss/latency profile. Cargo runs as the
 # invoking user; sudo is used only for ip/tc network-namespace commands.
 set -euo pipefail

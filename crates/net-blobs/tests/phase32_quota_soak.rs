@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 32 blob quota/gc stress: bounded abuse loops never exceed quotas and
 //! removal/gc reclaims accounting deterministically.
 #![allow(

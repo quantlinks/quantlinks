@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createServer } from "node:http";
 import { readFileSync, statSync } from "node:fs";
 import { extname, resolve, sep } from "node:path";

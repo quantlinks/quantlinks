@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 26 overlay driver tests: encoded RPC roundtrips and live DHT put/get,
 //! announce/unannounce, mesh beacon, garlic cell, and revocation-gossip flows
 //! over injected packet transport state.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Erasure-coded transfers across simulated failed contacts using the
 //! E0 fountain-profile codec from `net-constrained` (non-RFC-6330; ADR 0014).
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Envelope/suite transcript pinning and downgrade-state visibility.
 #![allow(
     clippy::shadow_reuse,

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Suite lifecycle states, deprecation overlap windows, and status reporting.
 
 use crate::error::Error;

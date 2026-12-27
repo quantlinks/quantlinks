@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Asynchronous voice/video media bundles with E0 fountain-profile symbols
 //! (non-RFC-6330), transcripts,
 //! thumbnails, priority, expiry, custody, and tamper detection.

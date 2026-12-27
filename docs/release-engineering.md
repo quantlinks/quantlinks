@@ -235,6 +235,31 @@ Current exceptions (all informational RustSec advisories, not CVE advisories):
 | `RUSTSEC-2026-0215` (smallstr) | `yrs 0.28.2` (latest release) | unmaintained advisory with no fixed upstream version |
 | `RUSTSEC-2026-0370`..`0372` (zvariant, zbus_names, zvariant_derive) | Tauri desktop notification/single-instance plugins → `zbus 5.19.0` | latest plugin releases still use the zbus 5 line; revisit when they move to zbus 6 |
 
+## Security and dependency gates
+
+The `protect-main` repository ruleset requires pull requests and the
+`ci-required` status check on `main`, blocks force-pushes and branch deletion,
+and keeps a documented repository-admin bypass for declared emergencies. The
+`release-cut`, `release`, and `crates.io` environments require maintainer
+approval before jobs can consume their secrets.
+
+- **Dependency and supply-chain gates:** `cargo-deny` enforces the advisory,
+  license, ban, and source policy in `deny.toml`; OSV-Scanner checks every
+  Cargo/pnpm lockfile. New medium-or-higher severity vulnerabilities with an
+  available fix must be fixed promptly and must not remain unpatched for more
+  than 60 days; critical vulnerabilities and known exploits are fixed as
+  rapidly as possible. Existing exceptions in `osv-scanner.toml` must name the
+  upstream chain, justify why they are not actionable, and carry an expiry.
+  License or source-policy violations fail CI until the dependency is replaced
+  or `deny.toml` is deliberately updated and reviewed.
+- **Static analysis:** semgrep, ast-grep, and the strict compiler/clippy lint
+  set run on every change. Findings block merge while present; exploitable
+  medium-or-higher findings are fixed before release. False positives must be
+  suppressed narrowly with a documented reason and stay reviewable.
+- **Release gate:** the release guard re-runs the dependency, license, policy,
+  documentation, and signing checks. A release is not published while a
+  blocking finding is unresolved or a security exception is unexpired.
+
 ## Fork-and-rename
 
 `scripts/release/fork-rename.sh` exports a clean copy of the repository to a
@@ -443,10 +468,12 @@ metadata-only form and never enforces flaky wall-clock thresholds. See
   and node-daemon-dependent lanes. Pushes to `main`, nightly runs,
   merge-queue validation, `workflow_dispatch`, and PRs labeled `ci:full` run
   every lane. The `ui` and `live-e2e` jobs remain conditional; policy scanners,
-  DCO, and dependency policy stay always-on. `ci-required` is the single
+  SPDX/REUSE licensing, DCO, and dependency policy stay always-on. `ci-required` is the single
   required fan-out check; it accepts `skipped` only for conditional lanes and
-  fails on any failed or cancelled job. Branch protection should require
-  `ci-required`.
+  fails on any failed or cancelled job. The `protect-main` ruleset requires
+  `ci-required` on pull requests to `main` and blocks direct deletion or
+  force-pushes; repository administrators retain a documented bypass for
+  emergencies.
 - The local pre-commit hook uses the same selector for staged files via
   `./scripts/lint.sh changed`. Full changes run the same local gate suite as
   `./scripts/lint.sh all` (excluding the separate `ui` and `live-e2e` gates);

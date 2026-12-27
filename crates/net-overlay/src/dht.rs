@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Kademlia-style DHT records for E2+ envelopes.
 //!
 //! Mutable signed records live under hash(publicKey) with monotonic sequence

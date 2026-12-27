@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 32 qlog retention/redaction soak: burst traffic stays within the byte
 //! budget, anomalies survive sampling, and secret fields never reach snapshots.
 #![allow(

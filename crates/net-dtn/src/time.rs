@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! TAI plan time, UTC display, and mission-time input conversion.
 
 use core::fmt;

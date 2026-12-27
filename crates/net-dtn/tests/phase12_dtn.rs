@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 12 DTN tests: signed contact plans/provenance/reconciliation,
 //! DSN/LunaNet import, TAI/UTC/mission time, bundles/custody/earliest routing,
 //! deep-space profile, partition authority, and virtual-time blackout simulation.

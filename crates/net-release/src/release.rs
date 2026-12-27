@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Release manifest construction, external-signature assembly, trust-root
 //! documents, verification, and CycloneDX SBOM generation from `cargo
 //! metadata`.

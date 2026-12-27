@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Helper used by `scripts/netns-smoke.sh` to send/receive through a netns.
 #![allow(
     clippy::arithmetic_side_effects,

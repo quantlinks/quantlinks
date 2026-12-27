@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   cat <<'EOF'
-Usage: scripts/lint.sh [all|changed|rust|rust-lint|rust-tests|rust-affected PKG...|rust-lint-affected PKG...|rust-tests-affected PKG...|ast-grep|semgrep|deny|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell|live-e2e]
+Usage: scripts/lint.sh [all|changed|rust|rust-lint|rust-tests|rust-affected PKG...|rust-lint-affected PKG...|rust-tests-affected PKG...|coverage [CARGO_ARGS...]|ast-grep|semgrep|deny|license|typos|secrets|assets|whitepaper|docs|policy|kani|ui|shell|live-e2e]
 
 Runs the quantlinks lint and security gates locally.
   all         Run every available gate (default).
@@ -16,6 +18,7 @@ Runs the quantlinks lint and security gates locally.
   ast-grep    Validate and run structural Rust policy rules.
   semgrep     Run supply-chain, workflow, and secret-logging rules.
   deny        Check advisories, licenses, bans, and sources.
+  license     Check SPDX/REUSE source and asset licensing metadata.
   typos       Spell-check code and documentation.
   secrets     Scan git history and the working tree for secret material.
   whitepaper  Rebuild the PDF and verify it matches the committed artifact.
@@ -26,6 +29,7 @@ Runs the quantlinks lint and security gates locally.
   ui          Build, typecheck, and run Playwright UI/accessibility/security tests.
   shell       ShellCheck the lint and build scripts.
   live-e2e    Run Playwright against a live loopback netd --web server.
+  coverage    Generate Linux code-coverage reports with cargo-llvm-cov.
 EOF
 }
 
@@ -399,6 +403,11 @@ run_deny() {
   require cargo-deny
   cargo deny check advisories bans licenses sources
   python3 scripts/verify/check-lockfiles.py
+}
+
+run_license() {
+  require reuse
+  reuse lint
 }
 
 run_typos() {
@@ -924,6 +933,12 @@ run_live_e2e() {
   ./scripts/release/live-e2e.sh
 }
 
+run_coverage() {
+  require cargo
+  require python3
+  ./scripts/verify/coverage.sh "$@"
+}
+
 run_changed() {
   require python3
   local output_file full rust_packages=""
@@ -938,6 +953,7 @@ run_changed() {
   run_ast_grep
   run_semgrep
   run_deny
+  run_license
   run_typos
   run_secrets
   if [[ "$full" == "true" ]]; then
@@ -990,6 +1006,7 @@ case "$mode" in
     run_ast_grep
     run_semgrep
     run_deny
+    run_license
     run_typos
     run_secrets
     run_assets
@@ -1018,6 +1035,7 @@ case "$mode" in
   ast-grep) run_ast_grep ;;
   semgrep) run_semgrep ;;
   deny) run_deny ;;
+  license) run_license ;;
   typos) run_typos ;;
   secrets) run_secrets ;;
   whitepaper) run_whitepaper ;;
@@ -1029,6 +1047,10 @@ case "$mode" in
   ui) run_ui ;;
   shell) run_shell ;;
   live-e2e) run_live_e2e ;;
+  coverage)
+    shift
+    run_coverage "$@"
+    ;;
   -h | --help) usage ;;
   *)
     usage >&2

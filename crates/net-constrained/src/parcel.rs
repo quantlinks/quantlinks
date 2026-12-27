@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Parcel envelope, dedupe/sequence windows, per-source sequence vectors, and
 //! E0 fountain-profile symbol framing with object-hash verification.
 //!

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Kani harnesses for chunk bitfield partial transitions (run by `cargo kani -p quantlinks-net-blobs`).
 
 use crate::ChunkBitfield;

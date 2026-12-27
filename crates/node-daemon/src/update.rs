@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live signed-update control plane wiring: daemon update configuration,
 //! persistent counter-signing state key, bounded artifact loading, and API
 //! response conversion over `net-update`.

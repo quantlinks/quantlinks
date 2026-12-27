@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target for VPN datagram and platform TUN packet/header handling.
 #![no_main]
 

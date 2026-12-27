@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Link adaptation: SNR/BER inputs, spreading factor, bandwidth, coding rate,
 //! frame size, and TX power policy hooks.
 #![allow(

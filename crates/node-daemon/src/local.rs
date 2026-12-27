@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! JSON binding between the platform local IPC primitives and `net-api` via
 //! the daemon's per-launch bearer token and admin session authority.
 

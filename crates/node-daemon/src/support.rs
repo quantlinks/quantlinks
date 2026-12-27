@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Daemon support-inbox runtime with atomic persistence.
 #![allow(
     clippy::missing_docs_in_private_items,

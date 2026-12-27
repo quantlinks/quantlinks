@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 26 live `DoQ` tests: a real TLS 1.3/QUIC `noq` endpoint exchanges
 //! RFC 9250 length-prefixed DNS messages over loopback with `LiveDoqClient`.
 #![allow(

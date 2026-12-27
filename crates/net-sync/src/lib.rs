@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-sync`: CRDT backend adapters (Loro primary, Automerge and Yrs
 //! adapters), signed append-only event logs, local relational projection,
 //! binary delta sync, snapshots/compaction, E0 batched envelopes with

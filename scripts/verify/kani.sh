@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Stage 2: Kani formal verification harnesses for transport control, auth,
 # blobs bitfields, and E0 parcel/SCHC headers.
 set -euo pipefail

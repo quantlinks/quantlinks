@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live update source fetch, support-bundle workflow, and diagnostics snapshot
 //! tests through the daemon local API and `netctl`.
 

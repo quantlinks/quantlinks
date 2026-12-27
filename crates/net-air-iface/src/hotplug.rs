@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Hot-plug/failure tracker for air-interface drivers.
 
 use alloc::collections::BTreeMap;

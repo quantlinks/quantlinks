@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 29 plug-in resource quota abuse soak tests.
 #![allow(
     clippy::arithmetic_side_effects,

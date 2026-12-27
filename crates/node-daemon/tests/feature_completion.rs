@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live acceptance tests for completed mesh, fast-path, telemetry, support
 //! sharing, resource-transfer, and delegation workflows.
 #![allow(

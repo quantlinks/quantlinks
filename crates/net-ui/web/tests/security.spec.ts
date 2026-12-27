@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from "@playwright/test";
 import { BASE_URL, E2E_TOKEN, clickNav, openApp, requestWithHost, stripIsolation } from "./helpers";
 

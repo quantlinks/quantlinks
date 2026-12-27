@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Local development workflow: build and run from the current branch, and remove
 # generated artifacts that should never be committed.
 set -euo pipefail

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `RNode` firmware command framing over HDLC flag/escaping.
 #![allow(
     clippy::arithmetic_side_effects,

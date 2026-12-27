@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Canonical binary reader/writer helpers with explicit untrusted-input caps.
 
 use alloc::vec::Vec;

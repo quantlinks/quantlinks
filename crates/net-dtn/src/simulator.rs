@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Virtual-time DTN simulator with contact schedules, blackout, BER, clock skew,
 //! custody/lease checks, and delivery/non-expiry assertions.
 #![allow(

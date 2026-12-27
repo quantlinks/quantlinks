@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Build-time syntax highlighting for documentation code blocks.
 //!
 //! The docs site is static, so highlighting is emitted as escaped HTML spans

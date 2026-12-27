@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Self-tests for release cutting, version bumping, notes, and workflows."""
 
 import argparse
@@ -103,10 +105,17 @@ def main() -> int:
             ("b2", "fix: repair thing", ""),
             ("c3", "chore: tidy", ""),
             ("d4", "feat!: break api", ""),
+            ("e5", "fix(security): reject replayed tokens", ""),
+            ("f6", "fix: patch parser CVE-2026-12345", ""),
+            ("g7", "fix: bound queue", "Security-Impact: high"),
         ]
     )
     require(len(groups["Features"]) == 1 and len(groups["Fixes"]) == 1, "release notes grouping failed")
     require(len(groups["Breaking Changes"]) == 1 and len(groups["Other Changes"]) == 1, "release notes categories failed")
+    require(len(groups["Security Fixes"]) == 3, "release notes security grouping failed")
+    rendered = notes_module.render_notes("v9.9.9", "v9.9.8", groups)
+    require("### Security Fixes" in rendered, "rendered notes missing security section")
+    require("CVE-2026-12345" in rendered, "rendered notes missing security advisory reference")
 
     cut_source = (root / "scripts/release/cut-release.py").read_text(encoding="utf-8")
     require(

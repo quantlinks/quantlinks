@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Tauri v2 desktop shell for the shared, unprivileged quantlinks frontend.
 //!
 //! The renderer holds no identity keys and receives no session token. The

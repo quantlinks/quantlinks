@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! TLS provider configuration restricted to Suite v1 primitives.
 
 use rustls::crypto::CryptoProvider;

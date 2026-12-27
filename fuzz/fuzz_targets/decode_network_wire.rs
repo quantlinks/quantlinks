@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target for Phase 26 live wire parsers: DNS wire, overlay RPC/mesh
 //! beacons, and air-interface BLE/KISS/HDLC/AX.25 framing.
 #![no_main]

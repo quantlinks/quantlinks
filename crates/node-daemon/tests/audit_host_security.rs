@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Regression tests for audit fixes: secure pf rules temp files, live host
 //! observation, resolver sandbox paths, log-tail redaction, and ingest packaging.
 

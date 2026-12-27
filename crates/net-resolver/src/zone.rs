@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Local per-peer zones and canonical DNS record types.
 
 use alloc::collections::BTreeMap;

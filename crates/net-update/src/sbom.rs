@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `CycloneDX` SBOM document model and hook for release manifests.
 
 use alloc::string::String;

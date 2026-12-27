@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-media`: sans-io media policy and framing for quantlinks.
 //!
 //! Implements PTT half-duplex state with channel-busy and explicit over

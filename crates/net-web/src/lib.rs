@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-web`: sans-io local `p2p://` web gateway core.
 //!
 //! Resolves `did:key` and SHA-384 content-hash site identifiers from a local

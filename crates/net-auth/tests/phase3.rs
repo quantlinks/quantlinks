@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Tests for pq-ucan delegation, attenuation, leases, revocation, and carriage.
 #![allow(
     clippy::arithmetic_side_effects,

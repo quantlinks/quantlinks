@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-mesh`: identity-addressed mesh packets, a bounded path table, and
 //! sans-io forwarding decisions.
 //!

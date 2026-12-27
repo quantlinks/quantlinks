@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 29 bounded A/B upgrade, crash-restart, and rollback soak tests.
 #![allow(
     clippy::arithmetic_side_effects,

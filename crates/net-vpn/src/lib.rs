@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-vpn`: cross-platform Layer 3 VPN support for quantlinks.
 //!
 //! This is an approved platform crate: small, documented `unsafe` blocks wrap

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! A/B update slots and post-update health probes with mock implementations.
 
 use alloc::collections::BTreeMap;

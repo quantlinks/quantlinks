@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deterministic hosts/domain blocklist parsing and label-aware matching.
 
 use alloc::collections::BTreeSet;

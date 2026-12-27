@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Signed `PolicyBundle` envelope and reference constraint-class bundles.
 
 use net_auth::DidKey;

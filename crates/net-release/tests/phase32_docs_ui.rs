@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Docs-site client-script safety and presentation regression checks.
 #![allow(
     clippy::arithmetic_side_effects,

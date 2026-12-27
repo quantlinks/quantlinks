@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Plugin lifecycle management, supervisor hooks, health, and failure containment.
 
 use alloc::boxed::Box;

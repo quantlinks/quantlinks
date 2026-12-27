@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! HDLC-like flag/escape framing with CRC-16 for serial and `RNode` paths.
 #![allow(
     clippy::arithmetic_side_effects,

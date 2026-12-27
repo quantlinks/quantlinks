@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live external radio modem lifecycle: USB serial RNode/KISS attachment,
 //! bounded TX/RX queues, reconnect/backoff, and status reporting.
 #![allow(

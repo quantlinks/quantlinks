@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Zeroizing secret buffers with redacted Debug output and no serialization.
 
 use alloc::string::String;

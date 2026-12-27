@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `node-daemon`: privileged `netd` daemon assembly with local authority
 //! binding, role-scoped surfaces, crash-only journal reconciliation,
 //! plan/apply policy and airtime wiring, workload supervision, emergency stop,

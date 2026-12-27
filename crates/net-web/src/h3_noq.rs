@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `h3` QUIC transport trait adapter over the workspace's `noq` QUIC stack.
 //!
 //! This mirrors the upstream `h3-quinn` adapter shape without pulling in a

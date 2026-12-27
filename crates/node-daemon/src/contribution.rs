@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Runtime bandwidth shaping and storage-contribution limits derived from
 //! configuration.
 #![allow(

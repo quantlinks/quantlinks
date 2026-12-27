@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Build-time locale catalog validation, documentation anchor validation, and
 //! embedded frontend bundle generation.
 

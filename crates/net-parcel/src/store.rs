@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Durable custody queue storage with redb, TTL/priority scheduling, sequence
 //! vector persistence, sneakernet bundle storage, GC/quota accounting, and
 //! crash-safe single-transaction writes.

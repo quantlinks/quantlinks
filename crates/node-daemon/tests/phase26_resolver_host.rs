@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 26 resolver ownership tests: live file-backed OS resolver
 //! configuration, crash-safe backup/restore, mode switching, and daemon
 //! integration through `PlatformHostNetwork`.

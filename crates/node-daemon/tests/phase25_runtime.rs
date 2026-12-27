@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 25 daemon runtime tests: platform host programming, durable config
 //! journal reload, persisted identity backend, live API streaming, and
 //! observability pipeline bridge.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { consumeLaunchToken, createClient, launchRouteWasRequested } from "./api";
 import { clear, el } from "./dom";
 import { I18n, isSupportedLocale } from "./i18n";

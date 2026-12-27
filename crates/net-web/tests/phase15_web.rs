@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 15 web gateway tests: p2p resolution/cache, signed CBOR manifests,
 //! verified Merkle asset ranges, signed bundles, E0 estimates/cached manifest
 //! verification, UCAN-gated CRDT tables, and local gateway policy.

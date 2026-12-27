@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Intent presets with explicit protection/exposure statements and rejection rules.
 
 use crate::envelope::Envelope;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz scaffolding: mutate arbitrary UDP-like datagrams through transport decoders.
 #![no_main]
 

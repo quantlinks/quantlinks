@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deterministic sans-io simulation of Profile B spanning-tree mesh churn,
 //! partitions, soft-state expiry, and beacon delivery.
 

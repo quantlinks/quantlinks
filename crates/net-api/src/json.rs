@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! JSON transcoding for local webview clients over the same proto3 messages.
 
 use serde::Serialize;

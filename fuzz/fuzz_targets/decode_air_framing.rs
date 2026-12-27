@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target for RNode, KISS, HDLC, AX.25, serial, BLE, and Pipe framing.
 #![no_main]
 

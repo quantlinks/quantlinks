@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Human-readable output formatting derived directly from `net-api` messages.
 
 use alloc::collections::BTreeMap;

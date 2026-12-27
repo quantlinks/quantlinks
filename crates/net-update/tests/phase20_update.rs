@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 20 update tests: LMS/XMSS known-answer vector verification, ML-DSA-87
 //! signed manifests, SBOM hook, anti-rollback/replay counters, delta base
 //! checks, A/B slot activation with health rollback, and offline signing

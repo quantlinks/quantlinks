@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Error types for site resolution, manifests, assets, bundles, and tables.
 
 use core::fmt;

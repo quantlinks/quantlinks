@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Remove Scorecard checks that are tracked outside the Scorecard workflow.
 
 Checks such as Branch-Protection and Code-Review are repository/process

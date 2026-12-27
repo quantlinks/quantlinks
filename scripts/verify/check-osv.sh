@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Scan every Cargo and pnpm lockfile with OSV-Scanner using the reviewed
 # exception policy in osv-scanner.toml.
 set -euo pipefail

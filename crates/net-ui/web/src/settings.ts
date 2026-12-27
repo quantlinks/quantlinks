@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { CONFIG_SCHEMA } from "../.generated/content";
 
 export type SettingKind = "boolean" | "select" | "number" | "string" | "list" | "readonly";

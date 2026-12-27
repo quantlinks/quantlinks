@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 9 privacy routing tests: guard isolation, deterministic randomized
 //! delays, F2F allowlists, Profile C contracts, tunnel cells/frames, tunnel
 //! state ordering, and unidirectional/dropped-hop simulation.

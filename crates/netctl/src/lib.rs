@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `netctl`: thin unprivileged management CLI over the versioned `net-api`
 //! local socket/Named Pipe surface, with schema-linked command coverage,
 //! confirmation gates, structured JSON errors, and headless automation support.

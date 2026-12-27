@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Verify pinned upstream/tool versions against docs/supply-chain-pins.json."""
 
 import argparse

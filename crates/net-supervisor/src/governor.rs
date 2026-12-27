@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Resource governor hooks for CPU, memory, and fuel.
 
 use alloc::string::String;

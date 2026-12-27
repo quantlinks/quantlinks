@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! RFC 9221 unreliable QUIC datagram VPN transport, MTU clamping, pacing/BBR
 //! hooks, envelope cutoff enforcement, and Profile B CGNAT mesh fallback.
 #![allow(

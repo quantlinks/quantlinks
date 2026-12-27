@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 27 plugin host tests: signed manifest file loading, role/envelope
 //! refusal, typed world dispatch failure containment, and lifecycle restart.
 #![allow(

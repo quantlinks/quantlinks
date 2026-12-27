@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 25 schema guard: checked-in proto fields must match Rust Prost
 //! message structs field-for-field (name and tag), and the shared local IPC
 //! protocol must remain JSON-compatible.

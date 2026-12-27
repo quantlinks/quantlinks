@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `did:key` principals bound to ML-DSA-87 verification keys.
 
 use core::fmt;

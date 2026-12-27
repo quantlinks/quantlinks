@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! macOS/BSD UDP driver using `sendmsg`/`recvmsg` (no undocumented `_x` APIs).
 
 use core::mem::size_of;

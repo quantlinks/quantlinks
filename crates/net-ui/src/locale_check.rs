@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Standalone Fluent catalog parser and parity/placeholder validator shared by
 //! `build.rs` and runtime tests. Uses only `std` so the build script can
 //! include it without pulling workspace dependencies into the host build.

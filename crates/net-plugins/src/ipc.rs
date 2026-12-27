@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Local gRPC IPC over Unix Domain Sockets and Windows Named Pipes via
 //! `interprocess` and tonic. Keeps the tonic transport seam explicit so a
 //! future gRPC crate migration only touches this module.

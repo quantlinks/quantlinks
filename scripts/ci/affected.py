@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Select CI lanes and affected Cargo packages from changed files.
 
 The selector is fail-safe: changes to shared manifests, toolchains, lint

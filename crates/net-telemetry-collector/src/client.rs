@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Bounded HTTP/1.1 client for the authenticated telemetry ingest service.
 //!
 //! The client supports unlinkable credential enrollment with an owner admin

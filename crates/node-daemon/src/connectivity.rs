@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Persistent offline/pause connectivity intent.
 //!
 //! The daemon persists whether networking is intended to be paused so a crash

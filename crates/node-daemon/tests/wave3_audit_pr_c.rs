@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Wave-3 audit PR C: durable emergency-stop latch, support owner pinning,
 //! and related daemon fail-closed checks.
 

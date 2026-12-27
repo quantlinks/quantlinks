@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Listen-before-talk and CSMA retry/backoff state.
 #![allow(
     clippy::arithmetic_side_effects,

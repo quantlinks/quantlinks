@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Cross-envelope communication tests: Moon/E0 (5 kbps) to desktop/E3
 //! (10 Gbps), E0-to-E0 constrained peers, desktop-to-Moon reverse delivery,
 //! store-and-forward contact-window scheduling, expiry, quota, and transport

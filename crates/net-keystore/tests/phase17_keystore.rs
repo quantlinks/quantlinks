@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 17 keystore tests: Argon2id fallback, secret redaction, node/user
 //! unlock sessions, idle/expiry re-lock, rotation, recovery shares, memory
 //! protection helpers, and platform backend compile checks.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // First-run setup draft, persistence, and smart defaults. The wizard keeps
 // user-visible preferences locally and turns them into the same validated TOML
 // patch that the Network and Settings surfaces use; it never holds key

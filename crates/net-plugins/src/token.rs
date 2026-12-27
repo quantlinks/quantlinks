@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Manifest-bound, attenuated pq-UCAN tokens for plugin invocation.
 
 use alloc::string::String;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Control-stream frame encoding/decoding and version negotiation.
 
 use net_auth::InvocationBinding;

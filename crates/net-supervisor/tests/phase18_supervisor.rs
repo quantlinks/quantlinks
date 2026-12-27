@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 18 supervisor tests: lifecycle state machine/property tests, restart
 //! backoff/crash-loop cap, health, governors, and emergency stop ordering.
 #![allow(

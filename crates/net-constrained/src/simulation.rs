@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Virtual-time multi-hop DODAG simulator: 255-byte MTU, 10-minute RTT,
 //! 100+ nodes, lossy channel, per-message byte budgets, and duty-cycle hook.
 #![allow(

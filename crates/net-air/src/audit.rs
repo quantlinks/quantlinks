@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Transmit queue, audit events, and emergency-stop semantics.
 
 use alloc::collections::VecDeque;

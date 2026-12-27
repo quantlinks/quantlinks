@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 22 UI tests: locale catalog parity/build failure, ICU4X locale
 //! operations, pinned docs, embedded bundle/CSP, and web bridge hardening.
 

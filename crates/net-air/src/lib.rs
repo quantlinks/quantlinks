@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-air`: sans-io airtime ledger, regulatory profiles, CSMA/LBT,
 //! fragmentation, energy metrics, audit semantics, and virtual-time airtime
 //! simulation for quantlinks.

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! End-to-end live cross-envelope messaging tests over real local IPC:
 //! Moon/E0 (5 kbps) ↔ desktop/E3 (10 Gbps), E0-to-E0, E0→E3 relay, E3→E0
 //! relay, receive/reassembly, durable store-and-forward, and message history.

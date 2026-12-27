@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Offline policy bundle signing and verification helper.
 //!
 //! This tool never contacts a running daemon or opens network sockets. It

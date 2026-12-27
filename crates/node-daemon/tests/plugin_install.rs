@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Plugin installation flow tests: signed manifest + wasm persistence, bound
 //! token-chain verification, sandboxed start, and reload after restart.
 #![allow(

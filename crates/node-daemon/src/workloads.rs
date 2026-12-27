@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live Phase 27 workload services: role workload matrix, durable blob/site/
 //! sync services, E0 DTN/custody/airtime loop, media codec/capture boundary,
 //! and role-gated plugin lifecycle integration.

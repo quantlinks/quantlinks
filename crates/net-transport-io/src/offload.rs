@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Platform offload capability detection and graceful fallback planning.
 
 /// Maximum UDP GSO segments coalesced by Linux (`UDP_MAX_SEGMENTS`).

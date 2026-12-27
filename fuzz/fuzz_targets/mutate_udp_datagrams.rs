@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fuzz target: mutate real noq-proto packets inside UDP datagrams/coalesced
 //! batches, including long/short headers and datagram boundary truncation.
 #![no_main]

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! CI gate: fails when compiled E0/E3 wire-cost declarations exceed baseline.
 #![allow(
     clippy::print_stdout,

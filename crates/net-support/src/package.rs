@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! End-to-end encrypted support bundle packages.
 //!
 //! A package contains a signed manifest, an ML-KEM-1024 wrapped random content

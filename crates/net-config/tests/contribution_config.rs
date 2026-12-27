@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Contribution configuration tests: traffic-shaping limits, storage
 //! contribution bounds, patch planning, and effective-value provenance.
 #![allow(

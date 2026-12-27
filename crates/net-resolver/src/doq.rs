@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `DoQ` upstream configuration and deterministic mock query backend.
 
 use alloc::collections::BTreeMap;

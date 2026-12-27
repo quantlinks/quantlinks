@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deterministic fuzz smoke corpus for split-DNS wire parsing.
 #![allow(
     clippy::arithmetic_side_effects,

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Media frame format and session-ratchet-derived symmetric media keys.
 //! Frames carry only a fixed 16-byte AEAD tag; there is no per-frame signature.
 #![allow(

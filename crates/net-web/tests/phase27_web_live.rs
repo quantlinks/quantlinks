@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 27 web gateway tests: disk site cache/aliases/quota/GC and a live
 //! loopback HTTP/3/TLS gateway serving a signed `p2p://` asset and range.
 #![allow(

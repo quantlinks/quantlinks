@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 13 VPN tests: TUN abstraction/platform capabilities, QUIC datagram
 //! transport, addressing, prefix UCAN authorization/revocation, kill switch,
 //! route isolation/journal reconciliation, and leak probe.

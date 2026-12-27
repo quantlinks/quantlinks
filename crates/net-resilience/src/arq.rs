@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! NACK-only ARQ state (no retransmit-first policy on high-loss links).
 #![allow(
     clippy::arithmetic_side_effects,

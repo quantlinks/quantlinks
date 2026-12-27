@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Signed single-file bundles and E0 parcel/download estimates.
 
 use alloc::string::String;

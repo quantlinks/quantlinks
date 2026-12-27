@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Wire-cost declarations, E0/E3 budget baseline, and regression checking.
 
 use serde::{Deserialize, Serialize};

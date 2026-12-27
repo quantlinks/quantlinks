@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `PolicyBundle` schema, validation, and restrict-only merge rules.
 
 use schemars::JsonSchema;

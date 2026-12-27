@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 /* quantlinks documentation site interactions: theme, nav, search, copy, TOC. */
 (function () {
   "use strict";
@@ -348,8 +350,7 @@
     var area = document.createElement("textarea");
     area.value = text;
     area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
+    area.className = "copy-fallback-area";
     document.body.appendChild(area);
     area.select();
     try {

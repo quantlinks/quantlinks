@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Serial framing path (HDLC flags, escaping, CRC-16).
 
 use alloc::vec::Vec;

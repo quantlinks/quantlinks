@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Source-wiring regression test for the Windows-only Wintun module.
 //!
 //! Cross-compiling `net-vpn` for Windows from macOS/Linux requires the Windows

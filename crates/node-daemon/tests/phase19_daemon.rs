@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 19 daemon tests: local peer/token auth, web hardening, role matrix,
 //! crash reconciliation and doctor repair, emergency stop end-to-end, plan/
 //! apply policy/regulatory wiring, identity custody, time confidence, and

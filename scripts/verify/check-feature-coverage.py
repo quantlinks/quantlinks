@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Feature acceptance coverage gate.
 
 Maps every shipped control-plane surface derived from source metadata to at

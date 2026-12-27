@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 27 persistent sync room tests: restart reload, peer delta exchange,
 //! signed checkpoints, receipt replay, compaction, and tamper rejection.
 #![allow(

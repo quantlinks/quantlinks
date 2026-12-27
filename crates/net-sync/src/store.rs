@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Crash-safe persistent sync room storage with append-only incremental
 //! event/receipt/document records, periodic atomic checkpoints, and signed log
 //! verification on reload.

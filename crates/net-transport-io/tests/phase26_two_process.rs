@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 26 two-process live transport test: a child test process runs a real
 //! `noq` QUIC server, and the parent process connects over loopback UDP,
 //! validates ALPN, exchanges a bidirectional stream and RFC 9221 datagrams,

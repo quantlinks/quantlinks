@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Deny-by-default sandbox policy, role guards, and opaque host resources.
 
 use alloc::collections::BTreeMap;

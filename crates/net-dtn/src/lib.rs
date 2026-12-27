@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-dtn`: sans-io delay-tolerant networking for quantlinks.
 //!
 //! Signed versioned contact plans with provenance and DSN/LunaNet import,

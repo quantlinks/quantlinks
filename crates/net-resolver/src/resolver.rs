@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Split-DNS resolver planning: per-peer local zones, per-tunnel scoped
 //! resolvers/search domains, explicit clearnet `DoQ` upstreams, and local cache.
 

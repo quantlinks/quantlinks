@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Runtime split: tokio control plane and helpers selecting compio completion
 //! workers for Linux disk-to-socket bulk paths.
 

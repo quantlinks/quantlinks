@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-transport-proto`: deterministic sans-io session engine on top of
 //! `noq-proto`.
 //!

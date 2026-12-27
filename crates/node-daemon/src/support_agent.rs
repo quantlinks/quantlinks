@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Scoped support-inbox agent adapter with untrusted-content policy.
 //!
 //! The adapter never treats bundle content or metadata as executable

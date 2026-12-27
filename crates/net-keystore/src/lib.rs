@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-keystore`: key custody for node and user identity keys.
 //!
 //! Provides node keys (unattended OS-keystore unlock) and user identity keys

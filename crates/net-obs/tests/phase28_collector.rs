@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 28 telemetry collector tests: opt-in OTLP JSON receipt, bounded body,
 //! defensive redaction, and health endpoint.
 #![allow(

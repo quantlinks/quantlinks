@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! CI gate: virtual-time airtime duty-cycle, byte-budget, and 5 bps feasibility.
 #![allow(
     clippy::print_stdout,

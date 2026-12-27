@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Table-driven tests for envelopes, cutoffs, budgets, transcripts, and presets.
 #![allow(
     clippy::arithmetic_side_effects,

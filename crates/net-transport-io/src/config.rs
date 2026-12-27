@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Socket buffer tuning, pacing hooks, constrained-path detection, and
 //! transport tuning pass-through.
 

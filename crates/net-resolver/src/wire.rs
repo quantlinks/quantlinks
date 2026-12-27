@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Strict DNS wire query/response codec for live `DoQ` transport.
 //!
 //! The parser is deterministic, bounds-checked, and free of ambient I/O. It

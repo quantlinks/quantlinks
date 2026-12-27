@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Single-attempt non-blocking unannounce state machine for host suspend.
 
 use crate::dht::DhtKey;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Runnable self-hostable role entrypoints sharing daemon startup, role matrix,
 //! gateway binding, local authority, and opt-in observability wiring.
 #![allow(

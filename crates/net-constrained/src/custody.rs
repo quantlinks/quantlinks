@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Custody queues, quotas, per-source rate limits, store-and-forward for
 //! sleeping leaves, and signed/encrypted sneakernet bundle import/export.
 #![allow(

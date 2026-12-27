@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Signed CBOR site manifests with SHA-384 Merkle asset references.
 
 use alloc::collections::BTreeSet;

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Full-suite isolated system integration: real daemons, roles, CLI, update
 # server, telemetry collector, support bundles, diagnostics, and optional UI.
 set -euo pipefail

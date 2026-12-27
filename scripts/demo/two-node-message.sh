@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Self-contained two-node walkthrough: start two local nodes, send one message,
 # hand the transport frame to the second node, and print the delivered record.
 set -euo pipefail

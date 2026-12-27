@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Thin `net-api` local client: OS peer check, bearer token envelope, and
 //! read-only vs admin session-chain selection.
 

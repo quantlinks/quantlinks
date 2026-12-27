@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Regression tests for audited messaging, frame-transport, and constrained
 //! resource fixes: authenticated frame gates, UDP bind hostname resolution,
 //! bounded resource persistence, and restart resilience.

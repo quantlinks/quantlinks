@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 import { FluentBundle, FluentResource } from "@fluent/bundle";
 import { CATALOGS, SUPPORTED_LOCALES, type LocaleMetadata } from "../.generated/content";
 

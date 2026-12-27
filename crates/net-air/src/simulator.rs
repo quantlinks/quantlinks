@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Virtual-time airtime simulator, per-message byte-budget regression gate,
 //! 5 bps feasibility assertions, and constrained-plane duty-cycle adapter.
 #![allow(

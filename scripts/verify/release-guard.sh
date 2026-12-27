@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 # Release guard checks shared by CI, cut-release preflight, and release.yml.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."

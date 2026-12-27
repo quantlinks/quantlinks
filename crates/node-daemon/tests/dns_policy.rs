@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! DNS stub, forwarding, blocklist API, allowlist precedence, and policy
 //! persistence tests.
 #![allow(

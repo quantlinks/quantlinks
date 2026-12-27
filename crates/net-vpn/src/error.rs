@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Typed errors for VPN platform, transport, authorization, and policy.
 
 use core::fmt;

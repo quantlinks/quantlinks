@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Suite registry and Suite v1 definition (strict CNSA 2.0).
 
 use crate::error::Error;

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Store-and-forward daemon tests: app-defined storage location, quota and
 //! message expiry, live reconfiguration and migration, diagnostics, and
 //! persistence across restart.

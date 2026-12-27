@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Multi-flow connection sharding over independent local UDP sockets.
 
 use core::net::SocketAddr;

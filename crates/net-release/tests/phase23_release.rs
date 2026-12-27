@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 23 tests: release SBOM/manifests, offline HSM key-index advancement,
 //! CLI signing/verification, Phase 20 updater anti-rollback against real
 //! produced artifacts, and localized docs-site validation/build behavior.

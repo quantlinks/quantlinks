@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Kani harnesses for E0 parcel/SCHC header encoding and invalid-input
 // rejection (run by `cargo kani -p quantlinks-net-constrained` via Phase 29 CI).
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Crash-only network-state journal, boot reconciliation, single-instance lock,
 //! and doctor repair.
 

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Loopback web bridge for the shared frontend bundle: strict static asset
 //! serving, authenticated JSON API dispatch, request parsing, and response
 //! serialization with security headers.

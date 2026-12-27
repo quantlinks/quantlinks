@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-api`: versioned proto3 management API with JSON transcoding, admin
 //! session authority, idempotent plan/apply, workload/emergency operations, and
 //! a single server-streaming push `Subscribe` RPC.

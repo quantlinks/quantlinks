@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 quantlinks contributors
+# SPDX-License-Identifier: AGPL-3.0-only
 """Ensure the workspace MSRV is compatible with the pinned Kani toolchain.
 
 Kani ships with its own nightly toolchain; Cargo refuses to build workspace

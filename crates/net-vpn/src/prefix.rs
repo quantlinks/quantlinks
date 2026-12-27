@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! VPN overlay prefixes, self-certifying `0200::/7` addresses, `DN42`-style
 //! segment allocations, and prefix containment helpers.
 #![allow(

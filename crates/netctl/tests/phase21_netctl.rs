@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 21 CLI tests: API parity checklist, parser and confirmation gates,
 //! credentials/no-secret-printing, human snapshots, completion scripts, and
 //! headless integration against a mock node-daemon local API.

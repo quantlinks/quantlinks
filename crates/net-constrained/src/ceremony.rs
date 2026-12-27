@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Off-air E0 trust ceremony import/export: ML-KEM-1024 + PSK session key
 //! establishment and an ML-DSA-87 identity document. Nothing this module
 //! produces is repeated on the E0 air path.

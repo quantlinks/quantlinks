@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Per-launch local session bearer tokens and re-exported OS peer credential
 //! validation primitives.
 

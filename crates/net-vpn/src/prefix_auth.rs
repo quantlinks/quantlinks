@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Prefix ownership via pq-ucan delegation to a group root, local verification,
 //! and short-lived revocation-list gossip interface.
 

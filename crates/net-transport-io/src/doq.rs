@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live DNS-over-QUIC (`DoQ`, RFC 9250) query backend using `noq`.
 //!
 //! Each query opens a TLS 1.3/QUIC connection with ALPN `"doq"`, sends one

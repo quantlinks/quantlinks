@@ -248,6 +248,7 @@ with `./scripts/check-dev-tools.sh --lint`.
 ./scripts/lint.sh ast-grep # structural Rust policy rules
 ./scripts/lint.sh semgrep  # supply-chain, workflow, secret-logging rules
 ./scripts/lint.sh deny     # advisories, licenses, bans, sources
+./scripts/lint.sh license  # SPDX/REUSE headers and metadata
 ./scripts/lint.sh typos    # spell-check
 ./scripts/lint.sh secrets  # gitleaks
 ./scripts/lint.sh whitepaper # rebuild PDF and verify it matches source

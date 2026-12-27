@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live signed-update control-plane tests through `netd`, local IPC, and
 //! `netctl`: signed plan/apply, persistent slots/counters/state key, replay and
 //! channel rejection, invalid artifact failure, admin authorization, and

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-update`: signed release manifests with ML-DSA-87 and LMS/XMSS release
 //! signatures, anti-rollback counters outside the installation, delta
 //! verification, A/B slots with health-gated rollback, SBOM hooks, and an

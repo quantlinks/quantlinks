@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Pure-state bitfield boundary model checks exercised under Miri and normal tests.
 #![allow(
     clippy::arithmetic_side_effects,

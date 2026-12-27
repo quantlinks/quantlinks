@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Parsing helpers for the dashboard's VPN route list. Full tunnel is selected
 // with split_tunnel = false; vpn.routes only carries overlay/split prefixes and
 // must never contain a default route (prefix length 0).

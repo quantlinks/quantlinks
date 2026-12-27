@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Pipe/mock driver length-prefixed framing.
 #![allow(
     clippy::arithmetic_side_effects,

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 27 daemon workload tests: role workload matrix, durable site/blob/
 //! sync services across restart, E0 DTN/custody/radio/sneakernet loop, and
 //! emergency-stop service teardown.

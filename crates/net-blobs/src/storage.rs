@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! On-disk blob store with `.data`/`.outboard`/`.bitfield` lifecycle, quotas,
 //! pinning, LRU eviction, GC, and accounting/explain types.
 #![allow(

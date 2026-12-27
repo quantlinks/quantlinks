@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Fragmentation to envelope MTU with FEC hooks owned by resilience (Phase 12).
 #![allow(
     clippy::arithmetic_side_effects,

@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 28 tests: reference update server serves signed manifests/artifacts
 //! over local HTTP; net-update HTTP client fetches and applies them; traversal
 //! and method abuse fail closed.

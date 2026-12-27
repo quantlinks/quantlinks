@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 31 docs-site link integrity and locale review ledger checks.
 #![allow(
     clippy::missing_docs_in_private_items,
@@ -69,13 +71,29 @@ fn docs_links_and_locale_review_ledger_are_valid() {
     assert!(page.contains("data-copy-button"));
     assert!(page.contains("../en/search-index.js"));
     assert!(page.contains("../site.js"));
+    assert!(page.contains("<meta name=\"referrer\" content=\"no-referrer\">"));
+    assert!(page.contains("<meta http-equiv=\"Content-Security-Policy\""));
+    assert!(page.contains("default-src 'self'"));
     let home = std::fs::read_to_string(root.join("docs/site/en/index.html")).unwrap();
     assert!(home.contains("class=\"hero\""));
     assert!(home.contains("class=\"hero-mark\""));
     assert!(!home.contains("class=\"alpha-pill\""));
+    assert!(home.contains("<meta name=\"referrer\" content=\"no-referrer\">"));
+    assert!(home.contains("<meta http-equiv=\"Content-Security-Policy\""));
     let root_index = std::fs::read_to_string(root.join("docs/site/index.html")).unwrap();
     assert!(root_index.contains("class=\"locale-grid\""));
     assert!(!root_index.contains("alpha-pill"));
+    assert!(root_index.contains("<meta name=\"referrer\" content=\"no-referrer\">"));
+    assert!(root_index.contains("<meta http-equiv=\"Content-Security-Policy\""));
+    let site_js =
+        std::fs::read_to_string(root.join("crates/net-release/assets/docs/site.js")).unwrap();
+    assert!(
+        !site_js.contains(".style."),
+        "docs script must not set inline styles under CSP"
+    );
+    let site_css =
+        std::fs::read_to_string(root.join("crates/net-release/assets/docs/site.css")).unwrap();
+    assert!(site_css.contains(".copy-fallback-area"));
     let readme = std::fs::read_to_string(root.join("README.md")).unwrap();
     assert!(readme.contains("## Get the app"));
     assert!(!readme.contains("alpha testing"));

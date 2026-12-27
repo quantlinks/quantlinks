@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Identity keypair operations, DID documents, short handles, and rotation chains.
 
 use crate::error::Error;

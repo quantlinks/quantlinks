@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Locale metadata, directionality, ICU4X canonical normalization and
 //! locale-aware collation for the control-plane UI.
 

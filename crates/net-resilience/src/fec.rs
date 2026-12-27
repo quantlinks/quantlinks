@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! FEC preference policy and resilience-owned FEC hook for `net-air`.
 #![allow(
     clippy::arithmetic_side_effects,

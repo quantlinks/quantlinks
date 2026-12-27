@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! `net-constrained`: sans-io E0 constrained-plane core for quantlinks.
 //!
 //! The crate is deterministic and free of ambient I/O, filesystem, network,

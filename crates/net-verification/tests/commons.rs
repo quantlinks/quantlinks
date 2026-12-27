@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 24 commons acceptance tests: offline identity, telemetry-disabled
 //! operation, zero-relay/zero-gateway two-peer direct session, and virtual-time
 //! suite migration.

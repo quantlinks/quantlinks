@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Shared fixed-size buffer pool primitives for packet workers.
 
 use alloc::sync::Arc;

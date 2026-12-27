@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 7 net-blobs tests: Merkle streaming, resumable/multi-peer download,
 //! storage lifecycle/quota/GC, compression manifests, tickets, and E0 compat.
 #![allow(

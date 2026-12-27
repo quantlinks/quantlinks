@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
 <meta name="description" content="Une pile réseau et de services pair-à-pair post-quantique multiplateforme">
 <title>Politique de sécurité — documentation quantlinks</title>
 <link rel="stylesheet" href="../site.css">
@@ -145,7 +147,9 @@
 </ul>
 <p>The following are documented limitations, not vulnerabilities by themselves: software-held keys are extractable while unlocked; E0 broadcast metadata is observable; jamming has no protocol fix; Sybil/eclipse attacks reduce to documented residual risks; lawful intercept is out of scope.</p>
 <h2 id="supported-versions">Supported versions</h2>
-<p>The project is in architecture and early implementation stage. Security fixes are provided for the latest released version and the <code>main</code> branch.</p>
+<p>The project is in architecture and early implementation stage. Security fixes are provided for the latest released version and the <code>main</code> branch. Older releases are superseded when a newer release is published and do not receive backported security fixes after that point; upgrade using the instructions in <a href="install.html">docs/install.md</a>.</p>
+<h2 id="security-and-dependency-gates">Security and dependency gates</h2>
+<p>Merge-blocking CI runs the repository policy and test suite, including DCO sign-off, formatting and strict lints, static analysis, <code>cargo-deny</code>, OSV scanning across every lockfile, fuzzing, and the platform test matrix. A finding must be fixed, or documented as non-exploitable with an expiring reviewed exception, before it can be merged; see <a href="release-engineering.html#security-and-dependency-gates">release engineering</a> for the exception and remediation policy.</p>
 <h2 id="related-security-documentation">Related security documentation</h2>
 <ul>
 <li><a href="threat-model.html">Threat model and assurance case</a> — residual risks, security requirements, trust boundaries, and non-claims</li>
@@ -161,6 +165,7 @@
 <li><a class="toc-link" href="#disclosure-policy">Disclosure policy</a></li>
 <li><a class="toc-link" href="#scope-and-design-boundaries">Scope and design boundaries</a></li>
 <li><a class="toc-link" href="#supported-versions">Supported versions</a></li>
+<li><a class="toc-link" href="#security-and-dependency-gates">Security and dependency gates</a></li>
 <li><a class="toc-link" href="#related-security-documentation">Related security documentation</a></li>
 </ul></nav>
     </div>

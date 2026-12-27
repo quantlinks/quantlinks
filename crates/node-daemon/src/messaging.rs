@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Live daemon messaging runtime: automatic E0/E3 envelope selection, durable
 //! E0 outbound custody, inbound parcel reassembly, and E0↔E3 relay forwarding.
 #![allow(

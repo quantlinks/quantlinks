@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Kani harnesses for attenuation and lease monotonicity (run by `cargo kani -p quantlinks-net-auth`).
 
 use crate::Lease;

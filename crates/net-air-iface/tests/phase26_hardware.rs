@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 //! Phase 26 air-interface hardware tests: real PTY serial transport for
 //! RNode/KISS/serial/AX.25 framing, BLE GATT fragmentation/reassembly, and
 //! explicit hardware-unavailable errors.

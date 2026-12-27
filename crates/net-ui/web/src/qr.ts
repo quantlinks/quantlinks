@@ -1,3 +1,5 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
 // Minimal dependency-free QR Code encoder (byte mode, ECC level M, versions
 // 1-10). It is used for local p2p:// pairing links; rendering happens through
 // SVG DOM nodes so no HTML strings are injected into the page.
