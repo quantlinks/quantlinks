@@ -18,8 +18,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use net_api::{
-    IngestMessageFramesResponse, ListMessagesResponse, MessageFrame, MessageRecord,
-    SendMessageResponse, TransmitMessagesResponse,
+    IngestMessageFramesResponse, ListMessagesResponse, MarkMessagesReadResponse, MessageFrame,
+    MessageRecord, SendMessageResponse, TransmitMessagesResponse,
 };
 use net_constrained::{Handle, Parcel};
 use net_crypto::hash::sha384;
@@ -488,41 +488,23 @@ impl MessagingRuntime {
 
     /// Builds a list-messages response using the provided store snapshot fields.
     ///
-    /// Listing the inbox is the client's acknowledgement that inbound messages
-    /// were presented, so each newly listed inbound message queues one read
-    /// receipt back to its source. Internal receipt control records are never
-    /// exposed in the response.
+    /// Listing the inbox does not acknowledge messages as read. Call
+    /// [`Self::mark_messages_read`] after the operator opens a conversation.
+    /// Internal receipt control records are never exposed in the response.
     #[allow(
         clippy::too_many_arguments,
         reason = "inbox listing carries store snapshot fields plus the receipt clock and DTN runtime"
     )]
     pub fn list_messages(
         &mut self,
-        now_ms: u64,
-        dtn: &mut Option<DtnRuntime>,
+        _now_ms: u64,
+        _dtn: &mut Option<DtnRuntime>,
         custody_entries: u32,
         store_location: &Path,
         store_bytes: u64,
         store_max_bytes: u64,
         store_expiry_secs: u64,
     ) -> Result<ListMessagesResponse, DaemonError> {
-        let pending_reads: Vec<(String, String)> = self
-            .messages
-            .iter()
-            .filter(|record| {
-                record.direction == "inbound" && !self.read_receipts.contains(&record.id)
-            })
-            .map(|record| (record.id.clone(), record.source.clone()))
-            .collect();
-        for (id, source) in pending_reads {
-            if self
-                .enqueue_receipt(b'R', &id, &source, now_ms, dtn)
-                .is_ok()
-            {
-                let _inserted = self.read_receipts.insert(id);
-                self.dirty = true;
-            }
-        }
         self.persist_if_dirty()?;
         Ok(ListMessagesResponse {
             local_id: self.local_id.clone(),
@@ -538,6 +520,43 @@ impl MessagingRuntime {
             store_forward_max_bytes: store_max_bytes,
             store_forward_message_expiry_secs: store_expiry_secs,
         })
+    }
+
+    /// Marks inbound messages as read and queues one receipt per new acknowledgement.
+    ///
+    /// Unknown ids and non-inbound records are ignored. Already-read messages
+    /// are not queued again.
+    ///
+    /// # Errors
+    ///
+    /// Returns persistence errors after queueing receipts.
+    pub fn mark_messages_read(
+        &mut self,
+        message_ids: &[String],
+        now_ms: u64,
+        dtn: &mut Option<DtnRuntime>,
+    ) -> Result<MarkMessagesReadResponse, DaemonError> {
+        let mut marked = 0_u32;
+        for id in message_ids {
+            if self.read_receipts.contains(id) {
+                continue;
+            }
+            let Some(record) = self
+                .messages
+                .iter()
+                .find(|record| record.id == *id && record.direction == "inbound")
+            else {
+                continue;
+            };
+            let source = record.source.clone();
+            if self.enqueue_receipt(b'R', id, &source, now_ms, dtn).is_ok() {
+                let _inserted = self.read_receipts.insert(id.clone());
+                self.dirty = true;
+                marked = marked.saturating_add(1);
+            }
+        }
+        self.persist_if_dirty()?;
+        Ok(MarkMessagesReadResponse { marked })
     }
 
     /// Queues one internal delivery (`D`) or read (`R`) receipt message.
@@ -1387,9 +1406,22 @@ mod tests {
             .unwrap();
         assert_eq!(bob_listing.messages.len(), 1);
         assert_eq!(bob_listing.messages[0].body, "hello bob");
-        let bob_frames = bob.transmit_messages(3_200, 16, &mut None).unwrap().frames;
-        assert!(bob_frames.len() >= 2, "expected delivery and read receipts");
-        let _ignored = alice.ingest_frames(&bob_frames, 3_300, &mut None).unwrap();
+        let listed_frames = bob.transmit_messages(3_150, 16, &mut None).unwrap().frames;
+        assert_eq!(
+            listed_frames.len(),
+            1,
+            "listing the inbox must not queue a read receipt"
+        );
+        let _delivered = alice
+            .ingest_frames(&listed_frames, 3_160, &mut None)
+            .unwrap();
+        let marked = bob
+            .mark_messages_read(&[bob_listing.messages[0].id.clone()], 3_180, &mut None)
+            .unwrap();
+        assert_eq!(marked.marked, 1);
+        let read_frames = bob.transmit_messages(3_200, 16, &mut None).unwrap().frames;
+        assert_eq!(read_frames.len(), 1, "expected a read receipt after mark");
+        let _ignored = alice.ingest_frames(&read_frames, 3_300, &mut None).unwrap();
         let alice_listing = alice
             .list_messages(3_400, &mut None, 0, Path::new("<memory>"), 0, 0, 0)
             .unwrap();

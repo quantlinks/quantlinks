@@ -500,6 +500,20 @@ ctl messages --json > "$artifacts/messages.json"
 json_assert "$artifacts/messages.json" \
   'any(m["body"] == "hello from system integration" and m["direction"] == "outbound" for m in v["messages"])' \
   "list messages"
+message_id="$("$python_bin" - "$artifacts/messages.json" <<'PY'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+for message in payload.get("messages", []):
+    if message.get("body") == "hello from system integration":
+        print(message["id"])
+        break
+else:
+    raise SystemExit("expected the system-integration message id")
+PY
+)"
+ctl mark-messages-read --id "$message_id" --json > "$artifacts/messages-mark-read.json"
+json_assert "$artifacts/messages-mark-read.json" 'isinstance(v["marked"], int) and v["marked"] >= 0' \
+  "mark messages read"
 ctl transmit-messages --max-frames 64 --json > "$artifacts/messages-transmit.json"
 json_assert "$artifacts/messages-transmit.json" \
   'len(v["frames"]) >= 1 and any(f["destination"] == "moon" and f["envelope"] == "e3" for f in v["frames"])' \

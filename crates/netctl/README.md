@@ -35,7 +35,7 @@ netctl completion bash
 - `telemetry grant --confirm --step-up ...` and `telemetry revoke`
 - `support-bundle prepare` / `support-bundle write --confirm --reviewer X --expected-digest HEX`
 - `support-inbox invite|authorize-reader|revoke-reader|list-bundles|read-bundle`
-- `messages`, `send-message --to DEST --body TEXT [--expires-in SECS]`,
+- `messages`, `mark-messages-read --id ID`, `send-message --to DEST --body TEXT [--expires-in SECS]`,
   `transmit-messages`, and `ingest-message-frames`
 - `radio status`, `workloads`, `workload-action`, `operation`, `diagnostics`,
   `doctor [--repair --confirm]`, `revoke-delegation --confirm`,

@@ -582,7 +582,7 @@
         },
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "connect messages composer sends"
+          "contains": "messages composer sends and lists live daemon messages"
         }
       ],
       "negative": [
@@ -604,7 +604,34 @@
         },
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
-          "contains": "connect messages composer sends"
+          "contains": "messages composer sends and lists live daemon messages"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "MarkMessagesRead": {
+      "tiers": [
+        "system-integration",
+        "live-e2e",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "mark messages read"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "mark_messages_read should succeed against the live daemon"
+        },
+        {
+          "path": "crates/node-daemon/src/messaging.rs",
+          "contains": "listing the inbox must not queue a read receipt"
         }
       ],
       "negative": [
@@ -1119,6 +1146,27 @@
         {
           "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
           "contains": "\"setup\""
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "route ${route} rendered empty"
+        },
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "live API rejects every web method"
+        }
+      ]
+    },
+    "messages": {
+      "tiers": [
+        "live-e2e"
+      ],
+      "evidence": [
+        {
+          "path": "crates/net-ui/web/tests/live-e2e.spec.ts",
+          "contains": "\"messages\""
         }
       ],
       "negative": [
@@ -1845,6 +1893,24 @@
         {
           "path": "scripts/verify/system-integration.sh",
           "contains": "ctl messages"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "parser_covers_views_flags_completion_and_usage_errors"
+        }
+      ]
+    },
+    "mark-messages-read": {
+      "tiers": [
+        "system-integration",
+        "rust-unit"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl mark-messages-read"
         }
       ],
       "negative": [

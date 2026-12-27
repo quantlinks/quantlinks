@@ -24,12 +24,13 @@ use net_api::{
     EventClass, EventStream, ExplainConfigResponse, FastPathRendezvousInfo,
     IngestMessageFramesResponse, LeakCheckResult, LeakTestResponse, ListDelegationsResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LogLine,
-    LogTailResponse, MessageFrame, NodeStatus, OperationHandle, PolicyProvenanceEvent,
-    RevokeDelegationResponse, SendMessageResponse, StartResourceTransferResponse,
-    SupportAgentBundleInfo, SupportBundleInfo, SupportBundlePreviewResponse,
-    SupportInboxActionResponse, SupportInboxInfo, SupportRedactionCount, SupportRedactionSummary,
-    SupportShareInfo, SupportSubmissionInfo, TelemetryConsentInfo, TransmitMessagesResponse,
-    UpdatePlanResponse, WorkloadStatus, WorkloadTransitionEvent, WriteSupportBundleResponse,
+    LogTailResponse, MarkMessagesReadResponse, MessageFrame, NodeStatus, OperationHandle,
+    PolicyProvenanceEvent, RevokeDelegationResponse, SendMessageResponse,
+    StartResourceTransferResponse, SupportAgentBundleInfo, SupportBundleInfo,
+    SupportBundlePreviewResponse, SupportInboxActionResponse, SupportInboxInfo,
+    SupportRedactionCount, SupportRedactionSummary, SupportShareInfo, SupportSubmissionInfo,
+    TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
+    WorkloadTransitionEvent, WriteSupportBundleResponse,
 };
 use net_auth::{RevocationBundle, RevocationState, TimeConfidence};
 use net_config::{
@@ -5006,6 +5007,18 @@ impl ApiStateSource for DaemonState {
             inner.clock_ms.max(inner.virtual_ms)
         };
         self.with_services(|services| services.list_messages(now_ms))
+            .map_err(ApiError::from)
+    }
+
+    fn mark_messages_read(
+        &self,
+        message_ids: &[String],
+    ) -> Result<MarkMessagesReadResponse, ApiError> {
+        let now_ms = {
+            let inner = self.lock().map_err(ApiError::from)?;
+            inner.clock_ms.max(inner.virtual_ms)
+        };
+        self.with_services(|services| services.mark_messages_read(message_ids, now_ms))
             .map_err(ApiError::from)
     }
 

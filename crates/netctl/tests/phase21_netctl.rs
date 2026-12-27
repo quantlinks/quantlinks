@@ -339,6 +339,9 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
         "workspace resume" => {
             parts.extend([String::from("--idempotency-key"), String::from("resume-1")]);
         }
+        "mark-messages-read" => {
+            parts.extend([String::from("--id"), String::from("msg-001")]);
+        }
         "resource-transfer" => {
             parts.extend([
                 String::from("--to"),

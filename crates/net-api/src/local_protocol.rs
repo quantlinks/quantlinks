@@ -655,6 +655,14 @@ pub enum LocalCall {
         #[serde(with = "bytes_codec")]
         session_chain: Vec<u8>,
     },
+    /// Mark inbound messages as read and queue read receipts.
+    MarkMessagesRead {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Inbound message identifiers to acknowledge as read.
+        message_ids: Vec<String>,
+    },
     /// Drain queued outbound messages into transport frames.
     TransmitMessages {
         /// Encoded E1 admin session chain.

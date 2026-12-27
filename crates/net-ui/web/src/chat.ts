@@ -3,13 +3,15 @@ import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import type { I18n } from "./i18n";
 import type { AppState, ChatAttachment, ResourcePreview } from "./state";
-import { latestPaths, loadState } from "./state";
-import { contactLabel } from "./workspace";
+import { derivedConnectionKind, latestPaths, loadState, saveChatLastRead } from "./state";
+import { contactLabel, shortPeerIdentifier } from "./workspace";
 import type { ViewContext } from "./views";
 
 const MAX_INLINE_PREVIEW_BYTES = 512 * 1024;
 const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const MAX_ATTACHMENTS = 8;
+const MAX_MESSAGE_BODY_BYTES = 64 * 1024;
+const DRAFT_ALL_KEY = "*";
 
 function contactPresence(
   state: AppState,
@@ -28,9 +30,101 @@ function contactPresence(
   return online ? "online" : "unknown";
 }
 
-// Only protocol-supported states are labelled. The daemon reports queued,
-// transmitted, relay_queued, received, and expired; there is no end-to-end
-// read-receipt message in the wire protocol, so none is claimed here.
+function utf8Bytes(value: string): number {
+  return new TextEncoder().encode(value).length;
+}
+
+function localIdentity(state: AppState): string {
+  return state.messages?.local_id || state.status?.local_endpoint_hex || "";
+}
+
+function conversationPeerFor(message: MessageRecord, localId: string): string {
+  if (message.direction === "outbound") return message.destination;
+  if (message.direction === "inbound") return message.source;
+  if (message.source && message.source !== localId) return message.source;
+  return message.destination;
+}
+
+function conversationLabel(state: AppState, peer: string): string {
+  return contactLabel(state.contacts, peer) || shortPeerIdentifier(peer) || peer;
+}
+
+function peerPresence(state: AppState, peer: string): "online" | "offline" | "unknown" {
+  const contact = state.contacts.find((item) => item.peer === peer);
+  if (contact) return contactPresence(state, contact);
+  return contactPresence(state, { peer, blocked: false });
+}
+
+function visibleMessages(state: AppState): MessageRecord[] {
+  const blockedPeers = new Set(
+    state.contacts.filter((contact) => contact.blocked).map((contact) => contact.peer),
+  );
+  return (state.messages?.messages ?? []).filter(
+    (message) => !blockedPeers.has(message.source) && !blockedPeers.has(message.destination),
+  );
+}
+
+function conversationPeers(state: AppState): string[] {
+  const localId = localIdentity(state);
+  const peers = new Set<string>();
+  for (const contact of state.contacts) {
+    if (!contact.blocked) peers.add(contact.peer);
+  }
+  for (const message of visibleMessages(state)) {
+    const peer = conversationPeerFor(message, localId);
+    if (peer && peer !== localId) peers.add(peer);
+  }
+  return Array.from(peers);
+}
+
+function messagesForConversation(state: AppState, peer: string): MessageRecord[] {
+  const localId = localIdentity(state);
+  return visibleMessages(state).filter((message) => {
+    if (!peer) return true;
+    return conversationPeerFor(message, localId) === peer;
+  });
+}
+
+function unreadMessages(state: AppState, peer: string): MessageRecord[] {
+  const lastRead = state.chatLastRead[peer] ?? 0;
+  return messagesForConversation(state, peer).filter(
+    (message) => message.direction === "inbound" && message.created_ms > lastRead,
+  );
+}
+
+function persistConversationDraft(state: AppState): void {
+  const key = state.selectedConversation || DRAFT_ALL_KEY;
+  state.conversationDrafts[key] = state.messageDraftBody;
+}
+
+export function selectConversation(state: AppState, peer: string): void {
+  persistConversationDraft(state);
+  state.selectedConversation = peer;
+  if (peer) state.messageDraftDestination = peer;
+  state.messageDraftBody = state.conversationDrafts[peer || DRAFT_ALL_KEY] ?? "";
+  state.messageReplyToId = "";
+  state.chatStickToBottom = true;
+}
+
+export function acknowledgeOpenConversation(state: AppState): string[] {
+  const peer = state.selectedConversation;
+  if (!peer) return [];
+  const unread = unreadMessages(state, peer);
+  if (unread.length === 0) return [];
+  const latest = unread.reduce((max, message) => Math.max(max, message.created_ms), state.chatLastRead[peer] ?? 0);
+  state.chatLastRead[peer] = latest;
+  saveChatLastRead(state.chatLastRead);
+  const ids = unread.map((message) => message.id).filter((id) => !state.chatMarkedIds.includes(id));
+  state.chatMarkedIds = [...state.chatMarkedIds, ...ids];
+  return ids;
+}
+
+function metricNumber(state: AppState, name: string): string {
+  const metric = (state.diagnostics?.metrics ?? []).find((entry) => entry.name === name);
+  return metric?.value ?? "—";
+}
+
+// Delivery states come from the daemon, including delivered/read receipts.
 function statusLabel(i18n: I18n, status: string): string {
   switch (status.toLowerCase()) {
     case "queued":
@@ -516,9 +610,9 @@ function renderMessage(
 ): HTMLElement {
   const { i18n, state } = ctx;
   const outbound = message.direction === "outbound";
-  const sender = outbound
-    ? `${i18n.t("chat-you")} → ${contactLabel(state.contacts, message.destination) || i18n.t("chat-your-peer")}`
-    : contactLabel(state.contacts, message.source || message.destination);
+  const peerId = outbound ? message.destination : message.source || message.destination;
+  const peerName = conversationLabel(state, peerId) || i18n.t("chat-your-peer");
+  const sender = outbound ? `${i18n.t("chat-you")} → ${peerName}` : peerName;
   const { reply, text } = splitReply(message.body, state.messageReplies[message.id]);
   const status = statusLabel(i18n, message.status);
   const article = el("article", {
@@ -589,32 +683,53 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   );
 
   const messages = state.messages;
+  const connection = state.status ? derivedConnectionKind(state) : "blocked";
+  const radio = state.diagnostics?.subsystems.find((subsystem) => subsystem.name === "radio");
+  const statusStrip = el("div", { class: "chat-status-strip", id: "chat-status-strip" }, [
+    el("p", { class: "chat-status-chip", id: "chat-connection" }, [
+      i18n.t(`connection-${connection}`),
+    ]),
+    el("p", { class: "chat-presence", id: "chat-presence", role: "status" }, [
+      el("span", {
+        class: (state.status?.active_peers ?? 0) > 0 ? "presence-dot online" : "presence-dot",
+        ariaHidden: true,
+      }),
+      (state.status?.active_peers ?? 0) > 0
+        ? i18n.t("chat-presence-online", { count: state.status?.active_peers ?? 0 })
+        : i18n.t("chat-presence-offline"),
+    ]),
+    el("p", { class: "chat-status-chip" }, [
+      i18n.t("chat-queue-depth", { count: state.status?.queue_depth ?? 0 }),
+    ]),
+    el("p", { class: "chat-status-chip" }, [
+      i18n.t("chat-airtime", {
+        value: i18n.richNumber(state.status?.airtime_utilization_permille ?? 0),
+      }),
+    ]),
+    el("p", { class: "chat-status-chip" }, [
+      state.status?.duty_cycle_compliant === false
+        ? i18n.t("chat-duty-cycle-blocked")
+        : i18n.t("chat-duty-cycle-ok"),
+    ]),
+  ]);
   if (messages) {
-    cardEl.append(
-      el("dl", { class: "kv-list chat-meta" }, [
-        el("dt", {}, [i18n.t("messages-local-id")]),
-        el("dd", {}, [messages.local_id]),
-        el("dt", {}, [i18n.t("messages-store-location")]),
-        el("dd", {}, [messages.store_forward_location || "—"]),
-        el("dt", {}, [i18n.t("messages-store-usage")]),
-        el("dd", {}, [
-          `${i18n.bytes(messages.store_forward_bytes)} / ${i18n.bytes(messages.store_forward_max_bytes)}`,
-        ]),
-        el("dt", {}, [i18n.t("messages-expiry")]),
-        el("dd", {}, [`${i18n.richNumber(messages.store_forward_message_expiry_secs)} s`]),
+    statusStrip.append(
+      el("p", { class: "chat-status-chip", id: "chat-local-id" }, [
+        `${i18n.t("messages-local-id")}: ${messages.local_id}`,
+      ]),
+      el("p", { class: "chat-status-chip" }, [
+        `${i18n.t("messages-store-usage")}: ${i18n.bytes(messages.store_forward_bytes)} / ${i18n.bytes(messages.store_forward_max_bytes)}`,
+      ]),
+      el("p", { class: "chat-status-chip" }, [
+        `${i18n.t("messages-expiry")}: ${i18n.richNumber(messages.store_forward_message_expiry_secs)} s`,
       ]),
     );
   } else {
     cardEl.append(el("p", { class: "loading", role: "status" }, [i18n.t("loading")]));
   }
-
-  const peers = state.status?.active_peers ?? 0;
-  const presence = el("p", { class: "chat-presence", id: "chat-presence", role: "status" }, [
-    el("span", { class: peers > 0 ? "presence-dot online" : "presence-dot", ariaHidden: true }),
-    peers > 0 ? i18n.t("chat-presence-online", { count: peers }) : i18n.t("chat-presence-offline"),
-  ]);
   const typing = el("p", { class: "chat-typing", id: "chat-typing", ariaLive: "polite" }, [""]);
-  cardEl.append(el("div", { class: "chat-status-row" }, [presence, typing]));
+  statusStrip.append(typing);
+  cardEl.append(statusStrip);
 
   const searchInput = el("input", {
     id: "messages-search",
@@ -651,14 +766,9 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   }
   cardEl.append(searchWrap);
 
-  const blockedPeers = new Set(
-    state.contacts.filter((contact) => contact.blocked).map((contact) => contact.peer),
-  );
   const query = state.messageSearch.trim().toLowerCase();
-  const allMessages = (messages?.messages ?? []).filter(
-    (message) => !blockedPeers.has(message.source) && !blockedPeers.has(message.destination),
-  );
-  const rows = allMessages
+  const threadMessages = messagesForConversation(state, state.selectedConversation);
+  const rows = threadMessages
     .filter((message) => {
       if (query.length === 0) return true;
       const haystack = `${message.body} ${message.source} ${message.destination} ${contactLabel(state.contacts, message.source)} ${contactLabel(state.contacts, message.destination)}`.toLowerCase();
@@ -668,62 +778,104 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     .sort((left, right) => left.created_ms - right.created_ms);
 
   const chatLayout = el("div", { class: "chat-layout" });
-  const conversationList = el("div", { class: "conversation-list", id: "chat-conversations", role: "group", ariaLabel: i18n.t("chat-conversations") });
+  const conversationList = el("div", {
+    class: "conversation-list",
+    id: "chat-conversations",
+    role: "group",
+    ariaLabel: i18n.t("chat-conversations"),
+  });
+  const allUnread = conversationPeers(state).reduce(
+    (sum, peer) => sum + unreadMessages(state, peer).length,
+    0,
+  );
   const allButton = el(
     "button",
     {
       type: "button",
-      class: state.messageDraftDestination === "" ? "conversation-item selected" : "conversation-item",
+      class: state.selectedConversation === "" ? "conversation-item selected" : "conversation-item",
       id: "conversation-all",
-      ariaLabel: i18n.t("chat-conversations-all"),
     },
-    [i18n.t("chat-conversations-all")],
+    [
+      el("span", { class: "conversation-name" }, [i18n.t("chat-conversations-all")]),
+      allUnread > 0
+        ? el("span", { class: "conversation-unread", ariaLabel: i18n.t("chat-unread-count", { count: allUnread }) }, [
+            String(allUnread),
+          ])
+        : null,
+    ],
   );
   allButton.addEventListener("click", () => {
-    state.messageDraftDestination = "";
+    selectConversation(state, "");
     ctx.rerender();
   });
   conversationList.append(allButton);
-  for (const contact of state.contacts) {
-    if (contact.blocked) continue;
-    const label = contactLabel(state.contacts, contact.peer);
-    const presenceState = contactPresence(state, contact);
+
+  const peers = conversationPeers(state).slice().sort((left, right) => {
+    const leftLast = messagesForConversation(state, left).at(-1)?.created_ms ?? 0;
+    const rightLast = messagesForConversation(state, right).at(-1)?.created_ms ?? 0;
+    if (leftLast !== rightLast) return rightLast - leftLast;
+    return conversationLabel(state, left).localeCompare(conversationLabel(state, right));
+  });
+  for (const peer of peers) {
+    const label = conversationLabel(state, peer);
+    const presenceState = peerPresence(state, peer);
     const presenceLabel =
       presenceState === "online"
         ? i18n.t("chat-contact-online")
         : presenceState === "offline"
           ? i18n.t("chat-contact-offline")
           : i18n.t("chat-contact-unknown");
+    const thread = messagesForConversation(state, peer);
+    const last = thread.at(-1);
+    const unread = unreadMessages(state, peer).length;
     const button = el(
       "button",
       {
         type: "button",
-        class: state.messageDraftDestination === contact.peer ? "conversation-item selected" : "conversation-item",
-        data: { conversationPeer: contact.peer, presence: presenceState },
-        ariaLabel: i18n.t("chat-open-conversation", { name: label }),
+        class: state.selectedConversation === peer ? "conversation-item selected" : "conversation-item",
+        id: `conversation-${peer}`,
+        data: { conversationPeer: peer, presence: presenceState },
       },
       [
         el("span", {
           class: presenceState === "online" ? "presence-dot online" : "presence-dot",
           ariaHidden: true,
         }),
-        el("span", { class: "conversation-name" }, [label]),
+        el("span", { class: "conversation-copy" }, [
+          el("span", { class: "conversation-name" }, [label]),
+          el("span", { class: "conversation-preview" }, [
+            last ? last.body.replace(/\s+/g, " ").trim().slice(0, 72) : i18n.t("chat-no-preview"),
+          ]),
+          last
+            ? el("span", { class: "conversation-time" }, [i18n.dateTime(last.created_ms)])
+            : null,
+        ]),
+        unread > 0
+          ? el("span", { class: "conversation-unread", ariaLabel: i18n.t("chat-unread-count", { count: unread }) }, [
+              String(unread),
+            ])
+          : null,
         el("span", { class: "visually-hidden" }, [` — ${presenceLabel}`]),
       ],
     );
     button.addEventListener("click", () => {
-      state.messageDraftDestination = contact.peer;
+      selectConversation(state, peer);
       ctx.rerender();
     });
     conversationList.append(button);
   }
-  if (state.contacts.length === 0) {
+  if (peers.length === 0) {
     conversationList.append(
       el("p", { class: "conversation-empty explainer" }, [i18n.t("dashboard-reachability-no-contacts")]),
     );
   }
   chatLayout.append(conversationList);
 
+  const threadPane = el("div", { class: "chat-thread" });
+  const threadTitle = state.selectedConversation
+    ? conversationLabel(state, state.selectedConversation)
+    : i18n.t("chat-conversations-all");
+  threadPane.append(el("h3", { class: "chat-thread-title", id: "chat-thread-title" }, [threadTitle]));
   const chatLog = el("div", {
     class: "chat-log",
     id: "chat-log",
@@ -760,7 +912,86 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       chatLog.append(messageEl);
     }
   }
-  chatLayout.append(chatLog);
+  threadPane.append(chatLog);
+  chatLayout.append(threadPane);
+
+  const details = el("aside", {
+    class: "chat-details",
+    id: "chat-details",
+    ariaLabel: i18n.t("chat-details"),
+  });
+  const detailsToggle = el("details", { class: "chat-details-disclosure", id: "chat-details-disclosure" });
+  detailsToggle.open = state.chatDetailsOpen;
+  detailsToggle.addEventListener("toggle", () => {
+    state.chatDetailsOpen = detailsToggle.open;
+  });
+  detailsToggle.append(el("summary", {}, [i18n.t("chat-details")]));
+  const detailsBody = el("div", { class: "chat-details-body" });
+  if (state.selectedConversation) {
+    const peer = state.selectedConversation;
+    const contact = state.contacts.find((item) => item.peer === peer);
+    const endpoint = state.contactEndpoints[peer] ?? "";
+    const path = latestPaths(state).find((item) => {
+      const pathPeer = item.peerId.toLowerCase();
+      return pathPeer === peer.toLowerCase() || (endpoint.length > 0 && pathPeer === endpoint.toLowerCase());
+    });
+    const mesh = (state.diagnostics?.mesh_paths ?? []).find((item) => {
+      const destination = item.destination.toLowerCase();
+      return destination === peer.toLowerCase() || (endpoint.length > 0 && destination === endpoint.toLowerCase());
+    });
+    detailsBody.append(
+      el("p", {}, [`${i18n.t("chat-peer-name")}: ${conversationLabel(state, peer)}`]),
+      el("p", { class: "chat-peer-id" }, [`${i18n.t("chat-peer-id")}: ${shortPeerIdentifier(peer)}`]),
+      el("p", {}, [
+        contact?.verified ? i18n.t("chat-peer-verified") : i18n.t("chat-peer-unverified"),
+      ]),
+      el("p", {}, [
+        peerPresence(state, peer) === "unknown"
+          ? i18n.t("chat-contact-unknown")
+          : `${i18n.t("chat-contact-presence")}: ${
+              peerPresence(state, peer) === "online"
+                ? i18n.t("chat-contact-online")
+                : i18n.t("chat-contact-offline")
+            }`,
+      ]),
+      el("p", {}, [
+        path
+          ? i18n.t("chat-path-rtt", { value: i18n.richNumber(path.rttMs) })
+          : i18n.t("chat-path-none"),
+      ]),
+      el("p", {}, [
+        mesh
+          ? i18n.t("chat-mesh-hops", { hops: mesh.hops, next: shortPeerIdentifier(mesh.next_hop) })
+          : i18n.t("chat-mesh-none"),
+      ]),
+    );
+    const openContact = el(
+      "a",
+      { class: "inline-link", href: "#/peers-requests", ariaLabel: i18n.t("chat-open-contact") },
+      [i18n.t("chat-open-contact")],
+    );
+    detailsBody.append(openContact);
+  } else {
+    detailsBody.append(el("p", { class: "explainer" }, [i18n.t("chat-details-all")]));
+  }
+  detailsBody.append(
+    el("h3", {}, [i18n.t("chat-radio-status")]),
+    el("p", {}, [radio ? `${radio.status}: ${radio.detail}` : i18n.t("diagnostics-none")]),
+    el("p", {}, [`${i18n.t("diagnostics-radio-attached")}: ${metricNumber(state, "daemon_radio_attached")}`]),
+    el("p", {}, [`${i18n.t("diagnostics-radio-tx")}: ${metricNumber(state, "daemon_radio_tx_frames")}`]),
+    el("p", {}, [`${i18n.t("diagnostics-radio-rx")}: ${metricNumber(state, "daemon_radio_rx_frames")}`]),
+    el("p", {}, [`${i18n.t("diagnostics-radio-tx-errors")}: ${metricNumber(state, "daemon_radio_tx_errors")}`]),
+    el("p", {}, [`${i18n.t("diagnostics-radio-rx-dropped")}: ${metricNumber(state, "daemon_radio_rx_dropped")}`]),
+    el("p", {}, [
+      `${i18n.t("messages-store-location")}: ${messages?.store_forward_location || "—"}`,
+    ]),
+    el("a", { class: "inline-link", href: "#/settings", ariaLabel: i18n.t("chat-settings-link") }, [
+      i18n.t("chat-settings-link"),
+    ]),
+  );
+  detailsToggle.append(detailsBody);
+  details.append(detailsToggle);
+  chatLayout.append(details);
   cardEl.append(chatLayout);
 
   if (state.sharedFiles.length > 0) {
@@ -775,7 +1006,6 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     cardEl.append(shared);
   }
 
-  // Composer
   const destinationId = "messages-destination";
   const bodyId = "messages-body";
   const expiryId = "messages-expiry";
@@ -784,10 +1014,15 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     name: "destination",
     type: "text",
     ariaLabel: i18n.t("messages-destination-label"),
-    value: state.messageDraftDestination,
+    value: state.selectedConversation || state.messageDraftDestination,
+    readOnly: state.selectedConversation.length > 0,
   });
+  if (state.selectedConversation) {
+    state.messageDraftDestination = state.selectedConversation;
+  }
   destination.setAttribute("list", "messages-contact-options");
   destination.addEventListener("input", () => {
+    if (state.selectedConversation) return;
     state.messageDraftDestination = destination.value;
   });
   const body = el("textarea", {
@@ -797,12 +1032,42 @@ export function renderChat(ctx: ViewContext): HTMLElement {
   });
   body.rows = 3;
   body.value = state.messageDraftBody;
-  body.addEventListener("input", () => {
-    state.messageDraftBody = body.value;
+  const byteCount = el("p", { class: "chat-byte-count", id: "messages-byte-count" }, [
+    i18n.t("chat-byte-count", {
+      used: utf8Bytes(state.messageDraftBody),
+      max: MAX_MESSAGE_BODY_BYTES,
+    }),
+  ]);
+  const updateComposerState = (): void => {
+    const used = utf8Bytes(state.messageDraftBody);
+    byteCount.textContent = i18n.t("chat-byte-count", { used, max: MAX_MESSAGE_BODY_BYTES });
     typing.textContent =
       body.value.trim().length > 0
-        ? i18n.t("chat-typing-self", { destination: destination.value.trim() || i18n.t("chat-your-peer") })
+        ? i18n.t("chat-typing-self", {
+            destination: destination.value.trim() || i18n.t("chat-your-peer"),
+          })
         : "";
+    const readyAttachments = state.attachments.some((item) => item.state === "ready");
+    send.disabled =
+      state.messageComposerBusy ||
+      used > MAX_MESSAGE_BODY_BYTES ||
+      state.messageDraftDestination.trim().length === 0 ||
+      (state.messageDraftBody.trim().length === 0 && !readyAttachments);
+  };
+  body.addEventListener("input", () => {
+    state.messageDraftBody = body.value;
+    persistConversationDraft(state);
+    state.messageComposerCaretStart = body.selectionStart;
+    state.messageComposerCaretEnd = body.selectionEnd;
+    updateComposerState();
+  });
+  body.addEventListener("keyup", () => {
+    state.messageComposerCaretStart = body.selectionStart;
+    state.messageComposerCaretEnd = body.selectionEnd;
+  });
+  body.addEventListener("click", () => {
+    state.messageComposerCaretStart = body.selectionStart;
+    state.messageComposerCaretEnd = body.selectionEnd;
   });
   const expiry = el("input", {
     id: expiryId,
@@ -830,6 +1095,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     ]),
   ];
 
+  const allMessages = visibleMessages(state);
   if (state.messageReplyToId.length > 0) {
     const target = allMessages.find((message) => message.id === state.messageReplyToId);
     const excerpt = target
@@ -857,10 +1123,8 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       el("label", { class: "field-label", for: bodyId }, [i18n.t("messages-body-label")]),
       body,
     ]),
-    el("div", { class: "form-row" }, [
-      el("label", { class: "field-label", for: expiryId }, [i18n.t("messages-expiry-label")]),
-      expiry,
-    ]),
+    byteCount,
+    el("p", { class: "explainer", id: "chat-enter-hint" }, [i18n.t("chat-enter-hint")]),
   );
 
   const fileInput = el("input", {
@@ -923,23 +1187,40 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     composerChildren.push(tray);
   }
 
+  const advanced = el("details", { class: "chat-advanced", id: "chat-advanced" });
+  advanced.append(
+    el("summary", {}, [i18n.t("chat-advanced")]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: expiryId }, [i18n.t("messages-expiry-label")]),
+      expiry,
+    ]),
+  );
+  composerChildren.push(advanced);
+
   const send = el(
     "button",
     {
       type: "button",
       id: "messages-send",
       ariaLabel: i18n.t("messages-send"),
-      data: { helpAnchor: "connect" },
+      data: { helpAnchor: "messages" },
     },
     [i18n.t("messages-send")],
   );
-  send.addEventListener("click", () => {
+
+  const sendCurrentMessage = (): void => {
+    if (send.disabled) return;
     void (async () => {
+      state.messageComposerBusy = true;
+      send.disabled = true;
       try {
         const target = state.messageDraftDestination.trim();
         const readyAttachments = state.attachments.filter((item) => item.state === "ready");
         if (!target || (state.messageDraftBody.trim().length === 0 && readyAttachments.length === 0)) {
           throw new Error(i18n.t("messages-required"));
+        }
+        if (utf8Bytes(state.messageDraftBody) > MAX_MESSAGE_BODY_BYTES) {
+          throw new Error(i18n.t("messages-too-long"));
         }
         const recipient = state.contacts.find((contact) => contact.peer === target);
         if (recipient?.blocked) {
@@ -1020,7 +1301,9 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         }
         state.attachments = state.attachments.filter((item) => !readyAttachments.includes(item));
         state.messageDraftBody = "";
+        persistConversationDraft(state);
         state.messageReplyToId = "";
+        state.chatStickToBottom = true;
         state.notice = i18n.t("messages-sent", {
           id: response.message_id,
         });
@@ -1047,14 +1330,25 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         const message = error instanceof Error ? error.message : String(error);
         state.error = message.startsWith("validation-") ? i18n.t(message) : friendlyErrorMessage(message, i18n);
       }
+      state.messageComposerBusy = false;
       ctx.rerender();
     })();
+  };
+
+  send.addEventListener("click", () => {
+    sendCurrentMessage();
   });
+  body.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+    event.preventDefault();
+    sendCurrentMessage();
+  });
+  updateComposerState();
 
   composerChildren.push(
     el("div", { class: "action-row" }, [
       send,
-      el("a", { class: "help-link", href: "#/docs/connect", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }) }, ["?"]),
+      el("a", { class: "help-link", href: "#/docs/messages", ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }) }, ["?"]),
     ]),
   );
 
@@ -1069,5 +1363,18 @@ export function renderChat(ctx: ViewContext): HTMLElement {
 }
 
 export function chatUnreadCount(state: AppState): number {
-  return (state.messages?.messages ?? []).filter((message) => message.direction === "inbound").length;
+  return conversationPeers(state).reduce((sum, peer) => sum + unreadMessages(state, peer).length, 0);
+}
+
+export async function flushReadReceipts(ctx: ViewContext): Promise<boolean> {
+  const ids = acknowledgeOpenConversation(ctx.state);
+  if (ids.length === 0) return false;
+  try {
+    await ctx.client.markMessagesRead(ids);
+    ctx.state.messages = await ctx.client.listMessages();
+    return true;
+  } catch {
+    ctx.state.chatMarkedIds = ctx.state.chatMarkedIds.filter((id) => !ids.includes(id));
+    return false;
+  }
 }

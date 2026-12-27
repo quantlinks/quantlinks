@@ -187,7 +187,7 @@ sending; if no paths appear, see Troubleshooting below.
 
 ## 6. Exchange messages and test relaying
 
-From node A's UI **Connect → Messages**, or with `netctl` on A:
+From node A's UI **Messages**, or with `netctl` on A:
 
 ```sh
 netctl --state-dir "$STATE_A" --role desktop send-message \

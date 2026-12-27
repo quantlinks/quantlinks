@@ -134,7 +134,7 @@ combinations instead of silently degrading:
   and store-and-forward queues honoring contact windows, configured storage
   location/quota, and message expiry (`[store_forward]`). Send, list, drain
   frames, and ingest/reassemble frames are exposed through the local API, the
-  desktop Connect Messages card, and `netctl`; inbound E0 peers are learned so
+  desktop Messages surface, and `netctl`; inbound E0 peers are learned so
   replies automatically use E0 parcels. A background `[messaging]` transport
   worker automatically sends queued frames over UDP (`udp_bind`/`udp_peers`
   with endpoint-pinned `udp_peer_ids` sessions) and bridges enabled RNode/KISS

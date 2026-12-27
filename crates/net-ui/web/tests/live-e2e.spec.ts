@@ -10,6 +10,23 @@ function hasWorkloadIds(
   return Array.isArray(result.workloads);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function inboundMessageIds(value: unknown): string[] {
+  if (!isRecord(value) || !isRecord(value["result"])) return [];
+  const messages = value["result"]["messages"];
+  if (!Array.isArray(messages)) return [];
+  const ids: string[] = [];
+  for (const message of messages) {
+    if (!isRecord(message) || message["direction"] !== "inbound") continue;
+    if (typeof message["id"] !== "string") continue;
+    ids.push(message["id"]);
+  }
+  return ids;
+}
+
 const BASE = process.env["QUANTLINKS_LIVE_URL"] ?? "http://127.0.0.1:19443";
 const LIVE_CONFIGURED = Boolean(process.env["QUANTLINKS_LIVE_URL"] && process.env["QUANTLINKS_LIVE_TOKEN"]);
 const TOKEN = process.env["QUANTLINKS_LIVE_TOKEN"] ?? "";
@@ -18,6 +35,7 @@ const ROLE = process.env["QUANTLINKS_LIVE_ROLE"] ?? "desktop";
 const LIVE_ROUTES = [
   "overview",
   "setup",
+  "messages",
   "connect",
   "peers-requests",
   "transfers",
@@ -62,6 +80,7 @@ const WEB_API_METHODS = [
   "leak_test",
   "send_message",
   "list_messages",
+  "mark_messages_read",
   "transmit_messages",
   "ingest_message_frames",
   "get_workspace",
@@ -165,8 +184,8 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     }
   });
 
-  test("connect messages composer sends and lists live daemon messages", async ({ page }) => {
-    const errors = await openLive(page, "en", "connect");
+  test("messages composer sends and lists live daemon messages", async ({ page }) => {
+    const errors = await openLive(page, "en", "messages");
     expect(errors).toEqual([]);
     await page.locator("#messages-destination").fill("moon");
     await page.locator("#messages-body").fill("live ui message from desktop");
@@ -176,6 +195,26 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
       .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#main-content")).toContainText("live ui message from desktop");
     await expect(page.locator("#main-content")).toContainText("moon");
+    const listed = await page.request.post(`${BASE}/api/list_messages`, {
+      headers: {
+        Origin: BASE,
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      data: {},
+    });
+    expect(listed.ok()).toBeTruthy();
+    const listedPayload: unknown = await listed.json();
+    const inboundIds = inboundMessageIds(listedPayload);
+    const marked = await page.request.post(`${BASE}/api/mark_messages_read`, {
+      headers: {
+        Origin: BASE,
+        Authorization: `Bearer ${TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      data: { message_ids: inboundIds },
+    });
+    expect(marked.ok(), "mark_messages_read should succeed against the live daemon").toBeTruthy();
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
   });
 

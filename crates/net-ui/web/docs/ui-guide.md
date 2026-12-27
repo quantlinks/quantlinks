@@ -74,27 +74,8 @@ the operator checks **I reviewed the plan and confirm applying it.** and selects
 **Apply configuration**; the apply request carries the expected generation and
 an idempotency key.
 
-The Connect surface also includes a modern Messages view with grouped
-date/sender messages, timestamps, daemon-reported delivery states, a draft
-indicator, conversation shortcuts for contacts, reply quoting, and searchable
-history. Drag and drop files onto the drop zone (or use **Attach files**) to
-transfer them to the contact's mesh endpoint; ready attachments are sent with
-the next message as `p2p://file` links with progress bars, inline image/text
-previews on the receiving node, and download links. Contacts added from a
-pairing link or QR code carry the mesh endpoint needed for file transfer;
-opening a pairing link shows a review banner with a one-click Add contact action
-and the endpoint status. Message dates use separators, search is debounced,
-per-contact presence is only shown when it can be derived from live paths
-(unknown otherwise), and file progress uses daemon transfer status.
-Enter a
-destination and message body, optionally an expiry override in seconds (`0`
-uses `[store_forward] message_expiry_secs`), and select **Send message**. The daemon automatically selects E0 store-and-forward parcels for
-constrained/5 kbps links or a direct E1–E3 stream for broadband links, learns
-E0 peers from inbound frames, and relays across envelopes when a node is not
-the destination. The card shows the local identity, resolved store-and-forward
-location, byte usage/quota, configured message expiry, and recent
-inbound/outbound/relayed records with direction, source, destination, envelope,
-status, and body.
+Open **Messages** to send and read chat. Connect keeps intent presets, the
+offline pause control, and a shortcut to Messages.
 
 Transport settings in `[messaging]` (`udp_bind`, `udp_peers`, `bridge_radio`,
 `poll_interval_ms`, `max_frames_per_poll`) and `[store_forward]` (location,
@@ -102,6 +83,41 @@ quota, entry cap, expiry, sneakernet caps) are available from Settings with
 provenance; messaging transport changes require a daemon restart. Automatic
 UDP/radio frame exchange reports status in Diagnostics (`frame-transport`
 subsystem and `daemon_messaging_*` metrics).
+
+## Messages {#messages}
+
+The **Messages** surface is the chat workspace. Conversations list contacts and
+unknown peers that have already exchanged a message. Selecting a conversation
+filters the thread to that peer. **All conversations** shows the mixed inbox,
+including relayed records. Each row shows presence, a last-message preview, and
+an unread count. Opening a conversation marks those inbound messages read and
+queues daemon read receipts.
+
+The thread groups messages by day and sender, shows timestamps and
+daemon-reported delivery states (`queued`, `transmitted`, `relay_queued`,
+`received`, `delivered`, `read`, `expired`, or `failed`), reply quoting, and
+search scoped to the open thread. Drag and drop files onto the drop zone (or
+use **Attach files**) to transfer them to the contact's mesh endpoint; ready
+attachments are sent with the next message as `p2p://file` links with progress
+bars, inline image/text previews on the receiving node, and download links.
+Contacts added from a pairing link or QR code carry the mesh endpoint needed
+for file transfer. Per-contact presence is only shown when it can be derived
+from live paths (unknown otherwise).
+
+The composer keeps a destination, message body, attachment controls, and
+**Send message**. Enter sends; Shift+Enter inserts a newline. A UTF-8 byte
+counter tracks the 64 KiB body limit. Expiry override in seconds (`0` uses
+`[store_forward] message_expiry_secs`) stays under **Advanced**. The daemon
+automatically selects E0 store-and-forward parcels for constrained/5 kbps
+links or a direct E1–E3 stream for broadband links, learns E0 peers from
+inbound frames, and relays across envelopes when a node is not the destination.
+
+The details pane shows the selected peer, verification, presence, live path
+RTT, and mesh hops when those values are available. The status strip shows
+connection state, peer count, queue depth, airtime, duty cycle, local
+identity, and store-and-forward usage. Radio attach state and
+`daemon_radio_*` counters are listed with a Settings shortcut; radio and
+messaging configuration still goes through plan/apply and a daemon restart.
 
 ## Capability delegation {#delegation}
 

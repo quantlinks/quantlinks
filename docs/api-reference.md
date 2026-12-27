@@ -49,6 +49,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `LeakTest` | `session:read` | `LeakTestRequest` | `LeakTestResponse` | Run resolver/route/kill-switch leak checks and return per-check results. |
 | `SendMessage` | `session:config` | `SendMessageRequest` | `SendMessageResponse` | Send a cross-envelope message; the daemon automatically selects E0 store-and-forward parcels, an E3+ direct stream, or a learned E0 peer route. |
 | `ListMessages` | `session:read` | `ListMessagesRequest` | `ListMessagesResponse` | List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state. |
+| `MarkMessagesRead` | `session:read` | `MarkMessagesReadRequest` | `MarkMessagesReadResponse` | Mark listed inbound messages as read and queue one read receipt per newly acknowledged message. |
 | `TransmitMessages` | `session:config` | `TransmitMessagesRequest` | `TransmitMessagesResponse` | Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery. |
 | `IngestMessageFrames` | `session:config` | `IngestMessageFramesRequest` | `IngestMessageFramesResponse` | Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes. |
 | `EnqueueDelegation` | `session:config` | `EnqueueDelegationRequest` | `EnqueueDelegationResponse` | Enqueue one pending capability delegation effect preview for operator review, persisted under the state directory. |
@@ -99,10 +100,11 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `ListDelegations` | `security` | false | false | false | false | `session:read` |
 | `RevokeDelegation` | `security` | true | true | true | true | `session:config` |
 | `LeakTest` | `diagnostics` | false | false | false | false | `session:read` |
-| `SendMessage` | `connect` | true | false | false | false | `session:config` |
-| `ListMessages` | `connect` | false | false | false | false | `session:read` |
-| `TransmitMessages` | `connect` | true | false | false | false | `session:config` |
-| `IngestMessageFrames` | `connect` | true | false | false | false | `session:config` |
+| `SendMessage` | `messages` | true | false | false | false | `session:config` |
+| `ListMessages` | `messages` | false | false | false | false | `session:read` |
+| `MarkMessagesRead` | `messages` | true | false | false | false | `session:read` |
+| `TransmitMessages` | `messages` | true | false | false | false | `session:config` |
+| `IngestMessageFrames` | `messages` | true | false | false | false | `session:config` |
 | `EnqueueDelegation` | `security` | true | false | false | true | `session:config` |
 | `ShareSupportBundle` | `support` | false | false | false | true | `session:config` |
 | `SubmitSupportSubmission` | `support` | true | false | false | true | `session:config` |
@@ -413,6 +415,14 @@ Fields: `session_chain`: `bytes`, `max_lines`: `uint32`.
 ### `LogTailResponse`
 
 Fields: `lines`: `repeated LogLine`, `dropped_lines`: `uint32`.
+
+### `MarkMessagesReadRequest`
+
+Fields: `session_chain`: `bytes`, `message_ids`: `repeated string`.
+
+### `MarkMessagesReadResponse`
+
+Fields: `marked`: `uint32`.
 
 ### `MediaStateEvent`
 

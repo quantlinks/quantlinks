@@ -26,18 +26,18 @@ use crate::messages::{
     LeakTestResponse, ListDelegationsRequest, ListDelegationsResponse, ListMessagesRequest,
     ListMessagesResponse, ListSupportBundlesRequest, ListSupportBundlesResponse,
     ListWorkloadsRequest, ListWorkloadsResponse, LogTailRequest, LogTailResponse,
-    MutateContactRequest, MutateContactResponse, MutateWorkspaceExtrasRequest,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, PlanConfigRequest,
-    PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest, ReadShareLinkResponse,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, RevokeDelegationResponse,
-    RevokeSupportReaderRequest, RevokeTelemetryConsentRequest, SaveProfileRequest,
-    SaveProfileResponse, SendMessageRequest, SendMessageResponse, SetConnectivityPausedRequest,
-    SetConnectivityPausedResponse, SubscribeRequest, SupportAgentBundleInfo,
-    SupportBundlePreviewResponse, SupportInboxActionResponse, SyncFolderExchangeRequest,
-    SyncFolderExchangeResponse, TelemetryConsentInfo, TransmitMessagesRequest,
-    TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    MarkMessagesReadRequest, MarkMessagesReadResponse, MutateContactRequest, MutateContactResponse,
+    MutateWorkspaceExtrasRequest, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
+    PlanConfigRequest, PlanUpdateRequest, PrepareSupportBundleRequest, ReadShareLinkRequest,
+    ReadShareLinkResponse, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    RevokeDelegationResponse, RevokeSupportReaderRequest, RevokeTelemetryConsentRequest,
+    SaveProfileRequest, SaveProfileResponse, SendMessageRequest, SendMessageResponse,
+    SetConnectivityPausedRequest, SetConnectivityPausedResponse, SubscribeRequest,
+    SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
+    SyncFolderExchangeRequest, SyncFolderExchangeResponse, TelemetryConsentInfo,
+    TransmitMessagesRequest, TransmitMessagesResponse, UpdateDnsBlocklistRequest,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 use crate::service::{ApiStateSource, EventStream, NodeApi};
 
@@ -536,6 +536,17 @@ where
                     );
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.list_messages(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/MarkMessagesRead" => {
+                    let mut grpc = Grpc::new(ProstCodec::<
+                        MarkMessagesReadResponse,
+                        MarkMessagesReadRequest,
+                    >::default());
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.mark_messages_read(req)),
                         request,
                     )
                     .await

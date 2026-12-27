@@ -21,9 +21,10 @@ pub const MACHINE_TRANSLATION_MARKER: &str = "Machine-generated translation";
 
 /// Documentation anchors required for every control-plane surface and
 /// contextual help link.
-pub const REQUIRED_DOC_ANCHORS: [&str; 12] = [
+pub const REQUIRED_DOC_ANCHORS: [&str; 13] = [
     "overview",
     "connect",
+    "messages",
     "delegation",
     "workloads",
     "network",
@@ -49,7 +50,7 @@ pub struct CatalogSummary {
 
 /// Keys whose localized value may legitimately equal the English value
 /// (proper names, acronyms, and terms that are the same word in a locale).
-pub const ENGLISH_ALLOWLIST: [&str; 44] = [
+pub const ENGLISH_ALLOWLIST: [&str; 48] = [
     "active-peers",
     "app-title",
     "contact-card-label",
@@ -82,6 +83,10 @@ pub const ENGLISH_ALLOWLIST: [&str; 44] = [
     "messages-body-label",
     "messages-card",
     "messages-destination",
+    "messages-title",
+    "nav-messages",
+    "chat-byte-count",
+    "chat-radio-status",
     "messages-destination-label",
     "messages-direction",
     "messages-source",

@@ -4,6 +4,7 @@ import { I18n, isSupportedLocale } from "./i18n";
 import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
 import { parseContactLink } from "./workspace";
+import { chatUnreadCount, flushReadReceipts } from "./chat";
 import {
   MORE_NAV_ROUTES,
   PRIMARY_NAV_ROUTES,
@@ -69,6 +70,10 @@ function render(): void {
   const hadFocus = activeElement !== null && activeElement !== document.body;
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
+  const chatLog = document.getElementById("chat-log");
+  if (chatLog) {
+    state.chatStickToBottom = chatLog.scrollTop + chatLog.clientHeight >= chatLog.scrollHeight - 32;
+  }
   const docAnchor = requestedDocAnchor ? ensureSurfaceHelpAnchor(requestedDocAnchor) : null;
 
   const context: ViewContext = {
@@ -180,6 +185,16 @@ function render(): void {
       },
       [i18n.t(surface.navKey)],
     );
+    if (routeName === "messages") {
+      const unread = chatUnreadCount(state);
+      if (unread > 0) {
+        link.append(
+          el("span", { class: "nav-unread", id: "nav-messages-unread", ariaLabel: i18n.t("chat-unread-count", { count: unread }) }, [
+            String(unread),
+          ]),
+        );
+      }
+    }
     navList.append(el("li", {}, [link]));
   };
   for (const routeName of PRIMARY_NAV_ROUTES) {
@@ -249,6 +264,15 @@ function render(): void {
     node.scrollTop = previous.top;
     node.scrollLeft = previous.left;
   }
+  const restoredChatLog = document.getElementById("chat-log");
+  if (restoredChatLog && state.chatStickToBottom) {
+    restoredChatLog.scrollTop = restoredChatLog.scrollHeight;
+  }
+  const composer = document.getElementById("messages-body");
+  if (composer instanceof HTMLTextAreaElement && activeId === "messages-body") {
+    composer.focus();
+    composer.setSelectionRange(state.messageComposerCaretStart, state.messageComposerCaretEnd);
+  }
 
   let restored = false;
   if (activeFocusKey) {
@@ -274,6 +298,12 @@ function render(): void {
   if (route === "docs" && docAnchor) {
     const target = document.getElementById(`doc-${docAnchor}`);
     target?.scrollIntoView({ block: "start" });
+  }
+  if (route === "messages") {
+    void flushReadReceipts(context).then((changed) => {
+      if (changed && currentRoute().route === "messages") render();
+      return undefined;
+    });
   }
 }
 
@@ -317,8 +347,8 @@ function handleDeepLink(raw: string): void {
     const id = url.pathname.replace(/^\/+/, "").trim();
     if (id.length > 0) {
       state.pendingShareId = id;
-      if (window.location.hash !== "#/connect") {
-        window.location.hash = "#/connect";
+      if (window.location.hash !== "#/messages") {
+        window.location.hash = "#/messages";
       }
       state.error = "";
       state.notice = i18n.t("deep-link-share-loaded", { id });
@@ -350,7 +380,8 @@ function startLiveRefresh(): void {
   if (liveTimer !== null) return;
   liveTimer = window.setInterval(() => {
     if (document.visibilityState !== "visible") return;
-    if (state.setupBusy || state.dashboardBusy || isEditableFocus()) return;
+    const composingOnMessages = currentRoute().route === "messages" && isEditableFocus();
+    if (state.setupBusy || state.dashboardBusy || (isEditableFocus() && !composingOnMessages)) return;
     void (async () => {
       const result = await refreshLiveState(client, state);
       if (result.error) {
@@ -369,7 +400,7 @@ function startLiveRefresh(): void {
         render();
         return;
       }
-      if (result.changed && !isEditableFocus()) render();
+      if (result.changed && (!isEditableFocus() || currentRoute().route === "messages")) render();
     })();
   }, 5000);
 }

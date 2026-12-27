@@ -10,7 +10,7 @@ For a quick two-node first-message demo without any transport configuration,
 see the [two-node walkthrough](two-node-tutorial.md). For install and command
 locations by platform, see the [quick start](quickstart.md).
 
-![quantlinks Connect surface with intent presets and the Messages card](assets/screenshots/connect.png "Connect presets and Messages")
+![quantlinks Connect surface with intent presets](assets/screenshots/connect.png "Connect presets")
 
 The renderer is unprivileged: it holds no identity keys, release keys, bearer
 tokens, or session chains. Every control describes its effect and points to the
@@ -35,7 +35,7 @@ terminal once the app is installed.
 4. **Add a peer.** Open **Contacts**, share your pairing link or QR
    code, then paste the link you receive into **Add a contact** and select
    **Add contact**. Opening a `p2p://contact` link fills in the form for you.
-5. **Send a message and a file.** Open **Connect**, enter your contact and a
+5. **Send a message and a file.** Open **Messages**, enter your contact and a
    message, then select **Send message**. Drop a file onto the drop zone; the
    file is transferred to the contact's mesh endpoint and your message includes
    a previewable, downloadable file link. Contacts added from a pairing link or
@@ -228,7 +228,7 @@ Use **Overview** first when something looks wrong: a `degraded` duty-cycle note
 or `Blocked` badge usually points at policy, contact-window, or peer-discovery
 causes covered in [troubleshooting.md](troubleshooting.md).
 
-## Connect: presets and messages
+## Connect: presets
 
 ### Choose an intent preset
 
@@ -250,31 +250,43 @@ If policy forbids the selection or the plan is stale, the error banner explains
 why; re-run the plan after changing inputs. See
 [policy.md](policy.md) for the underlying cutoff rules.
 
+## Messages
+
 ### Send and read messages
 
 ![Messages view with conversation list, composer, and shared files](assets/screenshots/messages.png "Messages and file sharing")
 
-The **Messages** view on **Connect** groups messages by day and sender, shows
-timestamps and the negotiated delivery state (queued, transmitted, relay queued,
-received, delivered, read, or expired), a draft indicator while you type, reply
-quoting, and searchable history. Drag a file onto the drop zone to transfer it
-to the contact's mesh endpoint with a progress bar; the message carries a
-`p2p://file` link that loads an inline preview (images/text) or a download on
-the receiving node. The daemon returns delivery and read receipts over the
-messaging envelope when the recipient delivers or lists the message. It also
-sends a message without manually choosing an envelope. For a self-contained local example, see the
+The **Messages** surface lists conversations for contacts and unknown peers.
+Selecting a conversation filters the thread to that peer. **All conversations**
+keeps the mixed inbox, including relayed records. Each row shows presence, a
+last-message preview, time, and an unread count. Opening a conversation marks
+those inbound messages read locally and queues daemon read receipts. Listing
+the inbox does not mark messages read.
+
+The thread groups messages by day and sender, shows timestamps and the
+negotiated delivery state (queued, transmitted, relay queued, received,
+delivered, read, expired, or failed), a draft indicator while you type, reply
+quoting, and search scoped to the open thread. Drag a file onto the drop zone
+to transfer it to the contact's mesh endpoint with a progress bar; the message
+carries a `p2p://file` link that loads an inline preview (images/text) or a
+download on the receiving node. The daemon returns delivery receipts when the
+recipient delivers the message, and read receipts after the recipient opens
+the conversation. It also sends a message without manually choosing an
+envelope. For a self-contained local example, see the
 [two-node walkthrough](two-node-tutorial.md):
 
-1. Enter a **Destination** (the peer's local identity or display name learned
+1. Open **Messages**. Select a conversation, or keep **All conversations** and
+   enter a **Destination** (the peer's local identity or display name learned
    from an inbound frame).
-2. Enter the **Message** body. Optionally set **Expiry override** in seconds
+2. Enter the **Message** body. Enter sends; Shift+Enter inserts a newline.
+   Optionally open **Advanced** and set **Expiry override** in seconds
    (`0` uses the configured `[store_forward] message_expiry_secs`).
 3. Select **Send message**. The notice reports the queued message id and chosen
    envelope, for example `Message msg-002 queued over e0.`
-4. The card shows the local identity, store-and-forward location, byte usage
-   against quota, message expiry, and an **Inbound, outbound, and relayed
-   messages** table with direction, source, destination, envelope, status, and
-   body.
+4. The status strip shows connection state, peer count, queue depth, airtime,
+   duty cycle, local identity, and store-and-forward usage and expiry. The
+   details pane shows the selected peer, live path RTT, mesh hops, and radio
+   attach counters.
 
 The daemon chooses E0 store-and-forward parcels for constrained/5 kbps links or
 field/deep-space presets and E1–E3 direct streams for broadband links, learns
@@ -305,6 +317,7 @@ CLI equivalents:
 netctl --state-dir "$STATE" --role desktop send-message \
   --to <destination> --body "hello" --expires-in 3600
 netctl --state-dir "$STATE" --role desktop messages --json
+netctl --state-dir "$STATE" --role desktop mark-messages-read --id <message-id>
 netctl --state-dir "$STATE" --role desktop transmit-messages --max-frames 64
 netctl --state-dir "$STATE" --role desktop ingest-message-frames \
   --frames-json '[{"envelope":"e0", ...}]'

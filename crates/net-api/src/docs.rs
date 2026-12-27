@@ -162,6 +162,11 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "ListMessagesResponse",
     ),
     (
+        "MarkMessagesRead",
+        "MarkMessagesReadRequest",
+        "MarkMessagesReadResponse",
+    ),
+    (
         "TransmitMessages",
         "TransmitMessagesRequest",
         "TransmitMessagesResponse",
@@ -401,6 +406,11 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state.",
     ),
     (
+        "MarkMessagesRead",
+        SCOPE_READ,
+        "Mark listed inbound messages as read and queue one read receipt per newly acknowledged message.",
+    ),
+    (
         "TransmitMessages",
         SCOPE_CONFIG,
         "Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery.",
@@ -513,6 +523,8 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "MessageRecord",
     "ListMessagesRequest",
     "ListMessagesResponse",
+    "MarkMessagesReadRequest",
+    "MarkMessagesReadResponse",
     "MessageFrame",
     "TransmitMessagesRequest",
     "TransmitMessagesResponse",

@@ -40,6 +40,7 @@ credentials, `4` API error, `5` authorization.
 | `crypto status` | — | — | Suite/suite state plus crypto config provenance |
 | `resilience explain` | — | — | Resilience, contact-plan, and store-and-forward settings provenance |
 | `messages` | — | — | List inbound, outbound, and relayed messages with envelope and store-and-forward status |
+| `mark-messages-read` | `--id ID` (repeatable; positional ids also accepted) | — | Mark listed inbound messages as read and queue read receipts |
 | `send-message` | `--to DESTINATION`, `--body TEXT`, optional `--expires-in SECS` (positional destination/body also accepted) | — | Send a cross-envelope message automatically (E0 parcels or direct stream) |
 | `transmit-messages` | optional `--now-ms N`, `--max-frames N` | — | Drain queued messages into transport frames for radio/transport delivery |
 | `ingest-message-frames` | `--frames-json JSON` (default `[]`), optional `--now-ms N` | — | Ingest inbound frames for reassembly, local delivery, and relay forwarding |
@@ -128,6 +129,7 @@ netctl --state-dir "$STATE" --role desktop emergency-stop --reason "operator" --
 netctl --state-dir "$STATE" --role desktop send-message \
   --to moon --body "hello from the desktop" --expires-in 3600 --json
 netctl --state-dir "$STATE" --role desktop messages --json
+netctl --state-dir "$STATE" --role desktop mark-messages-read --id msg-001 --json
 netctl --state-dir "$STATE" --role desktop radio status --json
 
 netctl --state-dir "$STATE" --role desktop --confirm telemetry grant \

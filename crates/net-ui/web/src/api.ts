@@ -403,6 +403,10 @@ export interface ListMessagesResponse {
   store_forward_message_expiry_secs: number;
 }
 
+export interface MarkMessagesReadResponse {
+  marked: number;
+}
+
 export interface SendMessageResponse {
   message_id: string;
   envelope: string;
@@ -687,6 +691,7 @@ export interface NetApiClient {
   leakTest(): Promise<LeakTestResponse>;
   sendMessage(destination: string, body: string, expiresInSecs?: number): Promise<SendMessageResponse>;
   listMessages(): Promise<ListMessagesResponse>;
+  markMessagesRead(messageIds: string[]): Promise<MarkMessagesReadResponse>;
   diagnostics(): Promise<DiagnosticsSnapshot>;
   grantTelemetryConsent(
     privateExport: boolean,
@@ -917,6 +922,7 @@ function clientFromCall(call: ApiCall): NetApiClient {
         expires_in_secs: expiresInSecs,
       }),
     listMessages: () => call("list_messages"),
+    markMessagesRead: (messageIds) => call("mark_messages_read", { message_ids: messageIds }),
     diagnostics: () => call("diagnostics"),
     grantTelemetryConsent: (
       privateExport,

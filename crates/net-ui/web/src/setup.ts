@@ -717,7 +717,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
       el("p", { class: "explainer" }, [i18n.t("setup-invite-intro")]),
       inviteWrap,
       el("div", { class: "action-row" }, [
-        el("a", { class: "button-link", href: "#/connect", id: "setup-open-chat" }, [i18n.t("setup-open-chat")]),
+        el("a", { class: "button-link", href: "#/messages", id: "setup-open-chat" }, [i18n.t("setup-open-chat")]),
         el("a", { class: "button-link secondary-button", href: "#/overview", id: "setup-open-dashboard" }, [i18n.t("setup-open-dashboard")]),
         el("a", { class: "button-link secondary-button", href: "#/peers-requests" }, [i18n.t("setup-open-people")]),
       ]),

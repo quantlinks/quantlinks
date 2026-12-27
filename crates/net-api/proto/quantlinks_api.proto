@@ -44,6 +44,7 @@ service NodeApi {
   rpc LeakTest(LeakTestRequest) returns (LeakTestResponse);
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  rpc MarkMessagesRead(MarkMessagesReadRequest) returns (MarkMessagesReadResponse);
   rpc TransmitMessages(TransmitMessagesRequest) returns (TransmitMessagesResponse);
   rpc IngestMessageFrames(IngestMessageFramesRequest) returns (IngestMessageFramesResponse);
   rpc EnqueueDelegation(EnqueueDelegationRequest) returns (EnqueueDelegationResponse);
@@ -755,6 +756,15 @@ message ListMessagesResponse {
   uint64 store_forward_bytes = 5;
   uint64 store_forward_max_bytes = 6;
   uint64 store_forward_message_expiry_secs = 7;
+}
+
+message MarkMessagesReadRequest {
+  bytes session_chain = 1;
+  repeated string message_ids = 2;
+}
+
+message MarkMessagesReadResponse {
+  uint32 marked = 1;
 }
 
 message MessageFrame {

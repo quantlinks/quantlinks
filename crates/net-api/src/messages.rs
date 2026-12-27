@@ -1908,6 +1908,27 @@ pub struct ListMessagesResponse {
     pub store_forward_message_expiry_secs: u64,
 }
 
+/// Mark inbound messages as read and queue read receipts.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MarkMessagesReadRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes = "vec", tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Inbound message identifiers to acknowledge as read.
+    #[prost(string, repeated, tag = "2")]
+    pub message_ids: Vec<String>,
+}
+
+/// Count of inbound messages newly marked read.
+#[derive(Clone, Copy, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MarkMessagesReadResponse {
+    /// Number of inbound messages that queued a new read receipt.
+    #[prost(uint32, tag = "1")]
+    pub marked: u32,
+}
+
 /// One transport frame carrying a cross-envelope message or E0 parcel fragment.
 #[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
 #[serde(default)]

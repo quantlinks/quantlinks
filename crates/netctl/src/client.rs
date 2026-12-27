@@ -10,9 +10,9 @@ use net_api::{
     FastPathRendezvousInfo, GetDnsPolicyResponse, GetWorkspaceResponse,
     IngestMessageFramesResponse, InstallPluginResponse, LeakTestResponse, ListDelegationsResponse,
     ListMessagesResponse, ListSupportBundlesResponse, ListWorkloadsResponse, LocalCall,
-    LocalRequest, LocalResponse, LogTailResponse, MessageFrame, MutateContactResponse,
-    MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle, ReadShareLinkResponse,
-    RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
+    LocalRequest, LocalResponse, LogTailResponse, MarkMessagesReadResponse, MessageFrame,
+    MutateContactResponse, MutateWorkspaceExtrasResponse, NodeStatus, OperationHandle,
+    ReadShareLinkResponse, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
     SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
     SupportSubmissionInfo, SyncFolderExchangeResponse, TelemetryConsentInfo,
@@ -428,6 +428,17 @@ pub trait DaemonClient {
     /// Returns transport or API errors.
     fn list_messages(&self) -> Result<ListMessagesResponse, CliError> {
         Ok(ListMessagesResponse::default())
+    }
+    /// Marks inbound messages as read.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn mark_messages_read(
+        &self,
+        _message_ids: &[String],
+    ) -> Result<MarkMessagesReadResponse, CliError> {
+        Ok(MarkMessagesReadResponse { marked: 0 })
     }
     /// Drains queued outbound messages into transport frames.
     ///
@@ -1110,6 +1121,16 @@ impl DaemonClient for LocalApiClient {
     fn list_messages(&self) -> Result<ListMessagesResponse, CliError> {
         self.call(LocalCall::ListMessages {
             session_chain: self.read_chain(),
+        })
+    }
+
+    fn mark_messages_read(
+        &self,
+        message_ids: &[String],
+    ) -> Result<MarkMessagesReadResponse, CliError> {
+        self.call(LocalCall::MarkMessagesRead {
+            session_chain: self.read_chain(),
+            message_ids: message_ids.to_vec(),
         })
     }
 

@@ -59,6 +59,7 @@ test.describe("friendly control-plane workspace", () => {
 
     await page.locator("#contact-unblock-0").click();
     await page.locator("#contact-message-0").click();
+    await expect(page).toHaveURL(/#\/messages$/);
     await expect(page.locator("#messages-destination")).toHaveValue("peer-mira");
     await page.locator("#messages-body").fill("hello Mira");
     await page.locator("#messages-send").click();
@@ -96,7 +97,7 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-add-input").fill("p2p://contact?peer=blocked-peer&name=Blocked");
     await page.locator("#contact-add-button").click();
     await page.locator("#contact-block-0").click();
-    await page.locator('.app-nav a[data-route="connect"]').click();
+    await page.locator('.app-nav a[data-route="messages"]').click();
     await page.locator("#messages-destination").fill("blocked-peer");
     await page.locator("#messages-body").fill("should not send");
     await page.locator("#messages-send").click();

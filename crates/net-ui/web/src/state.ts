@@ -166,6 +166,15 @@ export interface AppState {
   messageDraftDestination: string;
   messageDraftBody: string;
   messageDraftExpiry: string;
+  selectedConversation: string;
+  conversationDrafts: Record<string, string>;
+  chatLastRead: Record<string, number>;
+  chatMarkedIds: string[];
+  messageComposerBusy: boolean;
+  messageComposerCaretStart: number;
+  messageComposerCaretEnd: number;
+  chatStickToBottom: boolean;
+  chatDetailsOpen: boolean;
   events: ApiEvent[];
   doctor: DoctorResponse | null;
   diagnostics: DiagnosticsSnapshot | null;
@@ -255,6 +264,34 @@ export const DEFAULT_DRAFT_TOML = `[routing]
 default_profile = "direct-multipath"
 `;
 
+const CHAT_LAST_READ_KEY = "quantlinks.ui.chat.lastread.v1";
+
+function loadChatLastRead(): Record<string, number> {
+  try {
+    const raw = window.localStorage.getItem(CHAT_LAST_READ_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, number> = {};
+    for (const [peer, value] of Object.entries(parsed)) {
+      if (typeof value === "number" && Number.isFinite(value) && peer.length > 0) {
+        result[peer] = value;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function saveChatLastRead(marks: Record<string, number>): void {
+  try {
+    window.localStorage.setItem(CHAT_LAST_READ_KEY, JSON.stringify(marks));
+  } catch {
+    // Storage can be disabled; unread state still works for this session.
+  }
+}
+
 const PRESET_NAMES = [
   "fast-transfer",
   "private-browse",
@@ -275,6 +312,15 @@ export function createState(): AppState {
     messageDraftDestination: "",
     messageDraftBody: "",
     messageDraftExpiry: "0",
+    selectedConversation: "",
+    conversationDrafts: {},
+    chatLastRead: loadChatLastRead(),
+    chatMarkedIds: [],
+    messageComposerBusy: false,
+    messageComposerCaretStart: 0,
+    messageComposerCaretEnd: 0,
+    chatStickToBottom: true,
+    chatDetailsOpen: true,
     events: [],
     doctor: null,
     diagnostics: null,

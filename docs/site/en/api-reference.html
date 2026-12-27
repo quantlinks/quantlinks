@@ -163,6 +163,7 @@
 <tr><td><code>LeakTest</code></td><td><code>session:read</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td><td>Run resolver/route/kill-switch leak checks and return per-check results.</td></tr>
 <tr><td><code>SendMessage</code></td><td><code>session:config</code></td><td><code>SendMessageRequest</code></td><td><code>SendMessageResponse</code></td><td>Send a cross-envelope message; the daemon automatically selects E0 store-and-forward parcels, an E3+ direct stream, or a learned E0 peer route.</td></tr>
 <tr><td><code>ListMessages</code></td><td><code>session:read</code></td><td><code>ListMessagesRequest</code></td><td><code>ListMessagesResponse</code></td><td>List inbound, outbound, and relayed messages with envelope, status, and store-and-forward location/quota/expiry state.</td></tr>
+<tr><td><code>MarkMessagesRead</code></td><td><code>session:read</code></td><td><code>MarkMessagesReadRequest</code></td><td><code>MarkMessagesReadResponse</code></td><td>Mark listed inbound messages as read and queue one read receipt per newly acknowledged message.</td></tr>
 <tr><td><code>TransmitMessages</code></td><td><code>session:config</code></td><td><code>TransmitMessagesRequest</code></td><td><code>TransmitMessagesResponse</code></td><td>Drain due queued messages into canonical E0 parcel frames or direct-stream frames for transport/radio delivery.</td></tr>
 <tr><td><code>IngestMessageFrames</code></td><td><code>session:config</code></td><td><code>IngestMessageFramesRequest</code></td><td><code>IngestMessageFramesResponse</code></td><td>Ingest inbound frames, reassemble E0 parcels, deliver local messages to the inbox, and automatically relay messages addressed to other peers across envelopes.</td></tr>
 <tr><td><code>EnqueueDelegation</code></td><td><code>session:config</code></td><td><code>EnqueueDelegationRequest</code></td><td><code>EnqueueDelegationResponse</code></td><td>Enqueue one pending capability delegation effect preview for operator review, persisted under the state directory.</td></tr>
@@ -211,10 +212,11 @@
 <tr><td><code>ListDelegations</code></td><td><code>security</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>RevokeDelegation</code></td><td><code>security</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>LeakTest</code></td><td><code>diagnostics</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
-<tr><td><code>SendMessage</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
-<tr><td><code>ListMessages</code></td><td><code>connect</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
-<tr><td><code>TransmitMessages</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
-<tr><td><code>IngestMessageFrames</code></td><td><code>connect</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>SendMessage</code></td><td><code>messages</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>ListMessages</code></td><td><code>messages</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>MarkMessagesRead</code></td><td><code>messages</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>TransmitMessages</code></td><td><code>messages</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>IngestMessageFrames</code></td><td><code>messages</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
 <tr><td><code>EnqueueDelegation</code></td><td><code>security</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>ShareSupportBundle</code></td><td><code>support</code></td><td>false</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>SubmitSupportSubmission</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
@@ -387,6 +389,10 @@
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>max_lines</code>: <code>uint32</code>.</p>
 <h3 id="logtailresponse"><code>LogTailResponse</code></h3>
 <p>Fields: <code>lines</code>: <code>repeated LogLine</code>, <code>dropped_lines</code>: <code>uint32</code>.</p>
+<h3 id="markmessagesreadrequest"><code>MarkMessagesReadRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>message_ids</code>: <code>repeated string</code>.</p>
+<h3 id="markmessagesreadresponse"><code>MarkMessagesReadResponse</code></h3>
+<p>Fields: <code>marked</code>: <code>uint32</code>.</p>
 <h3 id="mediastateevent"><code>MediaStateEvent</code></h3>
 <p>Fields: <code>session_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>state</code>: <code>string</code>, <code>bitrate_bps</code>: <code>uint32</code>, <code>fps</code>: <code>uint32</code>.</p>
 <h3 id="meshpathinfo"><code>MeshPathInfo</code></h3>
@@ -607,6 +613,8 @@
 <li><a class="toc-link toc-link-sub" href="#logtailevent">LogTailEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#logtailrequest">LogTailRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#logtailresponse">LogTailResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#markmessagesreadrequest">MarkMessagesReadRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#markmessagesreadresponse">MarkMessagesReadResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#mediastateevent">MediaStateEvent</a></li>
 <li><a class="toc-link toc-link-sub" href="#meshpathinfo">MeshPathInfo</a></li>
 <li><a class="toc-link toc-link-sub" href="#messageframe">MessageFrame</a></li>

@@ -1,6 +1,6 @@
 import type { ApplyConfigResponse, ConfigPlanResponse, NetApiClient, WorkloadStatus } from "./api";
 import { runConnectionCheck } from "./health";
-import { renderChat } from "./chat";
+import { renderChat, selectConversation } from "./chat";
 import { renderDashboard } from "./dashboard";
 import { renderQrSvg } from "./qr";
 import { renderSetupWizard } from "./setup";
@@ -60,7 +60,7 @@ export interface ViewContext {
   setError: (message: string) => void;
 }
 
-export const PRIMARY_NAV_ROUTES = ["overview", "peers-requests", "connect", "network", "diagnostics"] as const;
+export const PRIMARY_NAV_ROUTES = ["overview", "peers-requests", "messages", "connect", "network", "diagnostics"] as const;
 export const MORE_NAV_ROUTES = [
   "setup",
   "transfers",
@@ -83,6 +83,7 @@ export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; 
     titleKey: "peers-title",
     anchor: "delegation",
   },
+  { route: "messages", navKey: "nav-messages", titleKey: "messages-title", anchor: "messages" },
   { route: "transfers", navKey: "nav-transfers", titleKey: "transfers-title", anchor: "workloads" },
   { route: "sites", navKey: "nav-sites", titleKey: "sites-title", anchor: "workloads" },
   { route: "media", navKey: "nav-media", titleKey: "media-title", anchor: "workloads" },
@@ -109,6 +110,7 @@ export const DOC_ANCHORS = [
   "overview",
   "setup",
   "connect",
+  "messages",
   "delegation",
   "workloads",
   "network",
@@ -394,6 +396,8 @@ export function renderSurface(
       return renderSetupWizard(ctx);
     case "connect":
       return renderConnect(ctx);
+    case "messages":
+      return renderMessagesSurface(ctx);
     case "peers-requests":
       return renderPeersRequests(ctx);
     case "transfers":
@@ -488,7 +492,7 @@ function renderSetupCard(ctx: ViewContext): HTMLElement {
       id: "message",
       done: hasOutbound,
       titleKey: "setup-step-message",
-      control: surfaceAnchor(i18n, "connect", "setup-open-messages"),
+      control: surfaceAnchor(i18n, "messages", "setup-open-messages"),
     },
   ];
   const completed = steps.filter((step) => step.done).length;
@@ -921,9 +925,9 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       );
       messageButton.addEventListener("click", () => {
         if (contact.blocked) return;
-        state.messageDraftDestination = contact.peer;
+        selectConversation(state, contact.peer);
         ctx.setNotice(i18n.t("contact-message-ready", { name: displayName }));
-        window.location.hash = "#/connect";
+        window.location.hash = "#/messages";
       });
       const verifyButton = el(
         "button",
@@ -1290,12 +1294,70 @@ function renderOverview(ctx: ViewContext): HTMLElement {
     });
     actions.append(showSetup);
   }
+  actions.append(
+    el(
+      "a",
+      {
+        class: "inline-link",
+        href: "#/messages",
+        id: "overview-open-messages",
+        ariaLabel: i18n.t("setup-open-messages"),
+      },
+      [i18n.t("setup-open-messages")],
+    ),
+  );
   section.append(actions);
   return section;
 }
 
-function renderMessages(ctx: ViewContext): HTMLElement {
-  return renderChat(ctx);
+function renderPendingShareCard(ctx: ViewContext): HTMLElement | null {
+  const { i18n, state, client } = ctx;
+  if (state.pendingShareId.length === 0) return null;
+  const label = el("code", { class: "share-link-value", id: "pending-share-id" }, [
+    `p2p://share/${state.pendingShareId}`,
+  ]);
+  const preview = el(
+    "button",
+    {
+      type: "button",
+      id: "pending-share-preview",
+      ariaLabel: i18n.t("share-preview"),
+    },
+    [i18n.t("share-preview")],
+  );
+  preview.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const response = await client.readShareLink(state.pendingShareId);
+      ctx.setNotice(
+        i18n.t("share-preview-notice", {
+          id: response.id,
+          size: i18n.richNumber(response.size_bytes),
+          digest: response.digest_hex.slice(0, 12),
+        }),
+      );
+    });
+  });
+  return card(
+    i18n.t("share-links-title"),
+    [
+      el("p", { class: "explainer" }, [i18n.t("deep-link-share-loaded", { id: state.pendingShareId })]),
+      label,
+      el("div", { class: "action-row" }, [preview]),
+    ],
+    "card pending-share-card",
+  );
+}
+
+function renderMessagesSurface(ctx: ViewContext): HTMLElement {
+  const { i18n } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "messages-title", "messages"));
+  section.append(el("p", { class: "intro" }, [i18n.t("messages-description")]));
+  const pending = renderPendingShareCard(ctx);
+  if (pending) section.append(pending);
+  section.append(renderChat(ctx));
+  return section;
 }
 
 function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
@@ -1453,41 +1515,14 @@ function renderConnect(ctx: ViewContext): HTMLElement {
     );
   }
   section.append(card(i18n.t("connect-presets-card"), [list]));
-  if (state.pendingShareId.length > 0) {
-    const label = el("code", { class: "share-link-value", id: "pending-share-id" }, [
-      `p2p://share/${state.pendingShareId}`,
-    ]);
-    const preview = el(
-      "button",
-      {
-        type: "button",
-        id: "pending-share-preview",
-        ariaLabel: i18n.t("share-preview"),
-      },
-      [i18n.t("share-preview")],
-    );
-    preview.addEventListener("click", () => {
-      void runAction(ctx, async () => {
-        const response = await client.readShareLink(state.pendingShareId);
-        ctx.setNotice(
-          i18n.t("share-preview-notice", {
-            id: response.id,
-            size: i18n.richNumber(response.size_bytes),
-            digest: response.digest_hex.slice(0, 12),
-          }),
-        );
-      });
-    });
-    section.append(
-      card(i18n.t("share-links-title"), [
-        el("p", { class: "explainer" }, [i18n.t("deep-link-share-loaded", { id: state.pendingShareId })]),
-        label,
-        el("div", { class: "action-row" }, [preview]),
-      ], "card pending-share-card"),
-    );
-  }
   section.append(renderConnectivityPauseCard(ctx));
-  section.append(renderMessages(ctx));
+  section.append(
+    el("p", { class: "explainer" }, [
+      el("a", { class: "inline-link", href: "#/messages", ariaLabel: i18n.t("setup-open-messages") }, [
+        i18n.t("setup-open-messages"),
+      ]),
+    ]),
+  );
   if (state.plan && state.planSource === "connect") {
     const planBody = renderPlanDetails(ctx, state.plan, "connect-plan-result");
     planBody.append(renderApplyControls(ctx, "connect"));
@@ -2786,11 +2821,23 @@ function renderRadioCard(ctx: ViewContext): HTMLElement {
     children.push(emptyMessage(i18n, "loading"));
   } else {
     const radio = snapshot.subsystems.find((subsystem) => subsystem.name === "radio");
+    const metric = (name: string): string =>
+      snapshot.metrics.find((entry) => entry.name === name)?.value ?? "—";
     if (radio) {
       children.push(
         definitionList([
           [i18n.t("settings-key"), radio.status],
           [i18n.t("settings-value"), radio.detail],
+          [i18n.t("diagnostics-radio-attached"), metric("daemon_radio_attached")],
+          [i18n.t("diagnostics-radio-tx"), metric("daemon_radio_tx_frames")],
+          [i18n.t("diagnostics-radio-rx"), metric("daemon_radio_rx_frames")],
+          [i18n.t("diagnostics-radio-tx-errors"), metric("daemon_radio_tx_errors")],
+          [i18n.t("diagnostics-radio-rx-dropped"), metric("daemon_radio_rx_dropped")],
+        ]),
+        el("p", {}, [
+          el("a", { class: "inline-link", href: "#/settings", ariaLabel: i18n.t("chat-settings-link") }, [
+            i18n.t("chat-settings-link"),
+          ]),
         ]),
       );
     } else {

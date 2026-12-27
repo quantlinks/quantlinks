@@ -72,14 +72,16 @@ For a self-contained two-node example, see the
 - **Connect:** choose Fast transfer, Private browse, Anonymous, LAN mesh,
   Field, or Deep space after reviewing its protection and exposure statement.
   Selecting a preset plans a typed change; apply requires diff review and
-  explicit confirmation. The **Messages** view sends cross-envelope messages
-  automatically (E0 store-and-forward parcels or E1–E3 direct streams), shows
-  the local identity and store-forward usage/location/expiry, and groups
-  history with timestamps, delivery/read status, replies, search, presence/
-  typing status, and drag-and-drop file sharing with progress bars and inline
-  image/text previews. Transport exchange is configured under
-  `[messaging]` / `[store_forward]` in Settings (daemon restart required for
-  messaging transport changes).
+  explicit confirmation.
+- **Messages:** send cross-envelope messages automatically (E0
+  store-and-forward parcels or E1–E3 direct streams). The surface lists
+  per-peer conversations with unread counts, shows local identity and
+  store-forward usage/location/expiry, and groups thread history with
+  timestamps, delivery/read status, replies, search, presence/typing status,
+  and drag-and-drop file sharing with progress bars and inline image/text
+  previews. Transport exchange is configured under `[messaging]` /
+  `[store_forward]` in Settings (daemon restart required for messaging
+  transport changes).
 - **Contacts:** maintain a local address book in **People**, share a
   `p2p://contact` link, add contacts from links or identifiers, compare a
   safety number, mark verification locally, block/unblock, and jump to

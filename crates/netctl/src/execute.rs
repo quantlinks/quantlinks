@@ -12,12 +12,12 @@ use crate::error::{CliError, CliErrorKind};
 use crate::format::{
     CommandOutput, filter_explain, filter_workloads, merge_log_tails, render_apply,
     render_config_explain, render_crypto, render_diagnostics, render_doctor, render_emergency_stop,
-    render_events, render_filtered_explain, render_logs, render_messages, render_network,
-    render_operation, render_peers, render_plan, render_policy, render_radio, render_send_message,
-    render_status, render_support_agent_bundle, render_support_bundle_list,
-    render_support_inbox_action, render_support_preview, render_support_write,
-    render_telemetry_consent, render_transmit_messages, render_update_apply, render_update_plan,
-    render_workloads,
+    render_events, render_filtered_explain, render_logs, render_mark_messages_read,
+    render_messages, render_network, render_operation, render_peers, render_plan, render_policy,
+    render_radio, render_send_message, render_status, render_support_agent_bundle,
+    render_support_bundle_list, render_support_inbox_action, render_support_preview,
+    render_support_write, render_telemetry_consent, render_transmit_messages, render_update_apply,
+    render_update_plan, render_workloads,
 };
 
 /// Renders commands that do not require connecting to a daemon.
@@ -659,6 +659,10 @@ pub fn execute<C: DaemonClient>(
         Command::Messages => {
             let response = client.list_messages()?;
             output(&response, render_messages(&response))
+        }
+        Command::MarkMessagesRead { message_ids } => {
+            let response = client.mark_messages_read(message_ids)?;
+            output(&response, render_mark_messages_read(&response))
         }
         Command::SendMessage {
             destination,
