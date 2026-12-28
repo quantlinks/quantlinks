@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::capability::{IntegrationCapability, ResourceId, ResourceKind};
 use crate::error::AccessError;
 use crate::grant::{Grant, GrantId};
-use crate::key::PublicKey;
+use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
 
 /// Maximum lifetime of a connection session.
 pub const MAX_SESSION_LIFETIME_SECS: u64 = 24 * 60 * 60;
@@ -53,6 +53,7 @@ pub struct SessionAuthority {
     owner: Option<PublicKey>,
     grants: HashMap<String, StoredGrant>,
     sessions: HashMap<String, Session>,
+    revocation_epoch: u64,
 }
 
 impl SessionAuthority {
@@ -63,6 +64,7 @@ impl SessionAuthority {
             owner: Some(owner),
             grants: HashMap::new(),
             sessions: HashMap::new(),
+            revocation_epoch: 0,
         }
     }
 
@@ -104,10 +106,79 @@ impl SessionAuthority {
             .grants
             .get_mut(grant_id.as_str())
             .ok_or_else(|| AccessError::Invalid("unknown grant".into()))?;
-        record.revoked = true;
+        if !record.revoked {
+            record.revoked = true;
+            self.revocation_epoch = self.revocation_epoch.saturating_add(1);
+        }
         self.sessions
             .retain(|_, session| session.grant_id != *grant_id);
         Ok(())
+    }
+
+    /// Returns the highest published revocation epoch.
+    #[must_use]
+    pub const fn revocation_epoch(&self) -> u64 {
+        self.revocation_epoch
+    }
+
+    /// Applies an owner-signed monotonic revocation epoch. A lower epoch is
+    /// rejected so restoring older server state cannot resurrect a grant that
+    /// a client has already observed revoked.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authentication, stale-epoch, unknown-grant, or signing error.
+    pub fn apply_revocation_epoch(
+        &mut self,
+        record: &RevocationEpoch,
+        owner: &PublicKey,
+        now: u64,
+    ) -> Result<u64, AccessError> {
+        record.verify(owner, now)?;
+        if record.epoch < self.revocation_epoch {
+            return Err(AccessError::Revoked);
+        }
+        if record.epoch == self.revocation_epoch && record.epoch != 0 {
+            return Ok(self.revocation_epoch);
+        }
+        for id in &record.revoked {
+            let stored = self
+                .grants
+                .get_mut(id.as_str())
+                .ok_or_else(|| AccessError::Invalid("unknown grant".into()))?;
+            stored.revoked = true;
+        }
+        self.revocation_epoch = record.epoch;
+        self.sessions.retain(|_, session| {
+            self.grants
+                .get(session.grant_id.as_str())
+                .is_some_and(|grant| !grant.revoked)
+        });
+        Ok(self.revocation_epoch)
+    }
+
+    /// Publishes and applies a signed revocation epoch using the legacy
+    /// combined owner/server key.
+    ///
+    /// # Errors
+    ///
+    /// Returns signing or validation failure.
+    pub fn publish_revocation_epoch(
+        &mut self,
+        owner: &KeyPair,
+        revoked: Vec<GrantId>,
+        now: u64,
+    ) -> Result<RevocationEpoch, AccessError> {
+        if self.owner.as_ref() != Some(&owner.public_key()) {
+            return Err(AccessError::Authentication);
+        }
+        let epoch = self
+            .revocation_epoch
+            .checked_add(1)
+            .ok_or_else(|| AccessError::Invalid("revocation epoch overflow".into()))?;
+        let record = RevocationEpoch::create(owner, epoch, revoked, now)?;
+        self.apply_revocation_epoch(&record, &owner.public_key(), now)?;
+        Ok(record)
     }
 
     /// Returns whether a grant exists and is currently revoked.
@@ -325,7 +396,7 @@ impl SessionAuthority {
                 if grant.body.issuer != *owner {
                     return Err(AccessError::Authentication);
                 }
-                crate::key::verify_signature(
+                verify_signature(
                     owner,
                     &crate::grant::signing_bytes(&grant.body)?,
                     &grant.signature,
@@ -352,6 +423,21 @@ impl SessionAuthority {
         Ok(())
     }
 
+    /// Restores the persisted epoch only after the enclosing signed snapshot
+    /// has been authenticated. It may never lower the live value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AccessError::Revoked`] when the supplied epoch would lower
+    /// the current live value.
+    pub fn restore_revocation_epoch(&mut self, epoch: u64) -> Result<(), AccessError> {
+        if epoch < self.revocation_epoch {
+            return Err(AccessError::Revoked);
+        }
+        self.revocation_epoch = epoch;
+        Ok(())
+    }
+
     /// Closes one session without affecting its durable grant.
     pub fn close_session(&mut self, session_id: &SessionId) {
         self.sessions.remove(session_id.as_str());
@@ -361,4 +447,74 @@ impl SessionAuthority {
     pub fn expire_sessions(&mut self, now: u64) {
         self.sessions.retain(|_, session| now < session.expires_at);
     }
+}
+
+/// Owner-signed statement that every grant in `revoked` is no longer usable
+/// at or after this epoch. Clients persist the greatest accepted epoch.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RevocationEpoch {
+    /// Strictly monotonic epoch number.
+    pub epoch: u64,
+    /// Revoked grant identifiers at this epoch.
+    pub revoked: Vec<GrantId>,
+    /// Creation time in Unix seconds.
+    pub issued_at: u64,
+    /// Owner authority signature.
+    pub signature: SignatureBytes,
+}
+
+impl RevocationEpoch {
+    /// Signs a revocation epoch with the owner authority key.
+    ///
+    /// # Errors
+    ///
+    /// Returns signing or encoding failure.
+    pub fn create(
+        owner: &KeyPair,
+        epoch: u64,
+        mut revoked: Vec<GrantId>,
+        issued_at: u64,
+    ) -> Result<Self, AccessError> {
+        if epoch == 0 {
+            return Err(AccessError::Invalid(
+                "revocation epoch must be non-zero".into(),
+            ));
+        }
+        revoked.sort_by(|left, right| left.as_str().cmp(right.as_str()));
+        revoked.dedup();
+        if revoked.len() > 4096 {
+            return Err(AccessError::Invalid(
+                "too many revocations in one epoch".into(),
+            ));
+        }
+        let mut record = Self {
+            epoch,
+            revoked,
+            issued_at,
+            signature: owner.sign(b"")?,
+        };
+        record.signature = owner.sign(&revocation_epoch_bytes(&record)?)?;
+        Ok(record)
+    }
+
+    /// Verifies the owner signature and monotonic epoch basics.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication or validation failure.
+    pub fn verify(&self, owner: &PublicKey, _now: u64) -> Result<(), AccessError> {
+        if self.epoch == 0 || self.revoked.len() > 4096 {
+            return Err(AccessError::Invalid("invalid revocation epoch".into()));
+        }
+        verify_signature(owner, &revocation_epoch_bytes(self)?, &self.signature)
+    }
+}
+
+fn revocation_epoch_bytes(record: &RevocationEpoch) -> Result<Vec<u8>, AccessError> {
+    const DOMAIN: &[u8] = b"quantlinks.integration.revocation.v1\0";
+    let encoded = serde_json::to_vec(&(record.epoch, &record.revoked, record.issued_at))?;
+    let mut output = Vec::with_capacity(DOMAIN.len().saturating_add(encoded.len()));
+    output.extend_from_slice(DOMAIN);
+    output.extend_from_slice(&encoded);
+    Ok(output)
 }

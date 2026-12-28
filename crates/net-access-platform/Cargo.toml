@@ -1,0 +1,25 @@
+[package]
+name = "quantlinks-net-access-platform"
+version = "1.4.1"
+description = "Narrow platform handoff for quantlinks integration data channels"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+publish = false
+
+[lib]
+name = "net_access_platform"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32.0", default-features = false, features = ["socket", "uio"] }
+
+[target.'cfg(windows)'.dependencies]
+interprocess = { version = "=2.4.11", default-features = false }
+widestring = { version = "1.2.1", default-features = false, features = ["alloc"] }
+
+[lints]
+workspace = true

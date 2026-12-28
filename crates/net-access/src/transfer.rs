@@ -3,6 +3,9 @@
 //! Object mailboxes and one-use, device-bound data transfer tickets.
 
 use alloc::collections::BTreeMap;
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,6 +20,15 @@ const TICKET_DOMAIN: &[u8] = b"quantlinks.integration.ticket.v1\0";
 
 /// Maximum object size retained by a mailbox.
 pub const MAX_STORED_OBJECT_BYTES: usize = 64 * 1024 * 1024;
+
+/// One object waiting for durable mesh delivery to a destination endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OutboundObject {
+    /// Destination mesh endpoint text.
+    pub destination: String,
+    /// Signed encrypted object.
+    pub object: ObjectDocument,
+}
 
 /// Metadata a relay can expose without the object decryption key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,14 +47,112 @@ pub struct ObjectSummary {
 
 /// In-memory object mailbox storage. Production composition replaces this
 /// with the persistent object store while keeping the same authority checks.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct ObjectStore {
     objects: BTreeMap<Vec<u8>, ObjectDocument>,
+    directory: Option<PathBuf>,
+    quota_bytes: u64,
+    used_bytes: u64,
+    active_ranges: BTreeMap<Vec<u8>, Vec<u64>>,
+}
+
+impl Default for ObjectStore {
+    fn default() -> Self {
+        Self {
+            objects: BTreeMap::new(),
+            directory: None,
+            quota_bytes: Self::DEFAULT_QUOTA_BYTES,
+            used_bytes: 0,
+            active_ranges: BTreeMap::new(),
+        }
+    }
 }
 
 impl ObjectStore {
     /// Maximum objects retained.
     pub const MAX_OBJECTS: usize = 1024;
+    /// Default aggregate sealed-byte quota.
+    pub const DEFAULT_QUOTA_BYTES: u64 = 512 * 1024 * 1024;
+
+    /// Opens a durable immutable object store under `directory`. Existing
+    /// sealed object files are authenticated before being indexed. Temporary
+    /// staging files left by a crash are ignored and cleaned.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for I/O or malformed stored objects.
+    pub fn open_directory(
+        directory: impl Into<PathBuf>,
+        quota_bytes: u64,
+    ) -> Result<Self, AccessError> {
+        let directory = directory.into();
+        fs::create_dir_all(&directory).map_err(|error| AccessError::Invalid(error.to_string()))?;
+        let mut store = Self {
+            directory: Some(directory.clone()),
+            quota_bytes: quota_bytes.min(Self::DEFAULT_QUOTA_BYTES),
+            ..Self::default()
+        };
+        for entry in
+            fs::read_dir(&directory).map_err(|error| AccessError::Invalid(error.to_string()))?
+        {
+            let entry = entry.map_err(|error| AccessError::Invalid(error.to_string()))?;
+            let path = entry.path();
+            if path
+                .extension()
+                .and_then(|value| value.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("tmp"))
+            {
+                drop(fs::remove_file(&path));
+                continue;
+            }
+            if !path
+                .extension()
+                .and_then(|value| value.to_str())
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("obj"))
+            {
+                continue;
+            }
+            let bytes = fs::read(&path).map_err(|error| AccessError::Invalid(error.to_string()))?;
+            let object: ObjectDocument = serde_json::from_slice(&bytes)?;
+            object.verify(object.body.created_at)?;
+            let sealed_size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+            if store.objects.len() >= Self::MAX_OBJECTS
+                || store.used_bytes.saturating_add(sealed_size) > store.quota_bytes
+            {
+                return Err(AccessError::Invalid("stored object quota exceeded".into()));
+            }
+            store.used_bytes = store.used_bytes.saturating_add(sealed_size);
+            store.objects.insert(object.id.as_bytes().to_vec(), object);
+        }
+        Ok(store)
+    }
+
+    /// Sets a strict aggregate quota. Existing usage above the new quota is
+    /// retained but no new object is admitted until it falls below the limit.
+    pub fn set_quota(&mut self, quota_bytes: u64) {
+        self.quota_bytes = quota_bytes.min(Self::DEFAULT_QUOTA_BYTES);
+    }
+
+    /// Returns aggregate sealed bytes currently stored.
+    #[must_use]
+    pub const fn used_bytes(&self) -> u64 {
+        self.used_bytes
+    }
+
+    /// Pins an object while a valid range ticket can still read it.
+    pub fn pin_range(&mut self, id: &ObjectId, expires_at: u64) {
+        self.active_ranges
+            .entry(id.as_bytes().to_vec())
+            .or_default()
+            .push(expires_at);
+    }
+
+    fn prune_pins(&mut self, now: u64) {
+        for pins in self.active_ranges.values_mut() {
+            pins.retain(|expiry| now < *expiry);
+        }
+        self.active_ranges.retain(|_, pins| !pins.is_empty());
+    }
 
     /// Stores an object idempotently by content identifier. A different object
     /// claiming an existing identifier is rejected as an authentication error.
@@ -67,7 +177,14 @@ impl ObjectStore {
         if self.objects.len() >= Self::MAX_OBJECTS {
             return Err(AccessError::Invalid("object quota reached".into()));
         }
+        if self.used_bytes.saturating_add(sealed_size) > self.quota_bytes {
+            return Err(AccessError::Invalid("object storage quota reached".into()));
+        }
+        if let Some(directory) = &self.directory {
+            write_object_file(directory, &object, sealed_size)?;
+        }
         let result = summary(&object, sealed_size);
+        self.used_bytes = self.used_bytes.saturating_add(sealed_size);
         self.objects.insert(id, object);
         Ok(result)
     }
@@ -109,35 +226,101 @@ impl ObjectStore {
         now: u64,
     ) -> Result<(), AccessError> {
         self.objects.clear();
+        self.used_bytes = 0;
         if objects.len() > Self::MAX_OBJECTS {
             return Err(AccessError::Invalid("object quota reached".into()));
         }
         for object in objects {
             object.verify(now)?;
+            let sealed_size = u64::try_from(serde_json::to_vec(&object)?.len()).unwrap_or(u64::MAX);
+            if self.used_bytes.saturating_add(sealed_size) > self.quota_bytes {
+                return Err(AccessError::Invalid("object storage quota reached".into()));
+            }
             let id = object.id.as_bytes().to_vec();
             if self.objects.insert(id, object).is_some() {
                 return Err(AccessError::Invalid("duplicate object identifier".into()));
             }
+            self.used_bytes = self.used_bytes.saturating_add(sealed_size);
         }
         Ok(())
     }
 
     /// Removes expired objects and returns their identifiers.
     pub fn remove_expired(&mut self, now: u64) -> Vec<ObjectId> {
+        self.prune_pins(now);
         let expired: Vec<Vec<u8>> = self
             .objects
             .iter()
-            .filter(|(_, object)| now >= object.body.expires_at)
+            .filter(|(id, object)| {
+                now >= object.body.expires_at && !self.active_ranges.contains_key(*id)
+            })
             .map(|(id, _)| id.clone())
             .collect();
         let mut removed = Vec::with_capacity(expired.len());
         for id in expired {
             if let Some(object) = self.objects.remove(&id) {
+                let size =
+                    u64::try_from(serde_json::to_vec(&object).map_or(0, |bytes| bytes.len()))
+                        .unwrap_or(0);
+                self.used_bytes = self.used_bytes.saturating_sub(size);
+                if let Some(directory) = &self.directory {
+                    drop(fs::remove_file(directory.join(format!(
+                        "{}.obj",
+                        crate::key::hex(object.id.as_bytes())
+                    ))));
+                }
                 removed.push(object.id);
             }
         }
         removed
     }
+}
+
+fn write_object_file(
+    directory: &Path,
+    object: &ObjectDocument,
+    expected_size: u64,
+) -> Result<(), AccessError> {
+    let bytes = serde_json::to_vec(object)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) != expected_size {
+        return Err(AccessError::Invalid(
+            "object size changed while encoding".into(),
+        ));
+    }
+    let final_path = directory.join(format!("{}.obj", crate::key::hex(object.id.as_bytes())));
+    if final_path.exists() {
+        return Ok(());
+    }
+    let nonce = net_crypto::random_array::<12>()?;
+    let temporary = directory.join(format!(
+        ".{}.{}.tmp",
+        crate::key::hex(object.id.as_bytes()),
+        crate::key::hex(&nonce)
+    ));
+    let mut options = OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&temporary)
+        .map_err(|error| AccessError::Invalid(error.to_string()))?;
+    let write = file
+        .write_all(&bytes)
+        .and_then(|()| file.flush())
+        .and_then(|()| file.sync_all());
+    if let Err(error) = write {
+        drop(fs::remove_file(&temporary));
+        return Err(AccessError::Invalid(error.to_string()));
+    }
+    drop(file);
+    if let Err(error) = fs::rename(&temporary, &final_path) {
+        drop(fs::remove_file(&temporary));
+        return Err(AccessError::Invalid(error.to_string()));
+    }
+    Ok(())
 }
 
 fn summary(object: &ObjectDocument, sealed_size: u64) -> ObjectSummary {

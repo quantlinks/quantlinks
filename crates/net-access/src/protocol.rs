@@ -13,9 +13,13 @@ use crate::content::ObjectId;
 use crate::error::AccessError;
 use crate::grant::GrantId;
 use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
-use crate::resource::{ChangeOutcome, ChangeRequest, ResourceSnapshot, ResourceStore, WatchResult};
+use crate::resource::{
+    ChangeOutcome, ChangeRequest, ResourceProvider, ResourceSnapshot, ResourceStore, WatchResult,
+};
 use crate::session::{SessionAuthority, SessionId};
-use crate::transfer::{ObjectStore, ObjectSummary, TransferPurpose, TransferTicket};
+use crate::transfer::{
+    ObjectStore, ObjectSummary, OutboundObject, TransferPurpose, TransferTicket,
+};
 
 /// Public control protocol major version.
 pub const PROTOCOL_VERSION: u16 = 1;
@@ -83,11 +87,14 @@ pub struct ClientHello {
 /// freshness for the channel binding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerChallenge {
-    /// Owner/server access public key.
+    /// Dedicated integration service public key presenting this challenge.
     pub server: PublicKey,
+    /// Owner authority public key pinned by the client. Legacy services use
+    /// the same key for both roles.
+    pub owner: PublicKey,
     /// Fresh server nonce.
     pub server_nonce: [u8; 24],
-    /// Signature over the hello and server nonce.
+    /// Service signature over the hello, owner, server key, and nonce.
     pub signature: SignatureBytes,
 }
 
@@ -148,6 +155,14 @@ pub enum Request {
         /// Mailbox identifier.
         mailbox: String,
     },
+    /// Store an encrypted object locally and schedule idempotent delivery to
+    /// a destination mesh endpoint. The node needs no content key.
+    SendObject {
+        /// Destination mesh endpoint text.
+        destination: String,
+        /// Signed sealed object.
+        object: Box<crate::ObjectDocument>,
+    },
     /// Request a one-use ticket for a bounded object read.
     RequestRead {
         /// Object being read.
@@ -199,6 +214,11 @@ pub enum Response {
         /// Summaries without private metadata.
         objects: Vec<ObjectSummary>,
     },
+    /// Stored object acknowledgement.
+    ObjectStored {
+        /// Relay-visible summary.
+        summary: ObjectSummary,
+    },
     /// One-use transfer ticket.
     Ticket {
         /// Authorized, signed ticket.
@@ -225,10 +245,16 @@ pub struct AccessSnapshot {
     pub grants: Vec<crate::Grant>,
     /// Revoked grant identifiers.
     pub revoked: Vec<GrantId>,
+    /// Highest owner-signed revocation epoch.
+    #[serde(default)]
+    pub revocation_epoch: u64,
     /// Public resource state and schemas.
     pub resources: Vec<crate::ResourceRecordState>,
     /// Immutable encrypted objects.
     pub objects: Vec<crate::ObjectDocument>,
+    /// Objects awaiting durable mesh delivery.
+    #[serde(default)]
+    pub outbox: Vec<OutboundObject>,
 }
 
 /// Stateful server for one authenticated control connection.
@@ -241,14 +267,17 @@ pub struct Connection {
 
 /// Owner-side access service composed from access state, resources, objects,
 /// and signing keys. Transports own connection lifetime and serialization.
-#[derive(Debug)]
 pub struct AccessService {
     authority: SessionAuthority,
+    owner: PublicKey,
     server: KeyPair,
     resources: ResourceStore,
+    provider: Option<Box<dyn ResourceProvider>>,
     objects: ObjectStore,
     ticket_replay: crate::transfer::TicketReplayCache,
     boot_epoch: [u8; 24],
+    state_file: Option<crate::StateFile>,
+    outbox: Vec<OutboundObject>,
 }
 
 impl AccessService {
@@ -264,13 +293,48 @@ impl AccessService {
         objects: ObjectStore,
     ) -> Result<Self, AccessError> {
         let owner = server.public_key();
+        Self::with_authority(owner, server, resources, objects)
+    }
+
+    /// Creates a service whose owner authority key is separate from the
+    /// daemon-held integration service key. The daemon verifies owner-signed
+    /// grants and revocations but never needs the owner private key.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when secure randomness fails.
+    pub fn with_authority(
+        owner: PublicKey,
+        server: KeyPair,
+        resources: ResourceStore,
+        objects: ObjectStore,
+    ) -> Result<Self, AccessError> {
+        Self::with_authority_and_store(owner, server, resources, objects)
+    }
+
+    /// Creates a service with separate owner authority, service signing key,
+    /// and a daemon-configured object store (for example disk-backed).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when secure randomness fails.
+    pub fn with_authority_and_store(
+        owner: PublicKey,
+        server: KeyPair,
+        resources: ResourceStore,
+        objects: ObjectStore,
+    ) -> Result<Self, AccessError> {
         Ok(Self {
-            authority: SessionAuthority::new(owner),
+            authority: SessionAuthority::new(owner.clone()),
+            owner,
             server,
             resources,
+            provider: None,
             objects,
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
+            state_file: None,
+            outbox: Vec::new(),
         })
     }
 
@@ -286,8 +350,14 @@ impl AccessService {
             owner: self.owner_key(),
             grants,
             revoked,
-            resources: self.resources.export_state(),
+            revocation_epoch: self.authority.revocation_epoch(),
+            resources: self
+                .provider
+                .as_ref()
+                .and_then(|provider| provider.export_state())
+                .unwrap_or_else(|| self.resources.export_state()),
             objects: self.objects.export_objects(),
+            outbox: self.outbox.clone(),
         })
     }
 
@@ -302,29 +372,60 @@ impl AccessService {
         snapshot: AccessSnapshot,
         now: u64,
     ) -> Result<Self, AccessError> {
-        if snapshot.version != 1 || snapshot.owner != server.public_key() {
+        let owner = server.public_key();
+        Self::restore_with_authority(owner, server, snapshot, now)
+    }
+
+    /// Rebuilds a service with separate owner authority and service signing
+    /// keys from durable state.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authentication, corruption, or key mismatch error.
+    pub fn restore_with_authority(
+        owner: PublicKey,
+        server: KeyPair,
+        snapshot: AccessSnapshot,
+        now: u64,
+    ) -> Result<Self, AccessError> {
+        if snapshot.version != 1 || snapshot.owner != owner {
             return Err(AccessError::Authentication);
         }
-        let owner = server.public_key();
-        let mut authority = SessionAuthority::new(owner);
+        let mut authority = SessionAuthority::new(owner.clone());
         authority.restore_grants(snapshot.grants, &snapshot.revoked, now)?;
+        authority.restore_revocation_epoch(snapshot.revocation_epoch)?;
         let mut resources = ResourceStore::default();
         resources.import_state(snapshot.resources)?;
         let mut objects = ObjectStore::default();
         objects.restore_objects(snapshot.objects, now)?;
+        let outbox = snapshot.outbox;
+        if outbox.len() > 256 {
+            return Err(AccessError::Invalid("outbox limit exceeded".into()));
+        }
         Ok(Self {
             authority,
+            owner,
             server,
             resources,
+            provider: None,
             objects,
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
+            state_file: None,
+            outbox,
         })
     }
 
     /// Returns the owner public key applications pin during pairing.
     #[must_use]
     pub fn owner_key(&self) -> PublicKey {
+        self.owner.clone()
+    }
+
+    /// Returns the integration service signing key applications pin alongside
+    /// the owner authority key.
+    #[must_use]
+    pub fn server_key(&self) -> PublicKey {
         self.server.public_key()
     }
 
@@ -338,7 +439,9 @@ impl AccessService {
         grant: crate::Grant,
         now: u64,
     ) -> Result<GrantId, AccessError> {
-        self.authority.register_grant(grant, now)
+        let id = self.authority.register_grant(grant, now)?;
+        self.persist_state()?;
+        Ok(id)
     }
 
     /// Revokes a grant and its sessions.
@@ -347,12 +450,92 @@ impl AccessService {
     ///
     /// Returns an error for an unknown grant.
     pub fn revoke_grant(&mut self, grant_id: &GrantId) -> Result<(), AccessError> {
-        self.authority.revoke_grant(grant_id)
+        self.authority.revoke_grant(grant_id)?;
+        self.persist_state()
     }
 
-    /// Mutable resource store used by the daemon's typed operation adapter.
+    /// Returns the highest revocation epoch published by this service.
+    #[must_use]
+    pub const fn revocation_epoch(&self) -> u64 {
+        self.authority.revocation_epoch()
+    }
+
+    /// Applies an owner-signed revocation epoch. Daemons that do not hold the
+    /// private owner authority use this path after verifying the submission.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, stale-epoch, or unknown-grant failure.
+    pub fn apply_revocation_epoch(
+        &mut self,
+        record: &crate::RevocationEpoch,
+        now: u64,
+    ) -> Result<u64, AccessError> {
+        let owner = self.owner_key();
+        let epoch = self.authority.apply_revocation_epoch(record, &owner, now)?;
+        self.persist_state()?;
+        Ok(epoch)
+    }
+
+    /// Publishes and applies a new owner-signed revocation epoch. Available
+    /// when the process holds the owner authority key (local legacy/tests).
+    ///
+    /// # Errors
+    ///
+    /// Returns signing, unknown-grant, or overflow failure.
+    pub fn publish_revocation_epoch(
+        &mut self,
+        owner: &KeyPair,
+        revoked: Vec<GrantId>,
+        now: u64,
+    ) -> Result<crate::RevocationEpoch, AccessError> {
+        self.authority.publish_revocation_epoch(owner, revoked, now)
+    }
+
+    /// Attaches a signed durable state file. Mutating protocol operations
+    /// persist before their response is returned.
+    pub fn attach_state_file(&mut self, state_file: crate::StateFile) {
+        self.state_file = Some(state_file);
+    }
+
+    /// Persists current public state when a state file is attached.
+    ///
+    /// # Errors
+    ///
+    /// Returns snapshot or signed state-write failure.
+    pub fn persist_state(&self) -> Result<(), AccessError> {
+        let Some(state_file) = &self.state_file else {
+            return Ok(());
+        };
+        let snapshot = self.snapshot()?;
+        state_file.save_snapshot(&snapshot, &self.server)
+    }
+
+    /// Installs a daemon-owned resource provider. The built-in store remains
+    /// available to tests and as a compatibility projection, while protocol
+    /// reads and mutations go through the provider.
+    #[must_use]
+    pub fn with_resource_provider(mut self, provider: Box<dyn ResourceProvider>) -> Self {
+        self.provider = Some(provider);
+        self
+    }
+
+    /// Exports committed public resource records. Used when a daemon adapter
+    /// is installed after restoring a service from disk.
+    #[must_use]
+    pub fn resource_records(&self) -> Vec<crate::ResourceRecordState> {
+        self.resources.export_state()
+    }
+
+    /// Mutable resource store used by tests and the compatibility projection.
     pub fn resources_mut(&mut self) -> &mut ResourceStore {
         &mut self.resources
+    }
+
+    /// Mutable access to the installed daemon-owned resource provider.
+    #[must_use]
+    pub fn provider_mut(&mut self) -> Option<&mut (dyn ResourceProvider + 'static)> {
+        self.provider.as_deref_mut()
     }
 
     /// Mutable object store used by the daemon's delivery adapter.
@@ -364,6 +547,27 @@ impl AccessService {
         &self.objects
     }
 
+    fn resource_snapshot(&self, id: &ResourceId) -> Option<ResourceSnapshot> {
+        match self.provider.as_deref() {
+            Some(provider) => provider.snapshot(id),
+            None => self.resources.snapshot(id).cloned(),
+        }
+    }
+
+    fn resource_list(&self, kind: ResourceKind) -> Vec<ResourceSnapshot> {
+        match self.provider.as_deref() {
+            Some(provider) => provider.list(kind),
+            None => self.resources.list(kind),
+        }
+    }
+
+    fn resource_sequence(&self) -> u64 {
+        match self.provider.as_deref() {
+            Some(provider) => provider.sequence(),
+            None => self.resources.sequence(),
+        }
+    }
+
     fn challenge(
         &self,
         hello: &ClientHello,
@@ -372,11 +576,17 @@ impl AccessService {
         if hello.version != PROTOCOL_VERSION {
             return Err(AccessError::Invalid("unsupported protocol version".into()));
         }
-        let signature = self
-            .server
-            .sign(&transcript(CHALLENGE_DOMAIN, hello, server_nonce)?)?;
+        let server = self.server.public_key();
+        let signature = self.server.sign(&transcript_between(
+            CHALLENGE_DOMAIN,
+            hello,
+            &self.owner,
+            &server,
+            server_nonce,
+        )?)?;
         Ok(ServerChallenge {
-            server: self.server.public_key(),
+            server,
+            owner: self.owner.clone(),
             server_nonce,
             signature,
         })
@@ -389,23 +599,32 @@ impl AccessService {
         proof: &ClientProof,
         now: u64,
         lifetime: u64,
+        exporter: Option<&[u8; 48]>,
     ) -> Result<(Connection, Welcome), AccessError> {
-        if challenge.server != self.server.public_key() {
+        if challenge.server != self.server.public_key() || challenge.owner != self.owner {
             return Err(AccessError::Authentication);
         }
         verify_signature(
             &challenge.server,
-            &transcript(CHALLENGE_DOMAIN, hello, challenge.server_nonce)?,
+            &transcript_between(
+                CHALLENGE_DOMAIN,
+                hello,
+                &challenge.owner,
+                &challenge.server,
+                challenge.server_nonce,
+            )?,
             &challenge.signature,
         )?;
-        verify_signature(
-            &hello.subject,
-            &transcript(PROOF_DOMAIN, hello, challenge.server_nonce)?,
-            &proof.signature,
-        )?;
+        let proof_message = proof_transcript(hello, challenge.server_nonce, exporter)?;
+        verify_signature(&hello.subject, &proof_message, &proof.signature)?;
         let mut binding_input = Vec::from(BINDING_DOMAIN);
-        binding_input.extend_from_slice(&transcript(PROOF_DOMAIN, hello, challenge.server_nonce)?);
+        binding_input.extend_from_slice(&proof_message);
+        if let Some(exporter) = exporter {
+            binding_input.extend_from_slice(b"\0exporter\0");
+            binding_input.extend_from_slice(exporter);
+        }
         let binding = net_crypto::hash::sha384(&binding_input)?;
+        self.verify_grant_server(&hello.grant_id)?;
         let session =
             self.authority
                 .open_session(&hello.grant_id, &hello.subject, binding, now, lifetime)?;
@@ -421,6 +640,22 @@ impl AccessService {
         ))
     }
 
+    fn verify_grant_server(&self, grant_id: &GrantId) -> Result<(), AccessError> {
+        let (grants, _revoked) = self.authority.export_grants();
+        let grant = grants
+            .iter()
+            .find(|grant| grant.id().ok().as_ref() == Some(grant_id))
+            .ok_or(AccessError::Authentication)?;
+        match &grant.body.server {
+            Some(expected) if *expected != self.server.public_key() => {
+                Err(AccessError::Authentication)
+            }
+            Some(_) => Ok(()),
+            None if self.owner == self.server.public_key() => Ok(()),
+            None => Err(AccessError::Authentication),
+        }
+    }
+
     fn dispatch(
         &mut self,
         connection: &mut Connection,
@@ -430,6 +665,10 @@ impl AccessService {
         if connection.closed {
             return Err(AccessError::Revoked);
         }
+        let persist = matches!(
+            request,
+            Request::ApplyChange { .. } | Request::SetSecret { .. } | Request::SendObject { .. }
+        );
         let result = match request {
             Request::ListResources { kind } => self.list_resources(connection, kind, now),
             Request::GetResource { id } => self.get_resource(connection, &id, now),
@@ -444,6 +683,10 @@ impl AccessService {
             } => self.set_secret(connection, &resource, &field, value, now),
             Request::Watch { kind, after } => self.watch(connection, kind, after, now),
             Request::ListObjects { mailbox } => self.list_objects(connection, &mailbox, now),
+            Request::SendObject {
+                destination,
+                object,
+            } => self.send_object(connection, &destination, &object, now),
             Request::RequestRead {
                 object_id,
                 mailbox,
@@ -456,7 +699,77 @@ impl AccessService {
                 Ok(Response::Closed)
             }
         }?;
+        if persist {
+            self.persist_state()?;
+        }
         Ok(result)
+    }
+
+    fn send_object(
+        &mut self,
+        connection: &Connection,
+        destination: &str,
+        object: &crate::ObjectDocument,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        if destination.is_empty()
+            || destination.len() > 256
+            || destination.chars().any(char::is_control)
+        {
+            return Err(AccessError::Invalid("invalid destination".into()));
+        }
+        let resource = crate::transfer::object_resource_id(&object.id)?;
+        self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            IntegrationCapability::ObjectSend,
+            ResourceKind::Object,
+            &resource,
+            now,
+        )?;
+        let summary = self.objects.put(object.clone(), now)?;
+        if !self
+            .outbox
+            .iter()
+            .any(|entry| entry.object.id == object.id && entry.destination == destination)
+        {
+            if self.outbox.len() >= 256 {
+                return Err(AccessError::Invalid("outbox limit reached".into()));
+            }
+            self.outbox.push(OutboundObject {
+                destination: destination.to_owned(),
+                object: object.clone(),
+            });
+        }
+        Ok(Response::ObjectStored { summary })
+    }
+
+    /// Returns a snapshot of durable outbound objects for the mesh delivery
+    /// worker. Delivered objects remain until they expire so retries are
+    /// idempotent across restarts; receivers reject changed duplicate ids.
+    #[must_use]
+    pub fn outbound_objects(&self) -> &[OutboundObject] {
+        self.outbox.as_slice()
+    }
+
+    /// Removes expired outbound objects after their delivery window ends.
+    pub fn prune_outbox(&mut self, now: u64) {
+        self.outbox
+            .retain(|entry| now < entry.object.body.expires_at);
+    }
+
+    /// Accepts a verified encrypted object arriving from the mesh and stores
+    /// it in its mailbox without requiring any decryption key.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, recipient, or storage, or quota failure.
+    pub fn receive_object(
+        &mut self,
+        object: crate::ObjectDocument,
+        now: u64,
+    ) -> Result<ObjectSummary, AccessError> {
+        self.objects.put(object, now)
     }
 
     fn list_resources(
@@ -470,14 +783,13 @@ impl AccessService {
             .grant_for(&connection.session_id, &connection.binding, now)?;
         let capability = read_capability(kind);
         let resources = self
-            .resources
-            .list(kind)
+            .resource_list(kind)
             .into_iter()
             .filter(|resource| grant.allows(capability, kind, &resource.id))
             .collect();
         Ok(Response::Resources {
             resources,
-            sequence: self.resources.sequence(),
+            sequence: self.resource_sequence(),
         })
     }
 
@@ -487,8 +799,8 @@ impl AccessService {
         id: &ResourceId,
         now: u64,
     ) -> Result<Response, AccessError> {
-        let maybe_snapshot = self.resources.snapshot(id);
-        let kind = maybe_snapshot.map(|resource| resource.kind);
+        let maybe_snapshot = self.resource_snapshot(id);
+        let kind = maybe_snapshot.as_ref().map(|resource| resource.kind);
         let maybe_capability = kind.map(read_capability);
         let Some((visible_snapshot, visible_capability)) = maybe_snapshot.zip(maybe_capability)
         else {
@@ -505,7 +817,7 @@ impl AccessService {
             now,
         )?;
         Ok(Response::Resource {
-            snapshot: Some(visible_snapshot.clone()),
+            snapshot: Some(visible_snapshot),
         })
     }
 
@@ -517,8 +829,7 @@ impl AccessService {
         now: u64,
     ) -> Result<Response, AccessError> {
         let kind = self
-            .resources
-            .snapshot(&change.resource)
+            .resource_snapshot(&change.resource)
             .map(|resource| resource.kind)
             .ok_or(AccessError::Denied)?;
         let capability = write_capability(kind).ok_or(AccessError::Denied)?;
@@ -530,7 +841,10 @@ impl AccessService {
             &change.resource,
             now,
         )?;
-        let outcome = self.resources.apply(change, idempotency_key)?;
+        let outcome = match self.provider.as_mut() {
+            Some(provider) => provider.apply(change, idempotency_key)?,
+            None => self.resources.apply(change, idempotency_key)?,
+        };
         Ok(Response::Change { outcome })
     }
 
@@ -543,8 +857,7 @@ impl AccessService {
         now: u64,
     ) -> Result<Response, AccessError> {
         let kind = self
-            .resources
-            .snapshot(resource)
+            .resource_snapshot(resource)
             .map(|snapshot| snapshot.kind)
             .ok_or(AccessError::Denied)?;
         let capability = write_capability(kind).ok_or(AccessError::Denied)?;
@@ -556,7 +869,10 @@ impl AccessService {
             resource,
             now,
         )?;
-        let length = self.resources.set_secret(resource, field, value)?;
+        let length = match self.provider.as_mut() {
+            Some(provider) => provider.set_secret(resource, field, value)?,
+            None => self.resources.set_secret(resource, field, value)?,
+        };
         Ok(Response::SecretSet { length })
     }
 
@@ -571,9 +887,14 @@ impl AccessService {
             .authority
             .grant_for(&connection.session_id, &connection.binding, now)?;
         let capability = read_capability(kind);
-        let result = self.resources.changes_since(after, |event_kind, id| {
-            event_kind == kind && grant.allows(capability, event_kind, id)
-        });
+        let result = match self.provider.as_ref() {
+            Some(provider) => provider.filtered_changes(after, &|event_kind, id| {
+                event_kind == kind && grant.allows(capability, event_kind, id)
+            }),
+            None => self.resources.changes_since(after, |event_kind, id| {
+                event_kind == kind && grant.allows(capability, event_kind, id)
+            }),
+        };
         Ok(Response::Watch { result })
     }
 
@@ -598,7 +919,7 @@ impl AccessService {
     }
 
     fn request_read(
-        &self,
+        &mut self,
         connection: &Connection,
         object_id: &ObjectId,
         mailbox: &str,
@@ -643,7 +964,13 @@ impl AccessService {
             now,
             60,
         )?;
+        self.objects.pin_range(object_id, ticket.expires_at);
         Ok(Response::Ticket { ticket })
+    }
+
+    /// Removes expired, unpinned objects from the object store.
+    pub fn collect_objects(&mut self, now: u64) -> Vec<ObjectId> {
+        self.objects.remove_expired(now)
     }
 
     /// Returns the random generation identifying this process's transfer
@@ -689,6 +1016,16 @@ impl AccessService {
     }
 }
 
+impl core::fmt::Debug for AccessService {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("AccessService")
+            .field("owner", &self.owner)
+            .field("has_provider", &self.provider.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 fn connection_subject(
     authority: &SessionAuthority,
     connection: &Connection,
@@ -722,12 +1059,39 @@ fn write_capability(kind: ResourceKind) -> Option<IntegrationCapability> {
     })
 }
 
+fn proof_transcript(
+    hello: &ClientHello,
+    server_nonce: [u8; 24],
+    exporter: Option<&[u8; 48]>,
+) -> Result<Vec<u8>, AccessError> {
+    let mut message = transcript(PROOF_DOMAIN, hello, server_nonce)?;
+    if let Some(exporter) = exporter {
+        message.extend_from_slice(b"\0exporter\0");
+        message.extend_from_slice(exporter);
+    }
+    Ok(message)
+}
+
 fn transcript(
     domain: &[u8],
     hello: &ClientHello,
     server_nonce: [u8; 24],
 ) -> Result<Vec<u8>, AccessError> {
     let encoded = serde_json::to_vec(&(hello, server_nonce))?;
+    let mut output = Vec::with_capacity(domain.len().saturating_add(encoded.len()));
+    output.extend_from_slice(domain);
+    output.extend_from_slice(&encoded);
+    Ok(output)
+}
+
+fn transcript_between(
+    domain: &[u8],
+    hello: &ClientHello,
+    owner: &PublicKey,
+    server: &PublicKey,
+    server_nonce: [u8; 24],
+) -> Result<Vec<u8>, AccessError> {
+    let encoded = serde_json::to_vec(&(hello, owner, server, server_nonce))?;
     let mut output = Vec::with_capacity(domain.len().saturating_add(encoded.len()));
     output.extend_from_slice(domain);
     output.extend_from_slice(&encoded);
@@ -778,18 +1142,78 @@ impl Handshake {
         if challenge.server != *pinned_owner {
             return Err(AccessError::Authentication);
         }
+        self.answer_for_service(pinned_owner, pinned_owner, challenge, client)
+    }
+
+    /// Verifies a challenge from a dedicated service key bound into an
+    /// owner-signed grant and returns the client proof.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication, encoding, or signing failure.
+    pub fn answer_for_service(
+        &self,
+        pinned_owner: &PublicKey,
+        pinned_server: &PublicKey,
+        challenge: &ServerChallenge,
+        client: &KeyPair,
+    ) -> Result<ClientProof, AccessError> {
+        self.answer_for_service_with_exporter(pinned_owner, pinned_server, challenge, client, None)
+    }
+
+    /// Verifies a dedicated service challenge and binds the proof to a remote
+    /// transport exporter when supplied.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication, encoding, or signing failure.
+    pub fn answer_for_service_with_exporter(
+        &self,
+        pinned_owner: &PublicKey,
+        pinned_server: &PublicKey,
+        challenge: &ServerChallenge,
+        client: &KeyPair,
+        exporter: Option<&[u8; 48]>,
+    ) -> Result<ClientProof, AccessError> {
+        if challenge.owner != *pinned_owner || challenge.server != *pinned_server {
+            return Err(AccessError::Authentication);
+        }
         verify_signature(
-            pinned_owner,
-            &transcript(CHALLENGE_DOMAIN, &self.hello, challenge.server_nonce)?,
+            &challenge.server,
+            &transcript_between(
+                CHALLENGE_DOMAIN,
+                &self.hello,
+                &challenge.owner,
+                &challenge.server,
+                challenge.server_nonce,
+            )?,
             &challenge.signature,
         )?;
         Ok(ClientProof {
-            signature: client.sign(&transcript(
-                PROOF_DOMAIN,
+            signature: client.sign(&proof_transcript(
                 &self.hello,
                 challenge.server_nonce,
+                exporter,
             )?)?,
         })
+    }
+
+    /// Computes the session channel binding for a remote exporter.
+    ///
+    /// # Errors
+    ///
+    /// Returns an encoding or cryptographic failure.
+    pub fn binding_with_exporter(
+        &self,
+        challenge: &ServerChallenge,
+        exporter: &[u8; 48],
+    ) -> Result<[u8; 48], AccessError> {
+        let proof = proof_transcript(&self.hello, challenge.server_nonce, Some(exporter))?;
+        let mut input = Vec::from(BINDING_DOMAIN);
+        input.extend_from_slice(&proof);
+        input.extend_from_slice(b"\0exporter\0");
+        input.extend_from_slice(exporter);
+        Ok(net_crypto::hash::sha384(&input)?)
     }
 
     /// Computes the private channel binding for the client after challenge
@@ -857,7 +1281,7 @@ pub fn read_frame<T: for<'de> Deserialize<'de>, R: Read>(reader: &mut R) -> Resu
 /// Server side of an already established transport connection.
 #[derive(Debug)]
 pub struct ServerConnection {
-    service: Arc<Mutex<AccessService>>,
+    pub(crate) service: Arc<Mutex<AccessService>>,
     connection: Option<Connection>,
 }
 
@@ -896,7 +1320,34 @@ impl ServerConnection {
         lifetime: u64,
     ) -> Result<Welcome, AccessError> {
         let (connection, welcome) =
-            lock_service(&self.service)?.open(hello, challenge, proof, now, lifetime)?;
+            lock_service(&self.service)?.open(hello, challenge, proof, now, lifetime, None)?;
+        self.connection = Some(connection);
+        Ok(welcome)
+    }
+
+    /// Completes a handshake bound to an authenticated remote transport
+    /// exporter. Replaying the client proof on another connection fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication or session failure.
+    pub fn complete_with_exporter(
+        &mut self,
+        hello: &ClientHello,
+        challenge: &ServerChallenge,
+        proof: &ClientProof,
+        now: u64,
+        lifetime: u64,
+        exporter: &[u8; 48],
+    ) -> Result<Welcome, AccessError> {
+        let (connection, welcome) = lock_service(&self.service)?.open(
+            hello,
+            challenge,
+            proof,
+            now,
+            lifetime,
+            Some(exporter),
+        )?;
         self.connection = Some(connection);
         Ok(welcome)
     }

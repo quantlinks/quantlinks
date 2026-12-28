@@ -49,12 +49,27 @@ impl StateFile {
     /// Returns signing, serialization, permission, or I/O failure.
     pub fn save(&self, service: &AccessService, signer: &KeyPair) -> Result<(), AccessError> {
         let snapshot = service.snapshot()?;
-        let encoded = serde_json::to_vec(&snapshot)?;
+        self.save_snapshot(&snapshot, signer)
+    }
+
+    /// Signs and atomically stores a complete public state snapshot. This is
+    /// used by a live service after a committed mutation.
+    ///
+    /// # Errors
+    ///
+    /// Returns signing, serialization, permission, or I/O failure.
+    pub fn save_snapshot(
+        &self,
+        snapshot: &AccessSnapshot,
+        signer: &KeyPair,
+    ) -> Result<(), AccessError> {
+        let revocation_epoch = snapshot.revocation_epoch;
+        let encoded = serde_json::to_vec(snapshot)?;
         let mut message = Vec::with_capacity(STATE_DOMAIN.len().saturating_add(encoded.len()));
         message.extend_from_slice(STATE_DOMAIN);
         message.extend_from_slice(&encoded);
         let envelope = StateEnvelope {
-            snapshot,
+            snapshot: snapshot.clone(),
             signature: signer.sign(&message)?,
         };
         let bytes = serde_json::to_vec(&envelope)?;
@@ -89,7 +104,55 @@ impl StateFile {
             drop(fs::remove_file(&temporary));
             return Err(AccessError::Invalid(error.to_string()));
         }
+        self.persist_epoch(revocation_epoch)?;
         Ok(())
+    }
+
+    /// Persists the greatest revocation epoch separately so restoring an
+    /// older valid signed state file cannot make revoked grants usable.
+    fn persist_epoch(&self, epoch: u64) -> Result<(), AccessError> {
+        let existing = self.read_epoch()?.unwrap_or(0);
+        if existing > epoch {
+            return Ok(());
+        }
+        let path = self.epoch_path();
+        let temporary = path.with_extension("epoch.tmp");
+        let mut options = OpenOptions::new();
+        options.create(true).write(true).truncate(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temporary)
+            .map_err(|error| AccessError::Invalid(error.to_string()))?;
+        file.write_all(epoch.to_string().as_bytes())
+            .and_then(|()| file.flush())
+            .and_then(|()| file.sync_all())
+            .map_err(|error| AccessError::Invalid(error.to_string()))?;
+        drop(file);
+        fs::rename(&temporary, &path).map_err(|error| AccessError::Invalid(error.to_string()))
+    }
+
+    fn epoch_path(&self) -> PathBuf {
+        let mut path = self.path.as_os_str().to_os_string();
+        path.push(".epoch");
+        PathBuf::from(path)
+    }
+
+    fn read_epoch(&self) -> Result<Option<u64>, AccessError> {
+        let path = self.epoch_path();
+        if !path.exists() {
+            return Ok(None);
+        }
+        let text =
+            fs::read_to_string(&path).map_err(|error| AccessError::Invalid(error.to_string()))?;
+        let epoch = text
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| AccessError::Invalid("revocation epoch marker is invalid".into()))?;
+        Ok(Some(epoch))
     }
 
     /// Loads, authenticates, and verifies a service from disk.
@@ -99,6 +162,23 @@ impl StateFile {
     /// Returns an error for oversized, corrupt, unauthenticated, or invalid
     /// state. No partially valid service is returned.
     pub fn load(&self, server: KeyPair, now: u64) -> Result<AccessService, AccessError> {
+        let owner = server.public_key();
+        self.load_with_authority(owner, server, now)
+    }
+
+    /// Loads and verifies state for a service whose owner authority key is
+    /// separate from the daemon-held service signing key.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for oversized, corrupt, unauthenticated, or invalid
+    /// state, including a stale revocation epoch.
+    pub fn load_with_authority(
+        &self,
+        owner: crate::key::PublicKey,
+        server: KeyPair,
+        now: u64,
+    ) -> Result<AccessService, AccessError> {
         let metadata =
             fs::metadata(&self.path).map_err(|error| AccessError::Invalid(error.to_string()))?;
         if metadata.len() == 0 || metadata.len() > MAX_STATE_BYTES {
@@ -109,11 +189,19 @@ impl StateFile {
         let bytes =
             fs::read(&self.path).map_err(|error| AccessError::Invalid(error.to_string()))?;
         let envelope: StateEnvelope = serde_json::from_slice(&bytes)?;
+        if let Some(persisted) = self.read_epoch()?
+            && persisted > envelope.snapshot.revocation_epoch
+        {
+            return Err(AccessError::Revoked);
+        }
         let encoded = serde_json::to_vec(&envelope.snapshot)?;
         let mut message = Vec::with_capacity(STATE_DOMAIN.len().saturating_add(encoded.len()));
         message.extend_from_slice(STATE_DOMAIN);
         message.extend_from_slice(&encoded);
         verify_signature(&server.public_key(), &message, &envelope.signature)?;
-        AccessService::restore(server, envelope.snapshot, now)
+        let epoch = envelope.snapshot.revocation_epoch;
+        let service = AccessService::restore_with_authority(owner, server, envelope.snapshot, now)?;
+        self.persist_epoch(epoch)?;
+        Ok(service)
     }
 }

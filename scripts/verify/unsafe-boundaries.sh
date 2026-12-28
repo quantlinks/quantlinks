@@ -15,6 +15,7 @@ approved = {
     "net-transport-io",
     "net-vpn",
     "net-air-iface",
+    "net-access-platform",
 }
 errors = []
 unsafe_word = re.compile(r"\bunsafe\b")

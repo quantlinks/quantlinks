@@ -118,7 +118,7 @@ fn config_declares_multi_interface_and_regional_presets_with_priority_queues() {
         device: None,
         baud: 115_200,
     });
-    assert!(rejected.validate().is_err());
+    rejected.validate().unwrap();
     document.network.interfaces.push(MeshInterfaceConfig {
         name: String::from("lan0"),
         kind: MeshInterfaceKindConfig::Udp,

@@ -83,10 +83,37 @@ verifies the final object, and adopts it atomically.
 
 ## Current integration status
 
-The crate provides the tested authorization, resource, content, mailbox,
-ticket, and framed protocol primitives, plus Unix control/data listeners with
-an end-to-end encrypted ranged download test. Connecting resource operations
-to the daemon's interface and radio reconcilers, persisting grants and objects,
-providing owner approval UI, adding the remaining owner CLI and platform
-handle-passing adapters, and adding remote QUIC carriers are integration work. Those pieces must not bypass the policy
-and object checks here.
+The integration path is implemented end to end for files, recorded media
+ranges, resources, pairing, and revocation:
+
+- `node-daemon` owns a real resource provider for node, interface, and radio
+  resources. Interface edits use the daemon's validation, policy, journal,
+  host, and mesh-registry path under one lock; stale and direct-owner edits
+  conflict. Observation comes from the live runtime objects.
+- Access authority, resources, objects, outbox entries, and monotonic
+  revocation epochs are persisted through signed atomic state, immutable
+  object files, staging files, quotas, and range pins.
+- `quantlinks-access` is the owner CLI. Its owner key is purpose-specific and
+  passphrase-protected in `net-keystore`; the daemon receives only public
+  commitments and owner-signed grants, revocations, and invitations.
+- Pairing has dedicated local and QUIC endpoints. Approval consumes a bounded
+  pending request atomically only with a valid owner signature bound to the
+  daemon's service key.
+- Production local transfers pass a socket pair through Unix descriptor
+  passing; Windows creates one unique user-scoped named pipe per transfer with
+  a one-time token. There is no fixed discoverable data endpoint.
+- Remote control, data, and pairing use separate mutually authenticated QUIC
+  ALPNs, pinned certificates, connection-exporter-bound proofs, no zero-RTT,
+  and per-address/total admission limits. The listener is off until an
+  explicit owner command enables an address.
+- Encrypted objects travel through the daemon's real constrained-resource
+  mesh path. Personal endpoints remain ciphertext at relays; devices decrypt
+  locally. A background delivery/ingress worker retries idempotently across
+  restarts.
+- `quantlinks-access-client` exposes the typed client SDK and verifies/opens
+  objects before atomically saving to an application-chosen path.
+
+Interactive services and live media streams are not part of this
+implementation; their eventual stream semantics must not weaken the file and
+recorded-media guarantees above. Desktop owner UI surfaces call the same
+owner-CLI/admin records; they must never receive owner private keys.

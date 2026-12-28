@@ -107,6 +107,55 @@ pub struct ResourceRecordState {
     pub snapshot: ResourceSnapshot,
 }
 
+/// Backend that owns resource snapshots, revisions, projection, and
+/// mutations.
+///
+/// The daemon implements this boundary so authorization stays in the access
+/// protocol while real resources remain owned by the daemon.
+pub trait ResourceProvider: Send {
+    /// Returns one resource snapshot.
+    fn snapshot(&self, id: &ResourceId) -> Option<ResourceSnapshot>;
+
+    /// Lists snapshots of one kind.
+    fn list(&self, kind: ResourceKind) -> Vec<ResourceSnapshot>;
+
+    /// Applies one authorized change atomically.
+    ///
+    /// # Errors
+    ///
+    /// Returns the backend's validation, conflict, or storage failure.
+    fn apply(
+        &mut self,
+        request: &ChangeRequest,
+        idempotency_key: Option<&str>,
+    ) -> Result<ChangeOutcome, AccessError>;
+
+    /// Stores one authorized write-only secret.
+    ///
+    /// # Errors
+    ///
+    /// Returns the backend's validation or storage failure.
+    fn set_secret(
+        &mut self,
+        id: &ResourceId,
+        field: &str,
+        value: Vec<u8>,
+    ) -> Result<usize, AccessError>;
+
+    /// Returns events after a sequence filtered by a caller-supplied predicate.
+    fn filtered_changes(
+        &self,
+        after_sequence: u64,
+        visible: &dyn Fn(ResourceKind, &ResourceId) -> bool,
+    ) -> WatchResult;
+
+    /// Returns the current event sequence.
+    fn sequence(&self) -> u64;
+
+    /// Exports durable public state when this backend supports snapshotting.
+    fn export_state(&self) -> Option<Vec<ResourceRecordState>>;
+}
+
 /// In-memory resource model used by a daemon adapter. The adapter supplies
 /// validated public fields; this type owns optimistic concurrency, write-only
 /// secret handling, and bounded change projection.
@@ -326,6 +375,70 @@ impl ResourceStore {
             .contains_key(&(id.as_str().to_owned(), field.to_owned()))
     }
 
+    /// Synchronizes a daemon-owned resource projection. Desired changes bump
+    /// the committed revision and emit a normal change event; observation-only
+    /// changes do not. Returns the current snapshot.
+    ///
+    /// # Errors
+    ///
+    /// Returns schema validation failure for a new resource.
+    pub fn synchronize(
+        &mut self,
+        kind: ResourceKind,
+        id: ResourceId,
+        schema: ResourceSchema,
+        mut desired: BTreeMap<String, Value>,
+        observed: BTreeMap<String, Value>,
+    ) -> Result<ResourceSnapshot, AccessError> {
+        if !self.resources.contains_key(id.as_str()) {
+            self.register(kind, id.clone(), schema, desired, observed)?;
+            return self
+                .snapshot(&id)
+                .cloned()
+                .ok_or_else(|| AccessError::Invalid("resource disappeared".into()));
+        }
+        let record = self
+            .resources
+            .get_mut(id.as_str())
+            .ok_or_else(|| AccessError::Invalid("resource disappeared".into()))?;
+        if record.kind != kind {
+            return Err(AccessError::Invalid("resource kind changed".into()));
+        }
+        record.schema = schema;
+        record.snapshot.observed = observed;
+        if record.snapshot.desired == desired {
+            return Ok(record.snapshot.clone());
+        }
+        let changed: Vec<String> = desired
+            .keys()
+            .chain(record.snapshot.desired.keys())
+            .filter(|field| desired.get(*field) != record.snapshot.desired.get(*field))
+            .cloned()
+            .collect();
+        let next = ResourceRevision(
+            record
+                .snapshot
+                .revision
+                .0
+                .checked_add(1)
+                .ok_or_else(|| AccessError::Invalid("revision overflow".into()))?,
+        );
+        record.snapshot.revision = next;
+        core::mem::swap(&mut record.snapshot.desired, &mut desired);
+        let snapshot = record.snapshot.clone();
+        self.next_sequence = self.next_sequence.saturating_add(1);
+        self.events.push_back(ResourceEvent {
+            sequence: self.next_sequence,
+            snapshot: snapshot.clone(),
+            changed_fields: changed,
+        });
+        while self.events.len() > Self::RETAINED_EVENTS {
+            let removed = self.events.pop_front();
+            drop(removed);
+        }
+        Ok(snapshot)
+    }
+
     /// Updates observed state without advancing desired revision or producing
     /// a user-visible change event. Observation is a coalesced projection.
     pub fn observe(&mut self, id: &ResourceId, observed: BTreeMap<String, Value>) {
@@ -419,6 +532,49 @@ impl ResourceStore {
     #[must_use]
     pub const fn sequence(&self) -> u64 {
         self.next_sequence
+    }
+}
+
+impl ResourceProvider for ResourceStore {
+    fn snapshot(&self, id: &ResourceId) -> Option<ResourceSnapshot> {
+        self.snapshot(id).cloned()
+    }
+
+    fn list(&self, kind: ResourceKind) -> Vec<ResourceSnapshot> {
+        self.list(kind)
+    }
+
+    fn apply(
+        &mut self,
+        request: &ChangeRequest,
+        idempotency_key: Option<&str>,
+    ) -> Result<ChangeOutcome, AccessError> {
+        self.apply(request, idempotency_key)
+    }
+
+    fn set_secret(
+        &mut self,
+        id: &ResourceId,
+        field: &str,
+        value: Vec<u8>,
+    ) -> Result<usize, AccessError> {
+        self.set_secret(id, field, value)
+    }
+
+    fn filtered_changes(
+        &self,
+        after_sequence: u64,
+        visible: &dyn Fn(ResourceKind, &ResourceId) -> bool,
+    ) -> WatchResult {
+        self.changes_since(after_sequence, |kind, id| visible(kind, id))
+    }
+
+    fn sequence(&self) -> u64 {
+        self.sequence()
+    }
+
+    fn export_state(&self) -> Option<Vec<ResourceRecordState>> {
+        Some(self.export_state())
     }
 }
 

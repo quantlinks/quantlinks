@@ -2193,6 +2193,19 @@ impl DaemonState {
         Ok(mesh.diagnostics_detail())
     }
 
+    /// Returns this daemon's local mesh endpoint, when identity is configured.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error if the mesh binding is poisoned.
+    pub fn mesh_local_endpoint(&self) -> Result<Option<net_mesh::EndpointId>, DaemonError> {
+        let mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        Ok(mesh.local_endpoint())
+    }
+
     /// Returns unexpired learned mesh paths for API/UI display.
     ///
     /// # Errors
@@ -3497,6 +3510,263 @@ fn daemon_current_time_ms(state: &DaemonState) -> Result<u64, ApiError> {
     Ok(inner.clock_ms.max(inner.virtual_ms))
 }
 
+impl DaemonState {
+    /// Queues one opaque encrypted object payload through the daemon's real
+    /// constrained-resource mesh transport.
+    ///
+    /// # Errors
+    ///
+    /// Returns endpoint parse, resource limit, or lock failure.
+    pub fn access_queue_resource(
+        &self,
+        destination: &str,
+        content: Vec<u8>,
+    ) -> Result<String, DaemonError> {
+        if destination.len() != 32 {
+            return Err(DaemonError::InvalidConfig(String::from(
+                "mesh endpoint must be 32 hex characters",
+            )));
+        }
+        let mut bytes = [0_u8; 16];
+        let raw = destination.as_bytes();
+        for (index, slot) in bytes.iter_mut().enumerate() {
+            let pair = core::str::from_utf8(&raw[index * 2..index * 2 + 2])
+                .map_err(|_| DaemonError::InvalidConfig(String::from("invalid endpoint")))?;
+            *slot = u8::from_str_radix(pair, 16)
+                .map_err(|_| DaemonError::InvalidConfig(String::from("invalid endpoint")))?;
+        }
+        let endpoint = net_mesh::EndpointId::from_bytes(bytes);
+        let mut resources = self
+            .resources
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
+        resources
+            .start_outgoing(endpoint, content)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Drains outbound resource frames. Used by the frame transport worker and
+    /// by deterministic loopback integration tests.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error if the resource runtime is poisoned.
+    pub fn access_drain_resource_outbound(
+        &self,
+    ) -> Result<Vec<crate::resource::ResourceOutbound>, DaemonError> {
+        let mut resources = self
+            .resources
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
+        Ok(resources.drain_outbound())
+    }
+
+    /// Feeds one resource frame received from a peer into the resource runtime.
+    ///
+    /// # Errors
+    ///
+    /// Returns frame or lock failure.
+    pub fn access_handle_resource_frame(
+        &self,
+        from: net_mesh::EndpointId,
+        frame: net_resource::ResourceFrame,
+    ) -> Result<(), DaemonError> {
+        let mut resources = self
+            .resources
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
+        resources
+            .handle_frame(from, frame)
+            .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Drains completed incoming resource payloads for object ingress.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error if the resource runtime is poisoned.
+    pub fn access_take_completed_payloads(&self) -> Result<Vec<Vec<u8>>, DaemonError> {
+        let mut resources = self
+            .resources
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
+        Ok(resources.take_completed_payloads())
+    }
+
+    /// Applies one integration-authorized interface edit through the same
+    /// validation, policy, plan/apply, journal, host, and mesh registry path as
+    /// owner configuration. The caller has already authorized the resource.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, policy, persistence, host, or lock failure.
+    pub fn access_apply_interface(
+        &self,
+        interface_name: &str,
+        set: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<String, DaemonError> {
+        use net_config::{MeshInterfaceKindConfig, MeshInterfaceRoleConfig};
+        let mut inner = self.lock()?;
+        if inner.supervisor.is_emergency_stopped() {
+            return Err(DaemonError::Supervisor(String::from(
+                "emergency stop is latched",
+            )));
+        }
+        let mut desired = inner.config.clone();
+        let index = desired
+            .network
+            .interfaces
+            .iter()
+            .position(|interface| interface.name == interface_name)
+            .ok_or_else(|| DaemonError::InvalidConfig(String::from("unknown interface")))?;
+        let mut next_name = interface_name.to_owned();
+        for (field, value) in set {
+            let interface = desired
+                .network
+                .interfaces
+                .get_mut(index)
+                .ok_or_else(|| DaemonError::InvalidConfig(String::from("unknown interface")))?;
+            match field.as_str() {
+                "name" => {
+                    let name = value.as_str().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from("interface name must be a string"))
+                    })?;
+                    if name.is_empty() || name.len() > 64 || name.chars().any(char::is_control) {
+                        return Err(DaemonError::InvalidConfig(String::from(
+                            "interface name must be 1-64 printable bytes",
+                        )));
+                    }
+                    interface.name = String::from(name);
+                    next_name = String::from(name);
+                }
+                "enabled" => {
+                    interface.enabled = value.as_bool().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from(
+                            "interface enabled must be boolean",
+                        ))
+                    })?;
+                }
+                "mtu" => {
+                    let mtu = value.as_u64().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from("interface mtu must be an integer"))
+                    })?;
+                    interface.mtu = u16::try_from(mtu).map_err(|_| {
+                        DaemonError::InvalidConfig(String::from("interface mtu is out of range"))
+                    })?;
+                }
+                "role" => {
+                    let role = value.as_str().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from("interface role must be a string"))
+                    })?;
+                    interface.role = match role {
+                        "local" => MeshInterfaceRoleConfig::Local,
+                        "relay" => MeshInterfaceRoleConfig::Relay,
+                        "uplink" => MeshInterfaceRoleConfig::Uplink,
+                        _ => {
+                            return Err(DaemonError::InvalidConfig(String::from(
+                                "unknown interface role",
+                            )));
+                        }
+                    };
+                }
+                "kind" => {
+                    let kind = value.as_str().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from("interface kind must be a string"))
+                    })?;
+                    interface.kind = match kind {
+                        "rnode" => MeshInterfaceKindConfig::Rnode,
+                        "kiss" => MeshInterfaceKindConfig::Kiss,
+                        "udp" => MeshInterfaceKindConfig::Udp,
+                        "quic" => MeshInterfaceKindConfig::Quic,
+                        "lan" => MeshInterfaceKindConfig::Lan,
+                        "relay" => MeshInterfaceKindConfig::Relay,
+                        _ => {
+                            return Err(DaemonError::InvalidConfig(String::from(
+                                "unknown interface kind",
+                            )));
+                        }
+                    };
+                }
+                other => {
+                    return Err(DaemonError::InvalidConfig(format!(
+                        "field {other} is not managed through integration access"
+                    )));
+                }
+            }
+        }
+        desired.validate()?;
+        inner.profile.check_document(&desired)?;
+        let _evaluation = inner.policy.enforce(inner.role, &desired)?;
+        let current_effective = ConfigResolver::new(inner.config.clone())?.resolve()?;
+        let desired_effective = ConfigResolver::new(desired.clone())?.resolve()?;
+        let plan = ConfigPlanner::plan(
+            &current_effective,
+            &desired_effective,
+            inner.generation,
+            inner.generation,
+        )?;
+        let previous_journal = inner.journal.read()?;
+        let mut mesh = self
+            .mesh
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
+        let applied = ConfigPlanner::apply(&plan, inner.generation)?;
+        let intent = NetworkIntent::from_document(&desired);
+        let journal_entry = JournaledNetworkState {
+            generation: applied.generation,
+            intent: intent.clone(),
+            config: Some(desired.clone()),
+        };
+        inner.journal.write(&journal_entry)?;
+        if let Err(error) = inner.host.apply_network_state(&intent) {
+            let rollback = previous_journal.as_ref().map_or_else(
+                || inner.journal.clear(),
+                |previous| inner.journal.write(previous),
+            );
+            if let Err(rollback_error) = rollback {
+                return Err(DaemonError::Journal(format!(
+                    "host apply failed: {error}; journal rollback failed: {rollback_error}"
+                )));
+            }
+            return Err(error);
+        }
+        let next_registry = crate::mesh::MeshInterfaceRegistry::from_config(&desired);
+        *mesh.registry_mut() = next_registry;
+        drop(mesh);
+        inner.config = desired;
+        inner.generation = applied.generation;
+        inner.next_operation = inner.next_operation.saturating_add(1);
+        let operation_id = format!("access-{}", inner.next_operation);
+        let operation = OperationHandle {
+            operation_id: operation_id.clone(),
+            kind: String::from("apply_config"),
+            state: String::from("completed"),
+            progress_permille: 1_000,
+            terminal_cause: String::new(),
+        };
+        let _previous = inner.operations.insert(operation_id, operation);
+        let detail = format!(
+            "generation={} changed_keys={} scope=integration",
+            applied.generation,
+            applied.changed_keys.len()
+        );
+        let timestamp_ms = inner.virtual_ms;
+        let _entry = inner.audit.record(
+            "access.interface.apply",
+            "integration",
+            "success",
+            &detail,
+            timestamp_ms,
+        )?;
+        push_log(
+            &mut inner,
+            "info",
+            &format!("access interface apply generation={}", applied.generation),
+        );
+        Ok(next_name)
+    }
+}
+
 impl ApiStateSource for DaemonState {
     #[allow(
         clippy::too_many_arguments,
@@ -4369,11 +4639,6 @@ impl ApiStateSource for DaemonState {
                 "telemetry ingest/export changes require a netd restart",
             ))));
         }
-        if prepared.document.network.interfaces != inner.config.network.interfaces {
-            return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
-                "network.interfaces changes require a netd restart",
-            ))));
-        }
         let request_detail = format!(
             "expected_generation={} next_generation={} changes={}",
             prepared.response.expected_generation,
@@ -4460,6 +4725,10 @@ impl ApiStateSource for DaemonState {
             return Err(ApiError::from(error));
         }
         let next_contribution = ContributionLimits::from_config(&prepared.document.contribution);
+        let next_interfaces = crate::mesh::MeshInterfaceRegistry::from_config(&prepared.document);
+        if let Ok(mut mesh) = self.mesh.lock() {
+            *mesh.registry_mut() = next_interfaces;
+        }
         inner.config = prepared.document;
         inner.generation = applied.generation;
         inner.policy_provenance = prepared.policy.provenance;

@@ -14,12 +14,29 @@
     clippy::multiple_crate_versions,
     clippy::struct_excessive_bools,
     clippy::missing_errors_doc,
+    clippy::missing_docs_in_private_items,
+    clippy::indexing_slicing,
+    clippy::integer_division_remainder_used,
+    clippy::std_instead_of_alloc,
+    clippy::std_instead_of_core,
+    clippy::shadow_reuse,
+    clippy::shadow_unrelated,
+    clippy::option_if_let_else,
+    clippy::needless_pass_by_value,
+    clippy::large_enum_variant,
+    clippy::too_many_lines,
+    clippy::missing_const_for_fn,
+    clippy::must_use_candidate,
+    clippy::used_underscore_binding,
     clippy::significant_drop_tightening,
+    clippy::arithmetic_side_effects,
     reason = "items are grouped by API role; dependency duplicates are governed by cargo-deny; public result APIs use typed DaemonError variants; daemon locks cover coherent multi-field state transitions"
 )]
 
 extern crate alloc;
 
+pub mod access;
+pub mod access_transport;
 pub mod audit;
 pub mod connectivity;
 pub mod contribution;
@@ -57,6 +74,10 @@ pub mod web;
 pub mod workloads;
 pub mod workspace;
 
+pub use access::{
+    AccessRuntime, DaemonResourceProvider, initialize_owner_public, read_owner_public,
+};
+pub use access_transport::{AccessAdminServer, AccessPairingServer, admin_call, pairing_call};
 pub use audit::{
     CONTROL_AUDIT_FILE_NAME, ControlAuditEntry, ControlAuditLog, MAX_CONTROL_AUDIT_ENTRIES,
 };

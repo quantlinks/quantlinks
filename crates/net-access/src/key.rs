@@ -78,6 +78,40 @@ impl KeyPair {
         })
     }
 
+    /// Serializes the expanded signing key for user-only durable custody. The
+    /// returned bytes are secret; callers must store them in a mode-0600 file
+    /// or a platform keystore.
+    ///
+    /// # Errors
+    ///
+    /// Returns a cryptographic validation failure for malformed key material.
+    pub fn encode_secret(&self) -> Result<Vec<u8>, AccessError> {
+        let public = net_crypto::VerifyingKey::from_bytes(self.inner.public_key().as_bytes())?;
+        let encoded = serde_json::to_vec(&(self.inner.secret_key().as_bytes(), public.as_bytes()))?;
+        Ok(encoded)
+    }
+
+    /// Restores a keypair from bytes produced by [`KeyPair::encode_secret`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a serialization or cryptographic validation failure.
+    pub fn decode_secret(bytes: &[u8]) -> Result<Self, AccessError> {
+        let (secret_bytes, public_bytes): (Vec<u8>, Vec<u8>) = serde_json::from_slice(bytes)?;
+        let secret = net_crypto::SigningKey::from_bytes(&secret_bytes)?;
+        let public = net_crypto::VerifyingKey::from_bytes(&public_bytes)?;
+        Ok(Self {
+            inner: SignatureKeyPair::new(secret, public),
+        })
+    }
+
+    /// Wraps a signing keypair obtained from platform or passphrase keystore
+    /// custody. The key must already be protected by that keystore.
+    #[must_use]
+    pub const fn from_signing_keypair(inner: SignatureKeyPair) -> Self {
+        Self { inner }
+    }
+
     /// Duplicates the keypair in memory for an owner component that needs the
     /// same authority for signing and verification services.
     ///
@@ -134,4 +168,10 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         }
     }
     output
+}
+
+/// Lowercase hex encoding for non-secret identifiers and file names.
+#[must_use]
+pub fn hex_bytes_for_platform(bytes: &[u8]) -> String {
+    hex(bytes)
 }

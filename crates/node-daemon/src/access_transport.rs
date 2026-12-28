@@ -1,0 +1,371 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+//! User-scoped local owner administration and pairing endpoints.
+
+use alloc::format;
+use alloc::string::String;
+use alloc::sync::Arc;
+use core::time::Duration;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::thread;
+
+use net_access::{
+    AccessError, AdminRequest, AdminResponse, PairingClientRequest, PairingClientResponse,
+};
+use net_local_ipc::{LocalConnection, LocalEndpoint, LocalIpcError, LocalListener, PeerValidator};
+
+use crate::access::AccessRuntime;
+
+const WORKERS: usize = 2;
+const QUEUE: usize = 32;
+
+fn now_secs() -> u64 {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "owner endpoint uses wall clock for expiry decisions"
+    )]
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
+fn error_code(error: &AccessError) -> net_access::ErrorCode {
+    net_access::ErrorCode::from(error)
+}
+
+fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminResponse {
+    let now = now_secs();
+    match request {
+        AdminRequest::Info => match runtime.service_key() {
+            Ok(service) => AdminResponse::Info {
+                owner: runtime.owner().clone(),
+                service,
+                revocation_epoch: runtime.revocation_epoch().unwrap_or(0),
+                local_control: runtime.local_control_path().display().to_string(),
+                remote_certificate: runtime.tls_certificate().to_vec(),
+                remote_tls_fingerprint: runtime.tls_fingerprint(),
+            },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("access service is unavailable"),
+            },
+        },
+        AdminRequest::ListPending => match runtime.pending_pairings(now) {
+            Ok(pending) => AdminResponse::Pending { pending },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("pairing state is unavailable"),
+            },
+        },
+        AdminRequest::Snapshot => match runtime.snapshot() {
+            Ok(snapshot) => AdminResponse::Snapshot { snapshot },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("access state is unavailable"),
+            },
+        },
+        AdminRequest::SubmitApproval { id, approval } => {
+            match runtime.complete_pairing(&id, &approval, now) {
+                Ok(grant_id) => AdminResponse::Accepted {
+                    detail: format!("approved grant {}", grant_id.as_str()),
+                },
+                Err(error) => AdminResponse::Error {
+                    code: error_code(&error),
+                    message: String::from("approval verification failed"),
+                },
+            }
+        }
+        AdminRequest::DenyPairing { id } => match runtime.deny_pairing(&id, now) {
+            Ok(()) => AdminResponse::Accepted {
+                detail: String::from("pairing request denied"),
+            },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("pairing request was not pending"),
+            },
+        },
+        AdminRequest::SubmitRevocation { record } => {
+            match runtime.apply_revocation_epoch(&record, now) {
+                Ok(epoch) => AdminResponse::Accepted {
+                    detail: format!("revocation epoch {epoch}"),
+                },
+                Err(error) => AdminResponse::Error {
+                    code: error_code(&error),
+                    message: String::from("revocation was rejected"),
+                },
+            }
+        }
+        AdminRequest::RegisterGrant { grant } => match runtime.register_grant(grant, now) {
+            Ok(id) => AdminResponse::Accepted {
+                detail: format!("registered grant {}", id.as_str()),
+            },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("grant verification failed"),
+            },
+        },
+        AdminRequest::RegisterInvitation { invitation } => {
+            match runtime.register_invitation(invitation, now) {
+                Ok(()) => AdminResponse::Accepted {
+                    detail: String::from("invitation registered"),
+                },
+                Err(error) => AdminResponse::Error {
+                    code: error_code(&error),
+                    message: String::from("invitation was rejected"),
+                },
+            }
+        }
+        AdminRequest::ListInvitations => match runtime.list_invitations(now) {
+            Ok(invitations) => AdminResponse::Invitations { invitations },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("invitation state is unavailable"),
+            },
+        },
+        AdminRequest::EnableRemote { listen } => match runtime.enable_remote(&listen) {
+            Ok(address) => AdminResponse::Accepted {
+                detail: format!("remote listener enabled at {address}"),
+            },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("remote listener was not enabled"),
+            },
+        },
+        AdminRequest::DisableRemote => match runtime.disable_remote() {
+            Ok(()) => AdminResponse::Accepted {
+                detail: String::from("remote listener disabled"),
+            },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("remote listener state is unavailable"),
+            },
+        },
+        AdminRequest::RemoteStatus => match runtime.remote_listen_addr() {
+            Ok(address) => AdminResponse::RemoteStatus {
+                enabled: address.is_some(),
+                listen: address.map(|value| value.to_string()),
+            },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("remote listener state is unavailable"),
+            },
+        },
+    }
+}
+
+fn pairing_handle(runtime: &AccessRuntime, request: PairingClientRequest) -> PairingClientResponse {
+    let now = now_secs();
+    match request {
+        PairingClientRequest::Begin {
+            request: pairing_request,
+        } => match runtime.submit_pairing(&pairing_request, now) {
+            Ok(pending) => PairingClientResponse::Pending { pending },
+            Err(error) => PairingClientResponse::from(&error),
+        },
+        PairingClientRequest::Poll { id } => {
+            if let Ok(grant) = runtime.completed_pairing(&id, now) {
+                return PairingClientResponse::Approved { grant };
+            }
+            match runtime.pending_pairings(now) {
+                Ok(pending) => match pending.into_iter().find(|entry| entry.id == id) {
+                    Some(pending) => PairingClientResponse::Pending { pending },
+                    None => PairingClientResponse::Notice {
+                        code: net_access::ErrorCode::Expired,
+                    },
+                },
+                Err(error) => PairingClientResponse::from(&error),
+            }
+        }
+        PairingClientRequest::Cancel { id } => match runtime.deny_pairing(&id, now) {
+            Ok(()) => PairingClientResponse::Notice {
+                code: net_access::ErrorCode::Expired,
+            },
+            Err(error) => PairingClientResponse::from(&error),
+        },
+    }
+}
+
+struct ServerLoop {
+    endpoint: LocalEndpoint,
+    stop: Arc<AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl ServerLoop {
+    fn bind<F>(endpoint: LocalEndpoint, handler: F) -> Result<Self, LocalIpcError>
+    where
+        F: Fn(&mut LocalConnection) -> Result<(), LocalIpcError> + Send + Sync + 'static,
+    {
+        let listener = LocalListener::bind(endpoint.clone())?;
+        let validator = PeerValidator::current_user()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+        let shared = Arc::new((handler, validator));
+        let thread = thread::spawn(move || {
+            let (sender, receiver) = mpsc::sync_channel::<LocalConnection>(QUEUE);
+            let receiver = Arc::new(std::sync::Mutex::new(receiver));
+            let mut workers = Vec::new();
+            for _ in 0..WORKERS {
+                let receiver = Arc::clone(&receiver);
+                let shared = Arc::clone(&shared);
+                workers.push(thread::spawn(move || {
+                    loop {
+                        let connection = {
+                            let Ok(guard) = receiver.lock() else {
+                                break;
+                            };
+                            guard.recv()
+                        };
+                        let Ok(mut connection) = connection else {
+                            break;
+                        };
+                        let Ok(credentials) = connection.peer_credentials() else {
+                            continue;
+                        };
+                        if shared.1.validate(&credentials).is_err() {
+                            continue;
+                        }
+                        drop((shared.0)(&mut connection));
+                    }
+                }));
+            }
+            while !thread_stop.load(Ordering::Relaxed) {
+                match listener.accept() {
+                    Ok(connection) => {
+                        drop(connection.set_io_timeouts(Duration::from_secs(5)));
+                        if sender.send(connection).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => break,
+                }
+            }
+            drop(sender);
+            for worker in workers {
+                drop(worker.join());
+            }
+        });
+        Ok(Self {
+            endpoint,
+            stop,
+            thread: Some(thread),
+        })
+    }
+}
+
+impl Drop for ServerLoop {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        drop(LocalConnection::connect(&self.endpoint));
+        if let Some(handle) = self.thread.take() {
+            drop(handle.join());
+        }
+    }
+}
+
+/// Bound owner administration endpoint.
+pub struct AccessAdminServer {
+    inner: ServerLoop,
+}
+
+impl core::fmt::Debug for AccessAdminServer {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("AccessAdminServer")
+            .field("endpoint", &self.inner.endpoint)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AccessAdminServer {
+    /// Binds the owner-only admin endpoint. Holding it does not grant the
+    /// ability to approve anything: only a valid owner signature is accepted.
+    ///
+    /// # Errors
+    ///
+    /// Returns local IPC bind errors.
+    pub fn bind(state_dir: &Path, runtime: Arc<AccessRuntime>) -> Result<Self, LocalIpcError> {
+        let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-admin");
+        let inner = ServerLoop::bind(endpoint, move |connection| {
+            let request: AdminRequest = connection.read_json_line()?;
+            let response = admin_handle(&runtime, request);
+            connection.write_json_line(&response)
+        })?;
+        Ok(Self { inner })
+    }
+
+    /// Returns the admin endpoint.
+    #[must_use]
+    pub const fn endpoint(&self) -> &LocalEndpoint {
+        &self.inner.endpoint
+    }
+}
+
+/// Bound pairing request endpoint. Requests grant nothing until owner approval.
+pub struct AccessPairingServer {
+    inner: ServerLoop,
+}
+
+impl core::fmt::Debug for AccessPairingServer {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("AccessPairingServer")
+            .field("endpoint", &self.inner.endpoint)
+            .finish_non_exhaustive()
+    }
+}
+
+impl AccessPairingServer {
+    /// Binds the dedicated pairing endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns local IPC bind errors.
+    pub fn bind(state_dir: &Path, runtime: Arc<AccessRuntime>) -> Result<Self, LocalIpcError> {
+        let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-pairing");
+        let inner = ServerLoop::bind(endpoint, move |connection| {
+            let request: PairingClientRequest = connection.read_json_line()?;
+            let response = pairing_handle(&runtime, request);
+            connection.write_json_line(&response)
+        })?;
+        Ok(Self { inner })
+    }
+
+    /// Returns the pairing endpoint.
+    #[must_use]
+    pub const fn endpoint(&self) -> &LocalEndpoint {
+        &self.inner.endpoint
+    }
+}
+
+/// Client helper for one owner admin request.
+///
+/// # Errors
+///
+/// Returns local IPC errors.
+pub fn admin_call(
+    state_dir: &Path,
+    request: &AdminRequest,
+) -> Result<AdminResponse, LocalIpcError> {
+    let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-admin");
+    let mut connection = LocalConnection::connect(&endpoint)?;
+    connection.write_json_line(request)?;
+    connection.read_json_line()
+}
+
+/// Client helper for one pairing request.
+///
+/// # Errors
+///
+/// Returns local IPC errors.
+pub fn pairing_call(
+    state_dir: &Path,
+    request: &PairingClientRequest,
+) -> Result<PairingClientResponse, LocalIpcError> {
+    let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-pairing");
+    let mut connection = LocalConnection::connect(&endpoint)?;
+    connection.write_json_line(request)?;
+    connection.read_json_line()
+}

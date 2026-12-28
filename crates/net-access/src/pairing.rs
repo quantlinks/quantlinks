@@ -118,6 +118,47 @@ impl PairingCeremony {
             confirmation,
         })
     }
+
+    /// Records owner approval for a dedicated service key and pairing request.
+    /// This is the workflow used by the owner CLI after the daemon has no
+    /// access to the owner authority private key.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication, signing, or grant validation failure.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "approval names owner authority, service key, pairing id, subject, policy, and lifetime"
+    )]
+    pub fn approve_bound(
+        &self,
+        owner: &KeyPair,
+        server: PublicKey,
+        pairing_id: [u8; 24],
+        rules: Vec<CapabilityRule>,
+        issued_at: u64,
+        expires_at: u64,
+    ) -> Result<PairingApproval, AccessError> {
+        if owner.public_key() != self.transcript.server {
+            return Err(AccessError::Authentication);
+        }
+        let grant = Grant::issue_with_binding(
+            owner,
+            self.transcript.client.clone(),
+            rules,
+            issued_at,
+            expires_at,
+            Some(server),
+            Some(pairing_id),
+        )?;
+        let grant_id = grant.id()?;
+        let confirmation = owner.sign(&confirmation_bytes(&self.transcript, &grant_id)?)?;
+        Ok(PairingApproval {
+            transcript: self.transcript.clone(),
+            grant,
+            confirmation,
+        })
+    }
 }
 
 impl PairingApproval {
@@ -327,6 +368,50 @@ impl PairingRegistry {
         Ok(approval)
     }
 
+    /// Completes a pending request with an owner-signed approval prepared by
+    /// the owner CLI. The daemon verifies the signature and never holds the
+    /// owner private key.
+    ///
+    /// # Errors
+    ///
+    /// Returns unknown/expired request, transcript mismatch, invalid grant
+    /// binding, or authentication failure.
+    pub fn complete_signed(
+        &mut self,
+        id: &[u8; 24],
+        approval: &PairingApproval,
+        owner: &PublicKey,
+        service_key: &PublicKey,
+        now: u64,
+    ) -> Result<GrantId, AccessError> {
+        self.expire(now);
+        let index = self
+            .pending
+            .iter()
+            .position(|pending| pending.id == *id)
+            .ok_or_else(|| AccessError::Invalid("unknown pairing request".into()))?;
+        let pending = self
+            .pending
+            .get(index)
+            .cloned()
+            .ok_or_else(|| AccessError::Invalid("unknown pairing request".into()))?;
+        if pending.expires_at <= now {
+            return Err(AccessError::Expired);
+        }
+        if approval.transcript != pending.ceremony.transcript {
+            return Err(AccessError::Authentication);
+        }
+        let grant_id = approval.verify(owner, now)?;
+        if approval.grant.body.server.as_ref() != Some(service_key)
+            || approval.grant.body.pairing_id != Some(*id)
+            || approval.grant.body.subject != pending.ceremony.transcript.client
+        {
+            return Err(AccessError::Authentication);
+        }
+        self.pending.remove(index);
+        Ok(grant_id)
+    }
+
     /// Removes expired requests.
     pub fn expire(&mut self, now: u64) {
         self.pending.retain(|pending| now < pending.expires_at);
@@ -345,6 +430,16 @@ pub struct PairingInvitation {
     pub endpoint: String,
     /// High-entropy admission secret presented with the request.
     pub secret: [u8; 32],
+    /// Dedicated service key pinned for the remote node, when remote.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<PublicKey>,
+    /// Pinned SHA-384/256-bit TLS certificate fingerprint for remote QUIC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tls_fingerprint: Option<[u8; 32]>,
+    /// DER certificate corresponding to the pinned fingerprint, so a remote
+    /// client can verify it without trust on first use.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub certificate_der: Option<Vec<u8>>,
     /// Creation time in Unix seconds.
     pub issued_at: u64,
     /// Exclusive expiry in Unix seconds.
@@ -383,10 +478,38 @@ impl PairingInvitation {
             server: owner.public_key(),
             endpoint: endpoint_text,
             secret: net_crypto::random_array::<32>()?,
+            service: None,
+            tls_fingerprint: None,
+            certificate_der: None,
             issued_at,
             expires_at: issued_at.saturating_add(lifetime),
             signature: owner.sign(b"")?,
         };
+        invitation.signature = owner.sign(&invitation_bytes(&invitation)?)?;
+        Ok(invitation)
+    }
+
+    /// Creates a remote pairing invitation pinned to the dedicated service key
+    /// and TLS certificate fingerprint.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid endpoint, lifetime, randomness, or signing.
+    pub fn issue_remote(
+        owner: &KeyPair,
+        service: PublicKey,
+        certificate_der: Vec<u8>,
+        endpoint: impl Into<String>,
+        issued_at: u64,
+        lifetime: u64,
+    ) -> Result<Self, AccessError> {
+        let digest = net_crypto::hash::sha384(&certificate_der)?;
+        let mut tls_fingerprint = [0_u8; 32];
+        tls_fingerprint.copy_from_slice(&digest[..32]);
+        let mut invitation = Self::issue(owner, endpoint, issued_at, lifetime)?;
+        invitation.service = Some(service);
+        invitation.tls_fingerprint = Some(tls_fingerprint);
+        invitation.certificate_der = Some(certificate_der);
         invitation.signature = owner.sign(&invitation_bytes(&invitation)?)?;
         Ok(invitation)
     }
@@ -453,6 +576,9 @@ fn invitation_bytes(invitation: &PairingInvitation) -> Result<Vec<u8>, AccessErr
         &invitation.server,
         &invitation.endpoint,
         invitation.secret,
+        &invitation.service,
+        invitation.tls_fingerprint,
+        &invitation.certificate_der,
         invitation.issued_at,
         invitation.expires_at,
     );

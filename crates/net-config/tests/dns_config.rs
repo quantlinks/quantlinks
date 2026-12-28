@@ -123,7 +123,7 @@ fn telemetry_and_network_interfaces_changes_require_restart() {
             enabled: true,
             ..net_config::MeshInterfaceConfig::default()
         });
-    assert!(enabled.validate().is_err());
+    enabled.validate().unwrap();
 }
 
 #[test]

@@ -1,0 +1,28 @@
+[package]
+name = "quantlinks-access-client"
+version = "1.4.1"
+description = "Client SDK for quantlinks third-party pairing, resources, and object downloads"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_access_client"
+
+[dependencies]
+net-access = { package = "quantlinks-net-access", path = "../net-access", version = "1.4.1" }
+net-local-ipc = { package = "quantlinks-net-local-ipc", path = "../net-local-ipc", version = "1.4.1" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.4.1" }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+node-daemon = { package = "quantlinks-node-daemon", path = "../node-daemon", version = "1.4.1" }
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.4.1" }

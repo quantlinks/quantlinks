@@ -7,6 +7,7 @@
     clippy::arbitrary_source_item_ordering,
     clippy::struct_excessive_bools,
     clippy::too_many_lines,
+    clippy::std_instead_of_alloc,
     reason = "CLI option fields are grouped by feature, boolean flags mirror CLI switches, and daemon startup wiring groups update-config validation"
 )]
 
@@ -279,6 +280,25 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         )));
     }
     let daemon = Daemon::start(config)?;
+    let access_services = if let Some(runtime) = daemon.access_runtime() {
+        let admin = node_daemon::AccessAdminServer::bind(
+            &options.state_dir,
+            std::sync::Arc::clone(runtime),
+        )
+        .map_err(|error| DaemonError::Operation(format!("access admin endpoint: {error}")))?;
+        let pairing = node_daemon::AccessPairingServer::bind(
+            &options.state_dir,
+            std::sync::Arc::clone(runtime),
+        )
+        .map_err(|error| DaemonError::Operation(format!("access pairing endpoint: {error}")))?;
+        let local = runtime
+            .bind_local_server()
+            .map_err(|error| DaemonError::Operation(format!("access control endpoint: {error}")))?;
+        Some((admin, pairing, local))
+    } else {
+        None
+    };
+    let _access_services = access_services;
     let session_path = options
         .session_file
         .clone()

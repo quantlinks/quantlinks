@@ -17,6 +17,25 @@ pub const MAX_GRANT_LIFETIME_SECS: u64 = 366 * 24 * 60 * 60;
 pub struct GrantId(String);
 
 impl GrantId {
+    /// Parses a stored grant identifier and checks its textual bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the identifier is empty, oversized, or not
+    /// lowercase hexadecimal.
+    pub fn from_stored(value: impl Into<String>) -> Result<Self, AccessError> {
+        let stored = value.into();
+        if stored.is_empty()
+            || stored.len() > 128
+            || !stored
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err(AccessError::Invalid("invalid grant identifier".into()));
+        }
+        Ok(Self(stored))
+    }
+
     /// Borrows the identifier.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -39,6 +58,14 @@ pub struct GrantBody {
     pub issued_at: u64,
     /// Exclusive expiry time in Unix seconds.
     pub expires_at: u64,
+    /// Pinned integration service key that presents challenges and signs
+    /// tickets for this grant. `None` is the legacy combined owner/service key.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<PublicKey>,
+    /// Pairing request completed by this grant, when it was issued through the
+    /// owner pairing workflow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing_id: Option<[u8; 24]>,
 }
 
 /// A signed grant. The signature covers a domain-separated canonical encoding
@@ -65,6 +92,28 @@ impl Grant {
         issued_at: u64,
         expires_at: u64,
     ) -> Result<Self, AccessError> {
+        Self::issue_with_binding(owner, subject, rules, issued_at, expires_at, None, None)
+    }
+
+    /// Issues a grant bound to a dedicated integration service key and,
+    /// optionally, an owner pairing request.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid rules, expiry, bounds, or signing failure.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "issuance names the owner, service binding, pairing, subject, policy, and lifetime"
+    )]
+    pub fn issue_with_binding(
+        owner: &KeyPair,
+        subject: PublicKey,
+        rules: Vec<CapabilityRule>,
+        issued_at: u64,
+        expires_at: u64,
+        server: Option<PublicKey>,
+        pairing_id: Option<[u8; 24]>,
+    ) -> Result<Self, AccessError> {
         if expires_at <= issued_at {
             return Err(AccessError::Expired);
         }
@@ -89,6 +138,8 @@ impl Grant {
             rules,
             issued_at,
             expires_at,
+            server,
+            pairing_id,
         };
         let signature = owner.sign(&signing_bytes(&body)?)?;
         Ok(Self { body, signature })

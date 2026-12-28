@@ -47,6 +47,7 @@ path = "src/bin/quantlinks-identity.rs"
 net-air = { package = "quantlinks-net-air", path = "../net-air", version = "1.4.1" }
 net-air-iface = { package = "quantlinks-net-air-iface", path = "../net-air-iface", version = "1.0.0" }
 net-api = { package = "quantlinks-net-api", path = "../net-api", version = "1.4.1" }
+net-access = { package = "quantlinks-net-access", path = "../net-access", version = "1.4.1" }
 net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.4.1" }
 net-config = { package = "quantlinks-net-config", path = "../net-config", version = "1.4.1" }
 net-mesh = { package = "quantlinks-net-mesh", path = "../net-mesh", version = "1.4.1" }

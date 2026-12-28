@@ -3,14 +3,16 @@ language: Rust
 severity: error
 message: Unsafe code is only permitted in approved platform I/O crates.
 note: >-
-  Allowed crates are net-transport-io, net-vpn, and net-air-iface. Every unsafe
-  block must carry a SAFETY comment and be justified in review.
+  Allowed crates are net-transport-io, net-vpn, net-air-iface, and
+  net-access-platform (narrow descriptor handoff only). Every unsafe block
+  must carry a SAFETY comment and be justified in review.
 files:
   - "**/*.rs"
 ignores:
   - "crates/net-transport-io/**"
   - "crates/net-vpn/**"
   - "crates/net-air-iface/**"
+  - "crates/net-access-platform/**"
 rule:
   any:
     - pattern: unsafe { $$$BODY }

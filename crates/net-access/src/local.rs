@@ -203,14 +203,21 @@ fn serve_data(
     mut stream: UnixStream,
     service: Arc<Mutex<AccessService>>,
 ) -> Result<(), AccessError> {
+    serve_data_stream(&mut stream, service)
+}
+
+fn serve_data_stream(
+    stream: &mut UnixStream,
+    service: Arc<Mutex<AccessService>>,
+) -> Result<(), AccessError> {
     stream
         .set_nonblocking(false)
         .map_err(|error| AccessError::Invalid(error.to_string()))?;
     let challenge = DataChallenge {
         nonce: net_crypto::random_array::<24>()?,
     };
-    write_frame(&mut stream, &challenge)?;
-    let proof: DataProof = read_frame(&mut stream)?;
+    write_frame(&mut *stream, &challenge)?;
+    let proof: DataProof = read_frame(&mut *stream)?;
     let message = proof_message(&challenge, &proof.ticket);
     verify_signature(&proof.ticket.subject, &message, &proof.signature)?;
     let verified = {
@@ -241,7 +248,7 @@ fn serve_data(
         .get(start..end)
         .ok_or_else(|| AccessError::Invalid("range is outside the object".into()))?;
     write_frame(
-        &mut stream,
+        &mut *stream,
         &DataReady {
             length: verified.length,
         },
@@ -265,8 +272,22 @@ pub fn download_range(
     ticket: &crate::transfer::TransferTicket,
     application: &KeyPair,
 ) -> Result<Vec<u8>, AccessError> {
-    let mut stream = UnixStream::connect(&endpoint.data)
+    let stream = UnixStream::connect(&endpoint.data)
         .map_err(|error| AccessError::Invalid(error.to_string()))?;
+    download_range_stream(stream, ticket, application)
+}
+
+/// Downloads one authorized range over an already handed-off connected stream.
+/// The caller receives this stream from an authenticated control connection.
+///
+/// # Errors
+///
+/// Returns authentication, transport, range, or protocol errors.
+pub fn download_range_stream(
+    mut stream: UnixStream,
+    ticket: &crate::transfer::TransferTicket,
+    application: &KeyPair,
+) -> Result<Vec<u8>, AccessError> {
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .map_err(|error| AccessError::Invalid(error.to_string()))?;
@@ -327,4 +348,146 @@ pub fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |duration| duration.as_secs())
+}
+
+/// Production local control listener.
+///
+/// It has no data socket path: each authorized ticket creates a private
+/// socket pair and passes the client end over the authenticated control
+/// connection. The peer must already have the per-launch local bearer or OS
+/// peer credentials; application identity is still proven by the control
+/// handshake.
+#[cfg(unix)]
+pub struct LocalHandoffServer {
+    control: PathBuf,
+    shutdown: Arc<AtomicBool>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+#[cfg(unix)]
+impl LocalHandoffServer {
+    /// Binds a user-only control socket and starts accepting paired clients.
+    /// No discoverable transfer socket is created.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error if the control socket cannot be bound.
+    pub fn bind(control: PathBuf, service: Arc<Mutex<AccessService>>) -> Result<Self, AccessError> {
+        let shutdown = Arc::new(AtomicBool::new(false));
+        let listener = bind_listener(&control)?;
+        let thread_shutdown = Arc::clone(&shutdown);
+        let thread = thread::spawn(move || {
+            accept_handoff_control(&listener, &thread_shutdown, service);
+        });
+        Ok(Self {
+            control,
+            shutdown,
+            thread: Some(thread),
+        })
+    }
+
+    /// Returns the control socket path.
+    #[must_use]
+    pub fn control_path(&self) -> &Path {
+        self.control.as_path()
+    }
+}
+
+#[cfg(unix)]
+impl core::fmt::Debug for LocalHandoffServer {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("LocalHandoffServer")
+            .field("control", &self.control)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for LocalHandoffServer {
+    fn drop(&mut self) {
+        self.shutdown.store(true, Ordering::Relaxed);
+        drop(UnixStream::connect(&self.control));
+        if let Some(handle) = self.thread.take() {
+            drop(handle.join());
+        }
+        drop(fs::remove_file(&self.control));
+    }
+}
+
+#[cfg(unix)]
+fn accept_handoff_control(
+    listener: &UnixListener,
+    shutdown: &AtomicBool,
+    service: Arc<Mutex<AccessService>>,
+) {
+    while !shutdown.load(Ordering::Relaxed) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let shared = Arc::clone(&service);
+                thread::spawn(move || {
+                    let outcome = serve_handoff_control(stream, shared);
+                    drop(outcome);
+                });
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => break,
+        }
+    }
+}
+
+#[cfg(unix)]
+fn serve_handoff_control(
+    mut stream: UnixStream,
+    service: Arc<Mutex<AccessService>>,
+) -> Result<(), AccessError> {
+    stream
+        .set_nonblocking(false)
+        .map_err(|error| AccessError::Invalid(error.to_string()))?;
+    let hello: ClientHello = read_frame(&mut stream)?;
+    let mut connection = ServerConnection::new(service);
+    let challenge = connection.challenge(&hello)?;
+    write_frame(&mut stream, &challenge)?;
+    let proof: ClientProof = read_frame(&mut stream)?;
+    let welcome = connection.complete(&hello, &challenge, &proof, unix_now(), 300)?;
+    write_frame(&mut stream, &welcome)?;
+    while let Ok(request) = read_frame::<Request, _>(&mut stream) {
+        let is_read = matches!(request, Request::RequestRead { .. });
+        let response = connection
+            .request(request, unix_now())
+            .unwrap_or_else(|error| Response::Error {
+                code: crate::ErrorCode::from(&error),
+            });
+        write_frame(&mut stream, &response)?;
+        if is_read && matches!(response, Response::Ticket { .. }) {
+            let (data_for_peer, data_for_server) =
+                UnixStream::pair().map_err(|error| AccessError::Invalid(error.to_string()))?;
+            let shared = Arc::clone(&connection.service);
+            thread::spawn(move || {
+                let outcome = serve_data(data_for_server, shared);
+                drop(outcome);
+            });
+            net_access_platform::send_stream(&stream, &data_for_peer)
+                .map_err(|error| AccessError::Invalid(error.to_string()))?;
+            drop(data_for_peer);
+        }
+        if matches!(response, Response::Closed) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Receives the private data stream handed off after a successful ticket
+/// response. This blocks until the server sends the descriptor or the control
+/// connection closes.
+///
+/// # Errors
+///
+/// Returns an I/O error when no descriptor is received.
+#[cfg(unix)]
+pub fn receive_handoff(control: &UnixStream) -> Result<UnixStream, AccessError> {
+    net_access_platform::receive_stream(control)
+        .map_err(|error| AccessError::Invalid(error.to_string()))
 }
