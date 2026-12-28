@@ -3217,6 +3217,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "quantlinks-net-access"
+version = "1.4.1"
+dependencies = [
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
 name = "quantlinks-net-air"
 version = "1.4.1"
 dependencies = [

@@ -1,0 +1,23 @@
+[package]
+name = "quantlinks-net-access"
+version = "1.4.1"
+description = "Scoped third-party access grants, pairing, sessions, resources, and encrypted object delivery for quantlinks"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+
+[lib]
+name = "net_access"
+
+[dependencies]
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.4.1" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+zeroize = "1.9.2"
+
+[lints]
+workspace = true
