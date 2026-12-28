@@ -92,6 +92,36 @@ impl ObjectStore {
         self.objects.get(id.as_bytes())
     }
 
+    /// Exports immutable stored objects for durable persistence.
+    #[must_use]
+    pub fn export_objects(&self) -> Vec<ObjectDocument> {
+        self.objects.values().cloned().collect()
+    }
+
+    /// Restores stored objects and verifies each signed value.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authentication or validity error for any object.
+    pub fn restore_objects(
+        &mut self,
+        objects: Vec<ObjectDocument>,
+        now: u64,
+    ) -> Result<(), AccessError> {
+        self.objects.clear();
+        if objects.len() > Self::MAX_OBJECTS {
+            return Err(AccessError::Invalid("object quota reached".into()));
+        }
+        for object in objects {
+            object.verify(now)?;
+            let id = object.id.as_bytes().to_vec();
+            if self.objects.insert(id, object).is_some() {
+                return Err(AccessError::Invalid("duplicate object identifier".into()));
+            }
+        }
+        Ok(())
+    }
+
     /// Removes expired objects and returns their identifiers.
     pub fn remove_expired(&mut self, now: u64) -> Vec<ObjectId> {
         let expired: Vec<Vec<u8>> = self

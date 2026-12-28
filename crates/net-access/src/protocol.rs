@@ -213,6 +213,24 @@ pub enum Response {
     },
 }
 
+/// Complete public durable access state. It contains no private keys, client
+/// sessions, or transfer tickets.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccessSnapshot {
+    /// Snapshot format version.
+    pub version: u16,
+    /// Pinned owner access public key.
+    pub owner: PublicKey,
+    /// Owner-signed durable grants.
+    pub grants: Vec<crate::Grant>,
+    /// Revoked grant identifiers.
+    pub revoked: Vec<GrantId>,
+    /// Public resource state and schemas.
+    pub resources: Vec<crate::ResourceRecordState>,
+    /// Immutable encrypted objects.
+    pub objects: Vec<crate::ObjectDocument>,
+}
+
 /// Stateful server for one authenticated control connection.
 #[derive(Debug)]
 pub struct Connection {
@@ -245,6 +263,53 @@ impl AccessService {
             objects,
             ticket_replay: crate::transfer::TicketReplayCache::default(),
         }
+    }
+
+    /// Exports durable public state for atomic storage.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a grant identifier cannot be derived.
+    pub fn snapshot(&self) -> Result<AccessSnapshot, AccessError> {
+        let (grants, revoked) = self.authority.export_grants();
+        Ok(AccessSnapshot {
+            version: 1,
+            owner: self.owner_key(),
+            grants,
+            revoked,
+            resources: self.resources.export_state(),
+            objects: self.objects.export_objects(),
+        })
+    }
+
+    /// Rebuilds a service from durable state. Every grant, revocation,
+    /// resource schema, and object is verified before the service is returned.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authentication, corruption, or key mismatch error.
+    pub fn restore(
+        server: KeyPair,
+        snapshot: AccessSnapshot,
+        now: u64,
+    ) -> Result<Self, AccessError> {
+        if snapshot.version != 1 || snapshot.owner != server.public_key() {
+            return Err(AccessError::Authentication);
+        }
+        let owner = server.public_key();
+        let mut authority = SessionAuthority::new(owner);
+        authority.restore_grants(snapshot.grants, &snapshot.revoked, now)?;
+        let mut resources = ResourceStore::default();
+        resources.import_state(snapshot.resources)?;
+        let mut objects = ObjectStore::default();
+        objects.restore_objects(snapshot.objects, now)?;
+        Ok(Self {
+            authority,
+            server,
+            resources,
+            objects,
+            ticket_replay: crate::transfer::TicketReplayCache::default(),
+        })
     }
 
     /// Returns the owner public key applications pin during pairing.

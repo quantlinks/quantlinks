@@ -146,7 +146,7 @@ impl Grant {
     }
 }
 
-fn signing_bytes(body: &GrantBody) -> Result<Vec<u8>, AccessError> {
+pub(crate) fn signing_bytes(body: &GrantBody) -> Result<Vec<u8>, AccessError> {
     let encoded = serde_json::to_vec(body)?;
     let mut message = Vec::with_capacity(GRANT_DOMAIN.len().saturating_add(encoded.len()));
     message.extend_from_slice(GRANT_DOMAIN);

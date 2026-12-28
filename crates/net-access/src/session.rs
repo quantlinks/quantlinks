@@ -284,6 +284,74 @@ impl SessionAuthority {
         Ok(&record.grant)
     }
 
+    /// Returns durable grants and revocations for owner-signed persistence.
+    #[must_use]
+    pub fn export_grants(&self) -> (Vec<Grant>, Vec<GrantId>) {
+        let grants = self
+            .grants
+            .values()
+            .map(|record| record.grant.clone())
+            .collect();
+        let revoked = self
+            .grants
+            .iter()
+            .filter(|(_, record)| record.revoked)
+            .filter_map(|(id, _)| {
+                self.grants
+                    .get(id)
+                    .and_then(|record| record.grant.id().ok())
+            })
+            .collect();
+        (grants, revoked)
+    }
+
+    /// Restores verified grants and their revocations. Expired grants are
+    /// retained only if they were revoked; expired usable grants are omitted.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authentication or malformed-state error.
+    pub fn restore_grants(
+        &mut self,
+        grants: Vec<Grant>,
+        revoked: &[GrantId],
+        now: u64,
+    ) -> Result<(), AccessError> {
+        for grant in grants {
+            let id = grant.id()?;
+            let is_revoked = revoked.contains(&id);
+            if is_revoked {
+                let owner = self.owner.as_ref().ok_or(AccessError::Authentication)?;
+                if grant.body.issuer != *owner {
+                    return Err(AccessError::Authentication);
+                }
+                crate::key::verify_signature(
+                    owner,
+                    &crate::grant::signing_bytes(&grant.body)?,
+                    &grant.signature,
+                )?;
+            } else if grant
+                .verify(self.owner.as_ref().ok_or(AccessError::Authentication)?, now)
+                .is_err()
+            {
+                continue;
+            }
+            self.grants.insert(
+                id.as_str().to_owned(),
+                StoredGrant {
+                    grant,
+                    revoked: is_revoked,
+                },
+            );
+        }
+        for id in revoked {
+            if let Some(record) = self.grants.get_mut(id.as_str()) {
+                record.revoked = true;
+            }
+        }
+        Ok(())
+    }
+
     /// Closes one session without affecting its durable grant.
     pub fn close_session(&mut self, session_id: &SessionId) {
         self.sessions.remove(session_id.as_str());

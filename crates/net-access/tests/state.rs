@@ -1,0 +1,127 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Durable signed access, revocation, resource, and object state tests.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::std_instead_of_alloc,
+    clippy::format_push_string,
+    clippy::too_many_lines,
+    clippy::assert_is_empty,
+    clippy::indexing_slicing,
+    reason = "tests use concise fixture setup and assertions"
+)]
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use net_access::{
+    AccessService, CapabilityRule, ContentMode, EncryptionKeyPair, Grant, IntegrationCapability,
+    KeyPair, ObjectDocument, ObjectMetadata, ObjectStore, Recipient, RecipientKey, ResourceId,
+    ResourceKind, ResourceSchema, ResourceSelector, ResourceStore, StateFile,
+};
+use serde_json::json;
+
+fn path() -> std::path::PathBuf {
+    let nonce = net_crypto::random_array::<8>().unwrap();
+    let name = net_crypto::hash::sha384(&nonce)
+        .unwrap()
+        .iter()
+        .take(8)
+        .fold(String::new(), |mut value, byte| {
+            value.push_str(&format!("{byte:02x}"));
+            value
+        });
+    std::env::temp_dir().join(format!("ql-access-state-{name}.json"))
+}
+
+#[test]
+fn restart_restores_grants_revocations_resources_and_objects() {
+    let now = 100;
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let iface = ResourceId::new("iface-1").unwrap();
+    let mut resources = ResourceStore::default();
+    resources
+        .register(
+            ResourceKind::Interface,
+            iface.clone(),
+            ResourceSchema {
+                managed_fields: BTreeSet::from(["enabled".to_owned()]),
+                secret_fields: BTreeSet::new(),
+            },
+            BTreeMap::new(),
+            BTreeMap::new(),
+        )
+        .unwrap();
+    let change = net_access::ChangeRequest {
+        resource: iface,
+        expected_revision: net_access::ResourceRevision::default(),
+        set: BTreeMap::from([("enabled".to_owned(), json!(true))]),
+    };
+    resources.apply(&change, Some("change-1")).unwrap();
+    let device = EncryptionKeyPair::generate().unwrap();
+    let sender = KeyPair::generate().unwrap();
+    let object = ObjectDocument::seal(
+        &sender,
+        Recipient {
+            mode: ContentMode::PersonalEndpoint,
+            mailbox: "alice".into(),
+        },
+        &[RecipientKey {
+            key_id: device.key_id().to_owned(),
+            key: device.public_key().unwrap(),
+        }],
+        ObjectMetadata {
+            filename: "file.bin".into(),
+            media_type: "application/octet-stream".into(),
+            length: 3,
+        },
+        b"abc",
+        now,
+        now + 1000,
+    )
+    .unwrap();
+    let mut objects = ObjectStore::default();
+    objects.put(object, now).unwrap();
+    let rules = vec![CapabilityRule {
+        capability: IntegrationCapability::NetworkObserve,
+        resources: vec![ResourceSelector::kind(ResourceKind::Node)],
+    }];
+    let first = Grant::issue(&owner, app.public_key(), rules.clone(), now, now + 1000).unwrap();
+    let second = Grant::issue(&owner, app.public_key(), rules, now, now + 1000).unwrap();
+    let first_id = first.id().unwrap();
+    let second_id = second.id().unwrap();
+    let mut service = AccessService::new(owner.duplicate().unwrap(), resources, objects);
+    service.register_grant(first, now).unwrap();
+    service.register_grant(second, now).unwrap();
+    service.revoke_grant(&first_id).unwrap();
+    let state = StateFile::new(path());
+    state.save(&service, &owner).unwrap();
+    let restored = state.load(owner.duplicate().unwrap(), now + 10).unwrap();
+    let snapshot = restored.snapshot().unwrap();
+    assert!(snapshot.revoked.contains(&first_id));
+    assert!(!snapshot.revoked.contains(&second_id));
+    assert_eq!(snapshot.resources.len(), 1);
+    assert_eq!(snapshot.objects.len(), 1);
+    assert_eq!(snapshot.resources[0].snapshot.revision.get(), 1);
+    drop(std::fs::remove_file(state.path()));
+}
+
+#[test]
+fn tampered_state_fails_authentication() {
+    let now = 100;
+    let owner = KeyPair::generate().unwrap();
+    let service = AccessService::new(
+        owner.duplicate().unwrap(),
+        ResourceStore::default(),
+        ObjectStore::default(),
+    );
+    let state = StateFile::new(path());
+    state.save(&service, &owner).unwrap();
+    let text = std::fs::read_to_string(state.path()).unwrap();
+    let tampered = text.replacen("\"version\":1", "\"version\":2", 1);
+    assert_ne!(text, tampered);
+    std::fs::write(state.path(), tampered).unwrap();
+    assert!(state.load(owner.duplicate().unwrap(), now).is_err());
+    drop(std::fs::remove_file(state.path()));
+}

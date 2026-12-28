@@ -38,7 +38,7 @@ pub struct ResourceSnapshot {
 }
 
 /// A service-defined set of fields that an integration client may change.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResourceSchema {
     /// Fields managed through typed public operations.
     pub managed_fields: BTreeSet<String>,
@@ -94,6 +94,17 @@ struct ResourceRecord {
     kind: ResourceKind,
     schema: ResourceSchema,
     snapshot: ResourceSnapshot,
+}
+
+/// Durable form of one resource. Secrets are intentionally absent.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResourceRecordState {
+    /// Resource kind.
+    pub kind: ResourceKind,
+    /// Typed field policy.
+    pub schema: ResourceSchema,
+    /// Desired revision, desired fields, and last observation.
+    pub snapshot: ResourceSnapshot,
 }
 
 /// In-memory resource model used by a daemon adapter. The adapter supplies
@@ -353,6 +364,55 @@ impl ResourceStore {
                 .cloned()
                 .collect(),
         )
+    }
+
+    /// Exports committed resource state without secrets or ephemeral events.
+    #[must_use]
+    pub fn export_state(&self) -> Vec<ResourceRecordState> {
+        self.resources
+            .values()
+            .map(|record| ResourceRecordState {
+                kind: record.kind,
+                schema: record.schema.clone(),
+                snapshot: record.snapshot.clone(),
+            })
+            .collect()
+    }
+
+    /// Restores durable resource state. Idempotency and watch history are
+    /// process-local unless separately recorded by the operation service.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for duplicate identifiers or invalid field policy.
+    pub fn import_state(&mut self, records: Vec<ResourceRecordState>) -> Result<(), AccessError> {
+        self.resources.clear();
+        for record in records {
+            let id = record.snapshot.id.clone();
+            if id.as_str() != record.snapshot.id.as_str()
+                || self.resources.contains_key(id.as_str())
+            {
+                return Err(AccessError::Invalid("duplicate resource identifier".into()));
+            }
+            for field in &record.schema.secret_fields {
+                if record.snapshot.desired.contains_key(field)
+                    || record.snapshot.observed.contains_key(field)
+                {
+                    return Err(AccessError::Invalid(
+                        "secret field present in durable public state".into(),
+                    ));
+                }
+            }
+            self.resources.insert(
+                id.as_str().to_owned(),
+                ResourceRecord {
+                    kind: record.kind,
+                    schema: record.schema,
+                    snapshot: record.snapshot,
+                },
+            );
+        }
+        Ok(())
     }
 
     /// Returns the latest committed event sequence.
