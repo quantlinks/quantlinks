@@ -21,8 +21,25 @@ See [docs/decisions/0001-license.md](docs/decisions/0001-license.md).
 
 ## Prepare your environment
 
-The fastest way to try the current branch is the development launcher, which
-builds the frontend and workspace binaries and starts a local node with
+Install the pinned development dependencies (Rust toolchain, Node.js, pnpm,
+Python 3, frontend dependencies, git hooks, and the full lint suite in one
+command):
+
+```sh
+./scripts/install-dev-tools.sh          # macOS / Linux (also WSL or Git Bash)
+pwsh ./scripts/install-dev-tools.ps1   # native Windows PowerShell
+```
+
+The installer is idempotent, reuses newer existing installs, and reports what
+it changed; add `--dry-run` to preview. Use `--core` for only the tools needed
+by `./scripts/dev.sh` and workspace builds, `--desktop` for Tauri desktop build
+prerequisites, `--verification` for optional verification lanes (nightly Rust
+with Miri, Kani 0.68.0, `cargo-llvm-cov`, `cargo-nextest`, and Playwright
+browsers), or `--all` for everything. Tool versions are pinned in
+`scripts/dev-tools.env`.
+
+The fastest way to try the current branch is then the development launcher,
+which builds the frontend and workspace binaries and starts a local node with
 isolated state under `.dev/`:
 
 ```sh
@@ -31,9 +48,9 @@ isolated state under `.dev/`:
 
 Core prerequisites for `./scripts/dev.sh` and workspace builds:
 
-- Rust via [rustup](https://rustup.rs); the pinned toolchain is in
+- Rust 1.100.1 via [rustup](https://rustup.rs); the pinned toolchain is in
   `rust-toolchain.toml` (`rustup show` installs it).
-- Node.js 24 + pnpm for the shared frontend and desktop bundle.
+- Node.js 24 + pnpm 12.31.0 for the shared frontend and desktop bundle.
 - Python 3 and bash for the local helper scripts (macOS/Linux, or WSL/Git Bash
   on Windows).
 - Optional but recommended for reproducible desktop builds: the Linux Tauri
@@ -70,18 +87,15 @@ Check your toolchain and get install hints for anything missing:
 ./scripts/check-dev-tools.sh --all    # everything checked by this script
 ```
 
-Example package-manager installs on macOS:
-
-```sh
-brew install gitleaks ast-grep semgrep typos-cli shellcheck
-cargo install cargo-deny --locked
-pipx install 'reuse[charset-normalizer]'
-# Optional coverage visibility: cargo install cargo-llvm-cov cargo-nextest --locked
-# Typst 0.15.1: install from https://github.com/typst/typst/releases
-```
-
-On Linux, use your distribution packages where available or the upstream
-release binaries; on Windows, run the bash helper scripts from WSL or Git Bash.
+The installer uses the platform package managers (`brew`, `apt`, `dnf`,
+`pacman`, `winget`, `choco`) for system build prerequisites and installs
+missing CLI tools from their pinned official release archives (or `cargo
+install` / hash-pinned Python requirements) into a user-local tools directory
+when not already available. Missing system prerequisites such as Xcode Command
+Line Tools, Visual Studio Build Tools, or NASM are reported with the exact
+command to run. On Windows, run the bash helper scripts (`dev.sh`, `lint.sh`,
+`install-hooks.sh`) from WSL or Git Bash; the PowerShell installer configures
+the hooks and verifies its own installation.
 
 ## Workflow: focused change sets
 

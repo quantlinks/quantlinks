@@ -151,17 +151,30 @@ Prerequisites:
 - Windows: MSVC build tools, NASM (`aws-lc-sys`), NSIS for the installer, and a
   provisioned `wintun.dll` for release packaging.
 
+Install the pinned development tools in one command:
+
+```sh
+./scripts/install-dev-tools.sh           # macOS / Linux / WSL / Git Bash
+pwsh ./scripts/install-dev-tools.ps1    # native Windows PowerShell
+```
+
+The default install covers the core tools plus the contributor hooks and local
+lint suite; use `--core` for only `dev.sh`/workspace build tools, `--desktop`
+for Tauri desktop prerequisites, `--verification` for optional verification
+lanes (Kani 0.68.0, nightly Rust with Miri, `cargo-llvm-cov`,
+`cargo-nextest`, Playwright browsers), and `--all` for everything. Versions
+are pinned in `scripts/dev-tools.env`.
+
 Check the core tools with:
 
 ```sh
 ./scripts/check-dev-tools.sh --core
 ```
 
-For contributor hooks and the complete local lint suite, also install
+For contributor hooks and the complete local lint suite, the installer adds
 `gitleaks`, `ast-grep`, `semgrep`, `cargo-deny`, `typos`, `shellcheck`, and
 Typst 0.15.1; see [CONTRIBUTING.md](https://github.com/quantlinks/quantlinks/blob/main/CONTRIBUTING.md#prepare-your-environment)
-and `./scripts/check-dev-tools.sh --all`. Optional extra verification lanes use
-Kani 0.68.0 and nightly Rust for fuzz/sanitizers/Miri.
+and `./scripts/check-dev-tools.sh --all`.
 
 Build and test:
 
