@@ -19,8 +19,11 @@ use serde::{Deserialize, Serialize};
 use crate::error::AccessError;
 use crate::key::{KeyPair, SignatureBytes, verify_signature};
 use crate::protocol::{
-    AccessService, ClientHello, ClientProof, Request, Response, ServerConnection, read_frame,
-    write_frame,
+    AccessService, ClientHello, ClientProof, ErrorCode, Request, Response, ServerConnection,
+    read_frame, write_frame,
+};
+use crate::stream::{
+    ServiceTicket, StreamChallenge, StreamFrame, StreamHandshakeResult, StreamProof,
 };
 
 const DATA_PROOF_DOMAIN: &[u8] = b"quantlinks.integration.data-proof.v1\0";
@@ -137,6 +140,7 @@ fn serve_control(
     write_frame(&mut stream, &welcome)?;
     while let Ok(request) = read_frame::<Request, _>(&mut stream) {
         let is_read = matches!(request, Request::RequestRead { .. });
+        let is_service = matches!(request, Request::OpenService { .. });
         let response = connection
             .request(request, unix_now())
             .unwrap_or_else(|error| Response::Error {
@@ -193,17 +197,12 @@ fn serve_data(
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
         locked.consume_ticket(&proof.ticket, unix_now())?
     };
-    let document = {
+    let bytes = {
         let locked = service
             .lock()
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-        locked
-            .objects_ref()
-            .get(&verified.object_id)
-            .cloned()
-            .ok_or(AccessError::Denied)?
+        locked.object_transfer_bytes(&verified.object_id, unix_now())?
     };
-    let bytes = serde_json::to_vec(&document)?;
     let start = usize::try_from(verified.offset)
         .map_err(|_| AccessError::Invalid("offset is not representable".into()))?;
     let length = usize::try_from(verified.length)

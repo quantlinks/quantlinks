@@ -18,8 +18,11 @@ use serde::{Deserialize, Serialize};
 use crate::error::AccessError;
 use crate::key::{KeyPair, SignatureBytes, verify_signature};
 use crate::protocol::{
-    AccessService, ClientHello, ClientProof, Request, Response, ServerConnection, read_frame,
-    write_frame,
+    AccessService, ClientHello, ClientProof, ErrorCode, Request, Response, ServerConnection,
+    read_frame, write_frame,
+};
+use crate::stream::{
+    ServiceTicket, StreamChallenge, StreamFrame, StreamHandshakeResult, StreamProof,
 };
 
 const DATA_PROOF_DOMAIN: &[u8] = b"quantlinks.integration.data-proof.v1\0";
@@ -189,7 +192,7 @@ fn serve_control(
         let response = connection
             .request(request, unix_now())
             .unwrap_or_else(|error| Response::Error {
-                code: crate::ErrorCode::from(&error),
+                code: ErrorCode::from(&error),
             });
         write_frame(&mut stream, &response)?;
         if matches!(response, Response::Closed) {
@@ -226,17 +229,12 @@ fn serve_data_stream(
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
         locked.consume_ticket(&proof.ticket, unix_now())?
     };
-    let object = {
+    let bytes = {
         let locked = service
             .lock()
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-        locked
-            .objects_ref()
-            .get(&verified.object_id)
-            .cloned()
-            .ok_or(AccessError::Denied)?
+        locked.object_transfer_bytes(&verified.object_id, unix_now())?
     };
-    let bytes = serde_json::to_vec(&object)?;
     let start = usize::try_from(verified.offset)
         .map_err(|_| AccessError::Invalid("offset is not representable".into()))?;
     let length = usize::try_from(verified.length)
@@ -259,6 +257,123 @@ fn serve_data_stream(
     stream
         .flush()
         .map_err(|error| AccessError::Invalid(error.to_string()))
+}
+
+fn serve_service_stream(mut stream: UnixStream, service: Arc<Mutex<AccessService>>) {
+    let _outcome = serve_service_stream_inner(&mut stream, service);
+}
+
+fn serve_service_stream_inner(
+    stream: &mut UnixStream,
+    service: Arc<Mutex<AccessService>>,
+) -> Result<(), AccessError> {
+    let io = stream;
+    let challenge = StreamChallenge::generate()?;
+    write_frame(&mut *io, &challenge)?;
+    let proof: StreamProof = read_frame(&mut *io)?;
+    let verified = match proof.verify(&challenge).and_then(|()| {
+        service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+            .consume_stream_ticket(&proof.ticket, unix_now())
+    }) {
+        Ok(verified) => {
+            write_frame(&mut *io, &StreamHandshakeResult::Accepted)?;
+            verified
+        }
+        Err(error) => {
+            write_frame(
+                &mut *io,
+                &StreamHandshakeResult::Rejected {
+                    code: ErrorCode::from(&error),
+                },
+            )?;
+            return Err(error);
+        }
+    };
+    loop {
+        let frame: StreamFrame = read_frame(&mut *io)?;
+        let close = matches!(frame, StreamFrame::Close);
+        let echoed = {
+            let locked = service
+                .lock()
+                .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
+            locked.echo_stream_frame(&verified, frame, unix_now())?
+        };
+        write_frame(&mut *io, &echoed)?;
+        if close {
+            break;
+        }
+    }
+    Ok(())
+}
+
+/// Authenticated local interactive service stream.
+#[cfg(unix)]
+pub struct LocalServiceStream {
+    stream: UnixStream,
+}
+
+#[cfg(unix)]
+impl core::fmt::Debug for LocalServiceStream {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str("LocalServiceStream")
+    }
+}
+
+#[cfg(unix)]
+impl LocalServiceStream {
+    /// Sends one opaque bounded frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns frame validation or transport failure.
+    pub fn send(&mut self, data: Vec<u8>) -> Result<(), AccessError> {
+        let frame = StreamFrame::Data { data };
+        frame.validate()?;
+        write_frame(&mut self.stream, &frame)
+    }
+
+    /// Receives one frame, returning `None` after orderly close.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or frame validation failure.
+    pub fn recv(&mut self) -> Result<Option<Vec<u8>>, AccessError> {
+        match read_frame::<StreamFrame, _>(&mut self.stream)? {
+            StreamFrame::Data { data } => Ok(Some(data)),
+            StreamFrame::Close => Ok(None),
+        }
+    }
+
+    /// Sends an orderly close frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport failure.
+    pub fn close(&mut self) -> Result<(), AccessError> {
+        write_frame(&mut self.stream, &StreamFrame::Close)
+    }
+}
+
+/// Completes the service stream proof over a handed-off local stream.
+///
+/// # Errors
+///
+/// Returns authentication, rejection, or transport failure.
+#[cfg(unix)]
+pub fn open_service_stream(
+    mut stream: UnixStream,
+    ticket: &ServiceTicket,
+    application: &KeyPair,
+) -> Result<LocalServiceStream, AccessError> {
+    let challenge: StreamChallenge = read_frame(&mut stream)?;
+    let proof = StreamProof::create(application, &challenge, ticket)?;
+    write_frame(&mut stream, &proof)?;
+    match read_frame::<StreamHandshakeResult, _>(&mut stream)? {
+        StreamHandshakeResult::Accepted => Ok(LocalServiceStream { stream }),
+        StreamHandshakeResult::Rejected { .. } => Err(AccessError::Denied),
+    }
 }
 
 /// Requests one authorized range over the data listener. The caller is
@@ -454,10 +569,11 @@ fn serve_handoff_control(
     write_frame(&mut stream, &welcome)?;
     while let Ok(request) = read_frame::<Request, _>(&mut stream) {
         let is_read = matches!(request, Request::RequestRead { .. });
+        let is_service = matches!(request, Request::OpenService { .. });
         let response = connection
             .request(request, unix_now())
             .unwrap_or_else(|error| Response::Error {
-                code: crate::ErrorCode::from(&error),
+                code: ErrorCode::from(&error),
             });
         write_frame(&mut stream, &response)?;
         if is_read && matches!(response, Response::Ticket { .. }) {
@@ -471,6 +587,15 @@ fn serve_handoff_control(
             net_access_platform::send_stream(&stream, &data_for_peer)
                 .map_err(|error| AccessError::Invalid(error.to_string()))?;
             drop(data_for_peer);
+        }
+        if is_service && matches!(response, Response::ServiceTicket { .. }) {
+            let (stream_for_peer, stream_for_server) =
+                UnixStream::pair().map_err(|error| AccessError::Invalid(error.to_string()))?;
+            let shared = Arc::clone(&connection.service);
+            thread::spawn(move || serve_service_stream(stream_for_server, shared));
+            net_access_platform::send_stream(&stream, &stream_for_peer)
+                .map_err(|error| AccessError::Invalid(error.to_string()))?;
+            drop(stream_for_peer);
         }
         if matches!(response, Response::Closed) {
             break;

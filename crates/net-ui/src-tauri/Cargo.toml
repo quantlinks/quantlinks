@@ -16,6 +16,7 @@ net-api = { package = "quantlinks-net-api", path = "../../net-api" }
 net-local-ipc = { package = "quantlinks-net-local-ipc", path = "../../net-local-ipc" }
 net-ui = { package = "quantlinks-net-ui", path = ".." }
 netctl = { package = "quantlinks-netctl", path = "../../netctl" }
+net-accessctl = { package = "quantlinks-accessctl", path = "../../accessctl" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tauri = { version = "=2.13.1", features = ["tray-icon", "image-png"] }

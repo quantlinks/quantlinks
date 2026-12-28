@@ -244,6 +244,104 @@ fn directory_bytes(body: &DeviceDirectoryBody) -> Result<Vec<u8>, AccessError> {
     domain_json(DIRECTORY_DOMAIN, body)
 }
 
+/// Domain separator for node-signed service-terminated plaintext delivery.
+// nosemgrep: semgrep.rust-hardcoded-crypto-assignment -- public domain separator, not key material
+const SERVICE_DELIVERY_DOMAIN: &[u8] = b"quantlinks.integration.service-delivery.v1\0";
+
+/// Node-decrypted service-terminated object returned over an authorized data
+/// channel. The node is the protection boundary and signs this delivery.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceObjectDelivery {
+    /// Identifier of the signed sealed object that was decrypted.
+    pub object_id: ObjectId,
+    /// Authenticated sender of the original sealed object.
+    pub sender: PublicKey,
+    /// Authenticated metadata from the encrypted manifest.
+    pub metadata: ObjectMetadata,
+    /// Complete verified plaintext.
+    pub plaintext: Vec<u8>,
+    /// Integration service signature over the delivery, lowercase hex encoded
+    /// so serialized delivery size is stable across signing calls.
+    pub signature: String,
+}
+
+impl ServiceObjectDelivery {
+    /// Builds and signs a service-terminated plaintext delivery.
+    ///
+    /// # Errors
+    ///
+    /// Returns signing or encoding failure.
+    pub fn create(
+        server: &KeyPair,
+        object_id: ObjectId,
+        sender: PublicKey,
+        metadata: ObjectMetadata,
+        plaintext: Vec<u8>,
+    ) -> Result<Self, AccessError> {
+        let mut delivery = Self {
+            object_id,
+            sender,
+            metadata,
+            plaintext,
+            signature: String::new(),
+        };
+        let signature = server.sign(&service_delivery_bytes(&delivery)?)?;
+        delivery.signature = crate::key::hex(signature.as_bytes());
+        Ok(delivery)
+    }
+
+    /// Verifies the integration service signature and internal length.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication or validation failure.
+    pub fn verify(&self, service: &PublicKey) -> Result<(), AccessError> {
+        if self.plaintext.is_empty()
+            || self.plaintext.len() > MAX_OBJECT_BYTES
+            || u64::try_from(self.plaintext.len()).ok() != Some(self.metadata.length)
+        {
+            return Err(AccessError::Invalid(
+                "service delivery length is invalid".into(),
+            ));
+        }
+        let signature = decode_hex(&self.signature)?;
+        verify_signature(
+            service,
+            &service_delivery_bytes(self)?,
+            &SignatureBytes::from_bytes(signature),
+        )
+    }
+
+    /// Reassembles opened-object fields after verifying the signature.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication or validation failure.
+    pub fn open(&self, service: &PublicKey) -> Result<OpenedObject, AccessError> {
+        self.verify(service)?;
+        Ok(OpenedObject {
+            sender: self.sender.clone(),
+            metadata: self.metadata.clone(),
+            plaintext: self.plaintext.clone(),
+        })
+    }
+}
+
+fn service_delivery_bytes(delivery: &ServiceObjectDelivery) -> Result<Vec<u8>, AccessError> {
+    let unsigned = (
+        &delivery.object_id,
+        &delivery.sender,
+        &delivery.metadata,
+        &delivery.plaintext,
+    );
+    let encoded = serde_json::to_vec(&unsigned)?;
+    let mut message =
+        Vec::with_capacity(SERVICE_DELIVERY_DOMAIN.len().saturating_add(encoded.len()));
+    message.extend_from_slice(SERVICE_DELIVERY_DOMAIN);
+    message.extend_from_slice(&encoded);
+    Ok(message)
+}
+
 /// A random nonce and authenticated ciphertext.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SealedRecord {
@@ -638,5 +736,27 @@ fn domain_json<T: Serialize>(domain: &[u8], value: &T) -> Result<Vec<u8>, Access
     let mut output = Vec::with_capacity(domain.len().saturating_add(encoded.len()));
     output.extend_from_slice(domain);
     output.extend_from_slice(&encoded);
+    Ok(output)
+}
+
+#[allow(
+    clippy::arithmetic_side_effects,
+    clippy::indexing_slicing,
+    clippy::integer_division_remainder_used,
+    reason = "signature hex decoding bounds-checks the even length before two-byte indexing"
+)]
+fn decode_hex(text: &str) -> Result<Vec<u8>, AccessError> {
+    if !text.len().is_multiple_of(2) {
+        return Err(AccessError::Authentication);
+    }
+    let bytes = text.as_bytes();
+    let mut output = Vec::with_capacity(bytes.len() / 2);
+    let mut index = 0;
+    while index < bytes.len() {
+        let pair = core::str::from_utf8(&bytes[index..index + 2])
+            .map_err(|_| AccessError::Authentication)?;
+        output.push(u8::from_str_radix(pair, 16).map_err(|_| AccessError::Authentication)?);
+        index += 2;
+    }
     Ok(output)
 }

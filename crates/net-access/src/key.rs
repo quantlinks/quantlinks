@@ -45,6 +45,12 @@ impl PublicKey {
 pub struct SignatureBytes(Vec<u8>);
 
 impl SignatureBytes {
+    /// Constructs signature bytes from encoded ML-DSA-87 signature material.
+    #[must_use]
+    pub const fn from_bytes(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
     /// Borrows the encoded signature.
     #[must_use]
     pub fn as_bytes(&self) -> &[u8] {

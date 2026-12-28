@@ -33,6 +33,7 @@ const ACCESS_OWNER_FILE: &str = "owner.pub";
 const ACCESS_INTERFACES_FILE: &str = "interface-identities.json";
 const ACCESS_AUDIT_FILE: &str = "audit.jsonl";
 const ACCESS_OBJECTS_DIR: &str = "objects";
+const ACCESS_SERVICES_FILE: &str = "service-keys.json";
 const ACCESS_CONTROL_NAME: &str = "control";
 const MAX_ACCESS_GRANTS: usize = 1024;
 
@@ -636,6 +637,15 @@ impl AccessRuntime {
             .with_resource_provider(Box::new(provider))
         };
         service.attach_state_file(state_file.clone());
+        let services_path = access_dir.join(ACCESS_SERVICES_FILE);
+        if services_path.exists() {
+            let map: BTreeMap<String, Vec<u8>> =
+                serde_json::from_slice(&fs::read(&services_path).map_err(access_error)?)?;
+            for (mailbox, encoded) in map {
+                let key = net_access::EncryptionKeyPair::decode_secret(&encoded)?;
+                service.install_service_key(mailbox, key)?;
+            }
+        }
         let runtime = Arc::new(Self {
             access_dir,
             state,
@@ -1035,6 +1045,73 @@ impl AccessRuntime {
             .lock()
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
             .snapshot()
+    }
+
+    /// Enrolls an owner-signed node-held service encryption key. The private
+    /// KEM key is stored only in a mode-0600 daemon file and used to decrypt
+    /// service-terminated objects before authenticated delivery.
+    ///
+    /// # Errors
+    ///
+    /// Returns owner signature, key/public mismatch, storage, or install error.
+    pub fn enroll_service(
+        &self,
+        enrollment: &net_access::ServiceEnrollment,
+        private_key: &[u8],
+        _now: u64,
+    ) -> Result<net_access::ServicePublic, AccessError> {
+        enrollment.verify(&self.owner)?;
+        let key = net_access::EncryptionKeyPair::decode_secret(private_key)?;
+        if key.public_key()? != enrollment.public_key {
+            return Err(AccessError::Authentication);
+        }
+        let path = self.access_dir.join(ACCESS_SERVICES_FILE);
+        let mut map: BTreeMap<String, Vec<u8>> = if path.exists() {
+            serde_json::from_slice(&fs::read(&path).map_err(access_error)?)?
+        } else {
+            BTreeMap::new()
+        };
+        map.insert(enrollment.mailbox.clone(), private_key.to_vec());
+        write_private(&path, &serde_json::to_vec(&map)?)?;
+        self.service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+            .install_service_key(enrollment.mailbox.clone(), key)?;
+        self.audit(
+            "service.enroll",
+            &enrollment.mailbox,
+            "success",
+            &enrollment.public_key.key_id()?,
+        )?;
+        Ok(net_access::ServicePublic {
+            mailbox: enrollment.mailbox.clone(),
+            public_key: enrollment.public_key.clone(),
+            key_id: enrollment.public_key.key_id()?,
+        })
+    }
+
+    /// Lists node-enrolled service mailboxes and public encryption keys.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error if the service mutex is poisoned.
+    pub fn list_services(&self) -> Result<Vec<net_access::ServicePublic>, AccessError> {
+        let service = self
+            .service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
+        service
+            .service_public_keys()
+            .into_iter()
+            .map(|(mailbox, public_key)| {
+                let key_id = public_key.key_id()?;
+                Ok(net_access::ServicePublic {
+                    mailbox,
+                    public_key,
+                    key_id,
+                })
+            })
+            .collect()
     }
 
     /// Returns the DER certificate pinned by remote invitations.

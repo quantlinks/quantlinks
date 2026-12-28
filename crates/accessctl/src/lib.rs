@@ -33,9 +33,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use net_access::{
-    AccessError, AdminRequest, AdminResponse, CapabilityRule, GrantId, IntegrationCapability,
-    KeyPair, PairingInvitation, PublicKey, ResourceId, ResourceKind, ResourceSelector,
-    RevocationEpoch,
+    AccessError, AdminRequest, AdminResponse, CapabilityRule, EncryptionKeyPair, GrantId,
+    IntegrationCapability, KeyPair, PairingInvitation, PublicKey, ResourceId, ResourceKind,
+    ResourceSelector, RevocationEpoch, ServiceEnrollment,
 };
 use net_keystore::{FileOsStore, KeyClass, KeyStore, SecretBytes, UnlockPolicy};
 use net_local_ipc::{LocalConnection, LocalEndpoint};
@@ -114,6 +114,13 @@ fn read_passphrase(path: &Path) -> Result<SecretBytes, CliError> {
     Ok(SecretBytes::new(trimmed.as_bytes().to_vec()))
 }
 
+fn passphrase_from_str(passphrase: &str) -> Result<SecretBytes, CliError> {
+    if passphrase.len() < 8 {
+        return Err(CliError::from("passphrase must be at least 8 bytes"));
+    }
+    Ok(SecretBytes::new(passphrase.as_bytes().to_vec()))
+}
+
 fn open_store(state_dir: &Path) -> Result<KeyStore<FileOsStore>, CliError> {
     let root = state_dir.join("access").join("owner-keystore");
     let backend = FileOsStore::new(root, OWNER_SERVICE)?;
@@ -140,9 +147,16 @@ fn unlock_owner(
     state_dir: &Path,
     passphrase_file: &Path,
 ) -> Result<(KeyPair, PublicKey), CliError> {
-    let mut store = open_store(state_dir)?;
     let passphrase = read_passphrase(passphrase_file)?;
-    let metadata = store.unlock_key(OWNER_KEY_ID, Some(&passphrase), now_ms())?;
+    unlock_owner_with_passphrase(state_dir, &passphrase)
+}
+
+fn unlock_owner_with_passphrase(
+    state_dir: &Path,
+    passphrase: &SecretBytes,
+) -> Result<(KeyPair, PublicKey), CliError> {
+    let mut store = open_store(state_dir)?;
+    let metadata = store.unlock_key(OWNER_KEY_ID, Some(passphrase), now_ms())?;
     if metadata.class != KeyClass::OwnerAuthority {
         return Err(CliError::from("owner key has the wrong purpose"));
     }
@@ -211,6 +225,76 @@ fn accepted(response: AdminResponse) -> Result<String, CliError> {
         AdminResponse::Accepted { detail } => Ok(detail),
         AdminResponse::Error { message, .. } => Err(CliError(message)),
         other => Ok(serde_json::to_string_pretty(&other)?),
+    }
+}
+
+/// Enrolls a new node-held service encryption key using the owner authority
+/// key and returns the public service record for senders.
+///
+/// # Errors
+///
+/// Returns keystore, signing, key generation, or local IPC failure.
+pub fn enroll_service(
+    state_dir: &Path,
+    passphrase_file: &Path,
+    mailbox: &str,
+) -> Result<String, CliError> {
+    let passphrase = read_passphrase(passphrase_file)?;
+    enroll_service_secret(state_dir, &passphrase, mailbox)
+}
+
+/// Enrolls a service key using an explicit passphrase for the desktop owner UI.
+///
+/// # Errors
+///
+/// Returns keystore, signing, key generation, or local IPC failure.
+pub fn enroll_service_with_passphrase(
+    state_dir: &Path,
+    passphrase: &str,
+    mailbox: &str,
+) -> Result<String, CliError> {
+    let passphrase = passphrase_from_str(passphrase)?;
+    enroll_service_secret(state_dir, &passphrase, mailbox)
+}
+
+fn enroll_service_secret(
+    state_dir: &Path,
+    passphrase: &SecretBytes,
+    mailbox: &str,
+) -> Result<String, CliError> {
+    let (owner, _) = unlock_owner_with_passphrase(state_dir, passphrase)?;
+    let key = EncryptionKeyPair::generate()?;
+    let public_key = key.public_key()?;
+    let key_id = public_key.key_id()?;
+    let enrollment = ServiceEnrollment::create(&owner, mailbox, public_key.clone(), now_secs())?;
+    let detail = accepted(admin_call(
+        state_dir,
+        &AdminRequest::EnrollService {
+            enrollment,
+            private_key: key.encode_secret()?,
+        },
+    )?)?;
+    let service = net_access::ServicePublic {
+        mailbox: mailbox.to_owned(),
+        public_key,
+        key_id,
+    };
+    Ok(format!(
+        "{detail}\n{}",
+        serde_json::to_string_pretty(&service)?
+    ))
+}
+
+/// Lists enrolled node-held service mailboxes and public encryption keys.
+///
+/// # Errors
+///
+/// Returns local IPC or response failure.
+pub fn services(state_dir: &Path) -> Result<String, CliError> {
+    match admin_call(state_dir, &AdminRequest::ListServices)? {
+        AdminResponse::Services { services } => Ok(serde_json::to_string_pretty(&services)?),
+        AdminResponse::Error { message, .. } => Err(CliError(message)),
+        other => Err(CliError::from(format!("unexpected response: {other:?}"))),
     }
 }
 
@@ -330,6 +414,53 @@ pub fn approve(
     grant_specs: &[String],
     lifetime_days: u64,
 ) -> Result<String, CliError> {
+    let passphrase = read_passphrase(passphrase_file)?;
+    approve_secret(
+        state_dir,
+        &passphrase,
+        pending_hex,
+        grant_specs,
+        lifetime_days,
+    )
+}
+
+/// Approves pairing using an explicit passphrase for the desktop owner UI.
+///
+/// # Errors
+///
+/// Returns validation, keystore, signing, or local IPC failure.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "approval mirrors the exact owner-facing pairing decision inputs"
+)]
+pub fn approve_with_passphrase(
+    state_dir: &Path,
+    passphrase: &str,
+    pending_hex: &str,
+    grant_specs: &[String],
+    lifetime_days: u64,
+) -> Result<String, CliError> {
+    let passphrase = passphrase_from_str(passphrase)?;
+    approve_secret(
+        state_dir,
+        &passphrase,
+        pending_hex,
+        grant_specs,
+        lifetime_days,
+    )
+}
+
+#[allow(
+    clippy::too_many_arguments,
+    reason = "approval core names exact owner-facing pairing decision inputs"
+)]
+fn approve_secret(
+    state_dir: &Path,
+    passphrase: &SecretBytes,
+    pending_hex: &str,
+    grant_specs: &[String],
+    lifetime_days: u64,
+) -> Result<String, CliError> {
     let id_bytes = decode_hex(pending_hex)?;
     let id: [u8; 24] = id_bytes
         .try_into()
@@ -346,7 +477,7 @@ pub fn approve(
         AdminResponse::Info { service, owner, .. } => (service, owner),
         other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
     };
-    let (owner, owner_public) = unlock_owner(state_dir, passphrase_file)?;
+    let (owner, owner_public) = unlock_owner_with_passphrase(state_dir, passphrase)?;
     if owner_public != owner_expected {
         return Err(CliError::from("owner key does not match this daemon"));
     }
@@ -409,7 +540,30 @@ pub fn revoke(
     passphrase_file: &Path,
     grant_id: &str,
 ) -> Result<String, CliError> {
-    let (owner, _) = unlock_owner(state_dir, passphrase_file)?;
+    let passphrase = read_passphrase(passphrase_file)?;
+    revoke_secret(state_dir, &passphrase, grant_id)
+}
+
+/// Revokes a grant using an explicit passphrase for the desktop owner UI.
+///
+/// # Errors
+///
+/// Returns keystore, signing, or local IPC failure.
+pub fn revoke_with_passphrase(
+    state_dir: &Path,
+    passphrase: &str,
+    grant_id: &str,
+) -> Result<String, CliError> {
+    let passphrase = passphrase_from_str(passphrase)?;
+    revoke_secret(state_dir, &passphrase, grant_id)
+}
+
+fn revoke_secret(
+    state_dir: &Path,
+    passphrase: &SecretBytes,
+    grant_id: &str,
+) -> Result<String, CliError> {
+    let (owner, _) = unlock_owner_with_passphrase(state_dir, passphrase)?;
     let snapshot = match admin_call(state_dir, &AdminRequest::Snapshot)? {
         AdminResponse::Snapshot { snapshot } => snapshot,
         other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
@@ -449,7 +603,32 @@ pub fn invite(
     endpoint: &str,
     lifetime_secs: u64,
 ) -> Result<String, CliError> {
-    let (owner, _) = unlock_owner(state_dir, passphrase_file)?;
+    let passphrase = read_passphrase(passphrase_file)?;
+    invite_secret(state_dir, &passphrase, endpoint, lifetime_secs)
+}
+
+/// Creates an invitation using an explicit passphrase for the desktop owner UI.
+///
+/// # Errors
+///
+/// Returns keystore, signing, or local IPC failure.
+pub fn invite_with_passphrase(
+    state_dir: &Path,
+    passphrase: &str,
+    endpoint: &str,
+    lifetime_secs: u64,
+) -> Result<String, CliError> {
+    let passphrase = passphrase_from_str(passphrase)?;
+    invite_secret(state_dir, &passphrase, endpoint, lifetime_secs)
+}
+
+fn invite_secret(
+    state_dir: &Path,
+    passphrase: &SecretBytes,
+    endpoint: &str,
+    lifetime_secs: u64,
+) -> Result<String, CliError> {
+    let (owner, _) = unlock_owner_with_passphrase(state_dir, passphrase)?;
     let (service, certificate) = match admin_call(state_dir, &AdminRequest::Info)? {
         AdminResponse::Info {
             service,
@@ -485,6 +664,45 @@ pub fn invitations(state_dir: &Path) -> Result<String, CliError> {
         AdminResponse::Invitations { invitations } => {
             Ok(serde_json::to_string_pretty(&invitations)?)
         }
+        other => Err(CliError::from(format!("unexpected response: {other:?}"))),
+    }
+}
+
+/// Enables the remote QUIC listener on an explicit address.
+///
+/// # Errors
+///
+/// Returns local IPC or response failure.
+pub fn remote_enable(state_dir: &Path, listen: &str) -> Result<String, CliError> {
+    accepted(admin_call(
+        state_dir,
+        &AdminRequest::EnableRemote {
+            listen: listen.to_owned(),
+        },
+    )?)
+}
+
+/// Disables the remote QUIC listener.
+///
+/// # Errors
+///
+/// Returns local IPC or response failure.
+pub fn remote_disable(state_dir: &Path) -> Result<String, CliError> {
+    accepted(admin_call(state_dir, &AdminRequest::DisableRemote)?)
+}
+
+/// Returns whether the remote listener is enabled and its bound address.
+///
+/// # Errors
+///
+/// Returns local IPC or response failure.
+pub fn remote_status(state_dir: &Path) -> Result<String, CliError> {
+    match admin_call(state_dir, &AdminRequest::RemoteStatus)? {
+        AdminResponse::RemoteStatus { enabled, listen } => Ok(format!(
+            "enabled={enabled} listen={}",
+            listen.unwrap_or_default()
+        )),
+        AdminResponse::Error { message, .. } => Err(CliError(message)),
         other => Err(CliError::from(format!("unexpected response: {other:?}"))),
     }
 }
@@ -561,6 +779,14 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "status" => status(&state_dir),
         "pending" => pending(&state_dir),
         "invitations" => invitations(&state_dir),
+        "services" => services(&state_dir),
+        "enroll-service" => enroll_service(
+            &state_dir,
+            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+            positional
+                .first()
+                .ok_or_else(|| CliError::from("enroll-service requires a mailbox"))?,
+        ),
         "remote-enable" => {
             let listen = positional
                 .first()
@@ -620,6 +846,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 #[must_use]
 pub fn usage() -> String {
     String::from(
-        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
+        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
     )
 }

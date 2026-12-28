@@ -5,8 +5,10 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::content::EncryptionKey;
 use crate::error::AccessError;
 use crate::grant::Grant;
+use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
 use crate::pairing::{PairingApproval, PairingInvitation, PairingRequest, PendingPairing};
 use crate::protocol::AccessSnapshot;
 use crate::session::RevocationEpoch;
@@ -59,6 +61,15 @@ pub enum AdminRequest {
     DisableRemote,
     /// Return current listener state.
     RemoteStatus,
+    /// Enroll a node-held service encryption key using an owner-signed record.
+    EnrollService {
+        /// Owner-signed mailbox/public-key binding.
+        enrollment: ServiceEnrollment,
+        /// Private encryption key for daemon-side service-terminated decrypt.
+        private_key: Vec<u8>,
+    },
+    /// List enrolled service mailboxes and public encryption keys.
+    ListServices,
 }
 
 /// Responses from the owner administration endpoint.
@@ -68,9 +79,9 @@ pub enum AdminResponse {
     /// Runtime identity information.
     Info {
         /// Pinned owner authority public key.
-        owner: crate::key::PublicKey,
+        owner: PublicKey,
         /// Pinned integration service public key.
-        service: crate::key::PublicKey,
+        service: PublicKey,
         /// Current revocation epoch.
         revocation_epoch: u64,
         /// Active local control endpoint text.
@@ -106,6 +117,11 @@ pub enum AdminResponse {
         enabled: bool,
         /// Bound address text, when enabled.
         listen: Option<String>,
+    },
+    /// Enrolled node service mailboxes.
+    Services {
+        /// Public service encryption keys only.
+        services: Vec<ServicePublic>,
     },
     /// Request rejected with a stable public category.
     Error {
@@ -176,4 +192,83 @@ impl From<&AccessError> for PairingClientResponse {
             code: crate::protocol::ErrorCode::from(error),
         }
     }
+}
+
+/// Owner-signed enrollment of a node-held service encryption key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServiceEnrollment {
+    /// Bound mailbox and public encryption key.
+    pub mailbox: String,
+    /// Public ML-KEM-1024 key used by senders for service-terminated objects.
+    pub public_key: EncryptionKey,
+    /// Creation time in Unix seconds.
+    pub issued_at: u64,
+    /// Owner authority signature.
+    pub signature: SignatureBytes,
+}
+
+impl ServiceEnrollment {
+    /// Creates an owner-signed service mailbox enrollment.
+    ///
+    /// # Errors
+    ///
+    /// Returns mailbox validation, encoding, or signing failure.
+    pub fn create(
+        owner: &KeyPair,
+        mailbox: impl Into<String>,
+        public_key: EncryptionKey,
+        issued_at: u64,
+    ) -> Result<Self, AccessError> {
+        let mailbox = mailbox.into();
+        validate_mailbox(&mailbox)?;
+        let mut enrollment = Self {
+            mailbox,
+            public_key,
+            issued_at,
+            signature: owner.sign(b"")?,
+        };
+        enrollment.signature = owner.sign(&service_enrollment_bytes(&enrollment)?)?;
+        Ok(enrollment)
+    }
+
+    /// Verifies the owner signature and mailbox bounds.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication or validation failure.
+    pub fn verify(&self, owner: &PublicKey) -> Result<(), AccessError> {
+        validate_mailbox(&self.mailbox)?;
+        verify_signature(owner, &service_enrollment_bytes(self)?, &self.signature)
+    }
+}
+
+fn validate_mailbox(mailbox: &str) -> Result<(), AccessError> {
+    if mailbox.is_empty() || mailbox.len() > 256 || mailbox.chars().any(char::is_control) {
+        return Err(AccessError::Invalid("invalid service mailbox".into()));
+    }
+    Ok(())
+}
+
+fn service_enrollment_bytes(enrollment: &ServiceEnrollment) -> Result<Vec<u8>, AccessError> {
+    const DOMAIN: &[u8] = b"quantlinks.integration.service-enrollment.v1\0";
+    let encoded = serde_json::to_vec(&(
+        &enrollment.mailbox,
+        &enrollment.public_key,
+        enrollment.issued_at,
+    ))?;
+    let mut output = Vec::with_capacity(DOMAIN.len().saturating_add(encoded.len()));
+    output.extend_from_slice(DOMAIN);
+    output.extend_from_slice(&encoded);
+    Ok(output)
+}
+
+/// Public service mailbox metadata shown by the owner CLI/UI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ServicePublic {
+    /// Service mailbox identifier.
+    pub mailbox: String,
+    /// Public encryption key for for senders.
+    pub public_key: EncryptionKey,
+    /// Stable key identifier used in object recipient key wraps.
+    pub key_id: String,
 }

@@ -661,6 +661,20 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
                     capability: IntegrationCapability::ObjectTransfer,
                     resources: vec![ResourceSelector::kind(ResourceKind::Object)],
                 },
+                CapabilityRule {
+                    capability: IntegrationCapability::ServiceRegister,
+                    resources: vec![ResourceSelector::one(
+                        ResourceKind::Service,
+                        net_access::stream::service_resource_id("echo").unwrap(),
+                    )],
+                },
+                CapabilityRule {
+                    capability: IntegrationCapability::ServiceRead,
+                    resources: vec![ResourceSelector::one(
+                        ResourceKind::Service,
+                        net_access::stream::service_resource_id("echo").unwrap(),
+                    )],
+                },
             ],
             now_secs(),
             now_secs() + 3600,
@@ -702,6 +716,28 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
             .unwrap(),
         Response::Resources { .. }
     ));
+    assert!(matches!(
+        control
+            .request(Request::RegisterService {
+                service_id: "echo".into(),
+                mode: net_access::ServiceStreamMode::Echo,
+            })
+            .unwrap(),
+        Response::ServiceRegistered { .. }
+    ));
+    let Response::ServiceTicket { ticket, .. } = control
+        .request(Request::OpenService {
+            service_id: "echo".into(),
+        })
+        .unwrap()
+    else {
+        panic!("expected remote service ticket");
+    };
+    let mut stream = control.open_service_stream(&ticket, &app).unwrap();
+    stream.send(b"remote-live".to_vec()).unwrap();
+    assert_eq!(stream.recv().unwrap(), Some(b"remote-live".to_vec()));
+    stream.close().unwrap();
+    drop(stream);
 
     // Serve a personal encrypted object from the remote node, issue a ticket,
     // revoke the grant, and prove the separate data connection rejects it.
@@ -779,4 +815,149 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
     drop(control);
     drop(pairing);
     drop(daemon);
+}
+
+#[test]
+fn interactive_service_and_service_terminated_delivery_work_end_to_end() {
+    use net_access::{
+        ContentMode, EncryptionKeyPair, ObjectDocument, ObjectMetadata, Recipient, RecipientKey,
+        ServiceEnrollment, ServiceObjectDelivery, ServiceStreamMode,
+    };
+
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let service_key = runtime.service_key().unwrap();
+    let service_encryption = EncryptionKeyPair::generate().unwrap();
+    let service_public = service_encryption.public_key().unwrap();
+    let now = now_secs();
+    let enrollment = ServiceEnrollment::create(&owner, "svc", service_public.clone(), now).unwrap();
+    runtime
+        .enroll_service(
+            &enrollment,
+            &service_encryption.encode_secret().unwrap(),
+            now,
+        )
+        .unwrap();
+    assert_eq!(runtime.list_services().unwrap().len(), 1);
+
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::ServiceRegister,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Service,
+                    net_access::stream::service_resource_id("echo").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ServiceRead,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Service,
+                    net_access::stream::service_resource_id("echo").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ObjectList,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Mailbox,
+                    net_access::ResourceId::new("svc").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ObjectTransfer,
+                resources: vec![ResourceSelector::kind(ResourceKind::Object)],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(service_key.clone()),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+
+    let Response::ServiceRegistered { service_id } = client.request(Request::RegisterService {
+        service_id: "echo".into(),
+        mode: ServiceStreamMode::Echo,
+    }) else {
+        panic!("expected service registration");
+    };
+    assert_eq!(service_id, "echo");
+    let Response::ServiceTicket { ticket, .. } = client.request(Request::OpenService {
+        service_id: "echo".into(),
+    }) else {
+        panic!("expected service ticket");
+    };
+    let data = net_access::local::receive_handoff(&client.stream).unwrap();
+    let mut stream = net_access::local::open_service_stream(data, &ticket, &app).unwrap();
+    stream.send(b"opaque-live-frame".to_vec()).unwrap();
+    assert_eq!(stream.recv().unwrap(), Some(b"opaque-live-frame".to_vec()));
+    stream.close().unwrap();
+    drop(stream);
+
+    let object = ObjectDocument::seal(
+        &KeyPair::generate().unwrap(),
+        Recipient {
+            mode: ContentMode::ServiceTerminated,
+            mailbox: "svc".into(),
+        },
+        &[RecipientKey {
+            key_id: service_public.key_id().unwrap(),
+            key: service_public.clone(),
+        }],
+        ObjectMetadata {
+            filename: "service-note.txt".into(),
+            media_type: "text/plain".into(),
+            length: 7,
+        },
+        b"decoded",
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+    )
+    .unwrap();
+    runtime
+        .service()
+        .lock()
+        .unwrap()
+        .receive_object(object.clone(), now)
+        .unwrap();
+    let delivery_len = u64::try_from(
+        runtime
+            .service()
+            .lock()
+            .unwrap()
+            .object_transfer_bytes(&object.id, now)
+            .unwrap()
+            .len(),
+    )
+    .unwrap();
+    let Response::Objects { objects } = client.request(Request::ListObjects {
+        mailbox: "svc".into(),
+    }) else {
+        panic!("expected object list");
+    };
+    assert_eq!(objects[0].sealed_size, delivery_len);
+    let Response::Ticket { ticket } = client.request(Request::RequestRead {
+        object_id: object.id,
+        mailbox: "svc".into(),
+        offset: 0,
+        length: delivery_len,
+    }) else {
+        panic!("expected ticket");
+    };
+    let data = net_access::local::receive_handoff(&client.stream).unwrap();
+    let delivered = net_access::local::download_range_stream(data, &ticket, &app).unwrap();
+    let delivery: ServiceObjectDelivery = serde_json::from_slice(&delivered).unwrap();
+    delivery.verify(&service_key).unwrap();
+    let opened = delivery.open(&service_key).unwrap();
+    assert_eq!(opened.plaintext, b"decoded");
+    assert_eq!(opened.metadata.filename, "service-note.txt");
+    drop(local);
 }

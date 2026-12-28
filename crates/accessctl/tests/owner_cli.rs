@@ -113,4 +113,19 @@ fn owner_cli_initializes_approves_and_revokes_against_real_daemon() {
             other => panic!("unexpected response {other:?}"),
         };
     assert!(snapshot.revoked.contains(&grant_id));
+
+    // Owner-signed service key enrollment is wired through the CLI and the
+    // daemon exposes only public encryption material for senders.
+    let service_output = net_accessctl::enroll_service(&state_dir, &passphrase, "svc").unwrap();
+    assert!(service_output.contains("enrolled service svc"));
+    let services = net_accessctl::services(&state_dir).unwrap();
+    assert!(services.contains("\"mailbox\": \"svc\""));
+    assert!(services.contains("\"key_id\""));
+    let approved = net_accessctl::enroll_service_with_passphrase(
+        &state_dir,
+        "correct horse battery staple",
+        "svc2",
+    )
+    .unwrap();
+    assert!(approved.contains("enrolled service svc2"));
 }

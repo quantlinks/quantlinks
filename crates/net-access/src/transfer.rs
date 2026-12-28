@@ -515,12 +515,23 @@ impl TicketReplayCache {
     ///
     /// Returns [`AccessError::Authentication`] when the ticket was already used.
     pub fn consume(&mut self, ticket: &VerifiedTicket, now: u64) -> Result<(), AccessError> {
+        self.consume_id(ticket.ticket_id, ticket.expires_at, now)
+    }
+
+    /// Consumes a raw single-use ticket identifier for another signed ticket
+    /// family such as interactive service streams.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication failure when the identifier was already used.
+    pub fn consume_id(
+        &mut self,
+        ticket_id: [u8; 24],
+        expires_at: u64,
+        now: u64,
+    ) -> Result<(), AccessError> {
         self.prune(now);
-        if self
-            .consumed
-            .insert(ticket.ticket_id, ticket.expires_at)
-            .is_some()
-        {
+        if self.consumed.insert(ticket_id, expires_at).is_some() {
             return Err(AccessError::Authentication);
         }
         Ok(())

@@ -770,6 +770,7 @@ export interface NetApiClient {
   ): Promise<SupportAgentBundleInfo>;
   diagnosticProbes(): Promise<DiagnosticProbe[]>;
   shellDiagnostics(): Promise<ShellDiagnostics | null>;
+  ownerAccess(method: string, params?: Record<string, unknown>): Promise<unknown>;
 }
 
 interface BridgeEnvelope {
@@ -1069,6 +1070,12 @@ function clientFromCall(call: ApiCall): NetApiClient {
         throw new Error("shell diagnostics returned an invalid payload");
       }
       return parsed;
+    },
+    ownerAccess: async (method, params = {}) => {
+      if (!window.__TAURI_INTERNALS__) {
+        throw new Error("owner access signing is available in the desktop app");
+      }
+      return window.__TAURI_INTERNALS__.invoke("owner_access_call", { method, params });
     },
   };
 }

@@ -711,7 +711,8 @@ impl WebApiBackend for ShellBackend {
 
     fn shutdown(&self) -> Result<ShutdownResponse, String> {
         let mut steps = Vec::new();
-        match self.call(|client| client.emergency_stop("shutdown from desktop UI", "desktop-shutdown"))
+        match self
+            .call(|client| client.emergency_stop("shutdown from desktop UI", "desktop-shutdown"))
         {
             Ok(response) => steps.extend(response.steps),
             Err(error) => steps.push(format!("emergency_stop={error}")),
@@ -1045,6 +1046,75 @@ fn refresh_tray_connection(app: &tauri::AppHandle, tray_state: &Mutex<TrayConnec
 }
 
 #[tauri::command]
+fn owner_access_call(
+    state: tauri::State<'_, Arc<ShellBackend>>,
+    method: String,
+    params: serde_json::Value,
+) -> Result<String, String> {
+    let state_dir = state.config.state_dir.as_path();
+    let text = |key: &str| -> Result<&str, String> {
+        params
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("missing owner access parameter {key}"))
+    };
+    let result = match method.as_str() {
+        "status" => net_accessctl::status(state_dir),
+        "pending" => net_accessctl::pending(state_dir),
+        "services" => net_accessctl::services(state_dir),
+        "invitations" => net_accessctl::invitations(state_dir),
+        "deny" => net_accessctl::deny(state_dir, text("pendingId")?),
+        "remote-status" => net_accessctl::remote_status(state_dir),
+        "remote-disable" => net_accessctl::remote_disable(state_dir),
+        "remote-enable" => net_accessctl::remote_enable(state_dir, text("listen")?),
+        "approve" => {
+            let grants = params
+                .get("grants")
+                .and_then(serde_json::Value::as_array)
+                .ok_or_else(|| String::from("missing owner access grants"))?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| String::from("invalid grant specification"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let days = params
+                .get("days")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(30);
+            net_accessctl::approve_with_passphrase(
+                state_dir,
+                text("passphrase")?,
+                text("pendingId")?,
+                &grants,
+                days,
+            )
+        }
+        "revoke" => {
+            net_accessctl::revoke_with_passphrase(state_dir, text("passphrase")?, text("grantId")?)
+        }
+        "invite" => net_accessctl::invite_with_passphrase(
+            state_dir,
+            text("passphrase")?,
+            text("endpoint")?,
+            params
+                .get("seconds")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(3600),
+        ),
+        "enroll-service" => net_accessctl::enroll_service_with_passphrase(
+            state_dir,
+            text("passphrase")?,
+            text("mailbox")?,
+        ),
+        _ => Err(net_accessctl::CliError::from("unknown owner access method")),
+    };
+    result.map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 async fn net_api_call(
     app: tauri::AppHandle,
     state: tauri::State<'_, Arc<ShellBackend>>,
@@ -1247,7 +1317,11 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![net_api_call, shell_diagnostics])
+        .invoke_handler(tauri::generate_handler![
+            net_api_call,
+            shell_diagnostics,
+            owner_access_call
+        ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show quantlinks", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
