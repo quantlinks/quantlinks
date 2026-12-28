@@ -3,6 +3,7 @@
 //! Real owner CLI flow against a real daemon: passphrase key custody, pairing
 //! approval, signed grant verification, and owner-signed revocation.
 
+#![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
     clippy::clone_on_ref_ptr,
