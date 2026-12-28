@@ -4,7 +4,8 @@
 
 use net_crypto::aead::{open_record, seal_record};
 use net_crypto::{
-    AeadKey, AwsLcProvider, KemCiphertext, KemKeyPair, KemPublicKey, Nonce, Provider, Suite,
+    AeadKey, AwsLcProvider, KemCiphertext, KemKeyPair, KemPublicKey, KemSecretKey, Nonce, Provider,
+    Suite,
 };
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -107,6 +108,36 @@ impl EncryptionKeyPair {
     #[must_use]
     pub fn key_id(&self) -> &str {
         self.key_id.as_str()
+    }
+
+    /// Serializes the expanded device encryption key for user-only durable
+    /// custody. The returned bytes are secret.
+    ///
+    /// # Errors
+    ///
+    /// Returns an encoding or key-validation error.
+    pub fn encode_secret(&self) -> Result<Vec<u8>, AccessError> {
+        let public = self.inner.public_key().as_bytes().to_vec();
+        let secret = self.inner.secret_key().as_bytes().to_vec();
+        Ok(serde_json::to_vec(&(self.key_id.clone(), secret, public))?)
+    }
+
+    /// Restores a device encryption key from [`EncryptionKeyPair::encode_secret`].
+    ///
+    /// # Errors
+    ///
+    /// Returns a serialization or key-validation failure.
+    pub fn decode_secret(bytes: &[u8]) -> Result<Self, AccessError> {
+        let (key_id, secret, public): (String, Vec<u8>, Vec<u8>) = serde_json::from_slice(bytes)?;
+        let secret_key = KemSecretKey::from_bytes(&secret)?;
+        let public_key = KemPublicKey::from_bytes(&public)?;
+        if key_id != crate::key::hex(&net_crypto::hash::sha384(public_key.as_bytes())?[..16]) {
+            return Err(AccessError::Authentication);
+        }
+        Ok(Self {
+            key_id,
+            inner: KemKeyPair::new(secret_key, public_key),
+        })
     }
 
     /// Returns the public encryption key for a device directory or sender.
