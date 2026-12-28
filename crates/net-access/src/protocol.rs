@@ -4,6 +4,7 @@
 //! transports. Framing is deliberately independent of sockets.
 
 use std::io::{Read, Write};
+use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
@@ -744,15 +745,15 @@ pub fn read_frame<T: for<'de> Deserialize<'de>, R: Read>(reader: &mut R) -> Resu
 /// Server side of an already established transport connection.
 #[derive(Debug)]
 pub struct ServerConnection {
-    service: AccessService,
+    service: Arc<Mutex<AccessService>>,
     connection: Option<Connection>,
 }
 
 impl ServerConnection {
-    /// Creates a connection handler around an owned service. The transport
-    /// serializes access; shared daemon state uses a mutex outside this type.
+    /// Creates a connection handler around shared service state so concurrent
+    /// connections, revocation, and resource changes observe one authority.
     #[must_use]
-    pub fn new(service: AccessService) -> Self {
+    pub fn new(service: Arc<Mutex<AccessService>>) -> Self {
         Self {
             service,
             connection: None,
@@ -766,8 +767,7 @@ impl ServerConnection {
     ///
     /// Returns protocol version, randomness, or signing failure.
     pub fn challenge(&mut self, hello: &ClientHello) -> Result<ServerChallenge, AccessError> {
-        self.service
-            .challenge(hello, net_crypto::random_array::<24>()?)
+        lock_service(&self.service)?.challenge(hello, net_crypto::random_array::<24>()?)
     }
 
     /// Completes the handshake after the client returns its proof.
@@ -783,7 +783,8 @@ impl ServerConnection {
         now: u64,
         lifetime: u64,
     ) -> Result<Welcome, AccessError> {
-        let (connection, welcome) = self.service.open(hello, challenge, proof, now, lifetime)?;
+        let (connection, welcome) =
+            lock_service(&self.service)?.open(hello, challenge, proof, now, lifetime)?;
         self.connection = Some(connection);
         Ok(welcome)
     }
@@ -798,7 +799,7 @@ impl ServerConnection {
             .connection
             .as_mut()
             .ok_or(AccessError::Authentication)?;
-        self.service.dispatch(connection, request, now)
+        lock_service(&self.service)?.dispatch(connection, request, now)
     }
 
     /// Consumes a verified read ticket at the data service boundary.
@@ -811,6 +812,14 @@ impl ServerConnection {
         ticket: &TransferTicket,
         now: u64,
     ) -> Result<crate::VerifiedTicket, AccessError> {
-        self.service.consume_ticket(ticket, now)
+        lock_service(&self.service)?.consume_ticket(ticket, now)
     }
+}
+
+fn lock_service(
+    service: &Arc<Mutex<AccessService>>,
+) -> Result<std::sync::MutexGuard<'_, AccessService>, AccessError> {
+    service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))
 }

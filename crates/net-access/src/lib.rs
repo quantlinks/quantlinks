@@ -18,6 +18,8 @@
     clippy::missing_const_for_fn,
     clippy::needless_pass_by_value,
     clippy::unnested_or_patterns,
+    clippy::std_instead_of_core,
+    clippy::std_instead_of_alloc,
     reason = "items are grouped by API role for readability; safety lints remain enabled"
 )]
 

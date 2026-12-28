@@ -17,6 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex};
 use std::thread;
 
 use net_access::{
@@ -132,7 +133,7 @@ impl Fixture {
 // The server and client share a socket pair through threads. The service is
 // created by the caller because KeyPair deliberately is not cloneable.
 fn connect(
-    service: AccessService,
+    service: Arc<Mutex<AccessService>>,
     app: &KeyPair,
     owner: &KeyPair,
     grant: &Grant,
@@ -189,7 +190,12 @@ fn request(mut client: UnixStream, value: Request) -> Response {
 fn handshake_authorizes_lists_changes_and_secrets() {
     let fixture = Fixture::new();
     let service = fixture.service();
-    let (handle, client) = connect(service, &fixture.app, &fixture.owner, &fixture.grant);
+    let (handle, client) = connect(
+        Arc::new(Mutex::new(service)),
+        &fixture.app,
+        &fixture.owner,
+        &fixture.grant,
+    );
     let listed = request(
         client.try_clone().unwrap(),
         Request::ListResources {
@@ -246,7 +252,12 @@ fn handshake_authorizes_lists_changes_and_secrets() {
 fn object_list_and_read_ticket_are_authorized_and_replay_protected() {
     let fixture = Fixture::new();
     let service = fixture.service();
-    let (handle, client) = connect(service, &fixture.app, &fixture.owner, &fixture.grant);
+    let (handle, client) = connect(
+        Arc::new(Mutex::new(service)),
+        &fixture.app,
+        &fixture.owner,
+        &fixture.grant,
+    );
     let listed = request(
         client.try_clone().unwrap(),
         Request::ListObjects {

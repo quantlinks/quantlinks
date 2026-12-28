@@ -63,5 +63,35 @@ class FilterSarifTests(unittest.TestCase):
             module.filter_sarif({}, set(module.IGNORED_RULES))
 
 
+    def test_cli_writes_a_filtered_copy_when_input_is_read_only(self) -> None:
+        import contextlib
+        import io
+        import sys
+        import tempfile
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as directory:
+            source = pathlib.Path(directory) / "results.sarif"
+            output = pathlib.Path(directory) / "filtered.sarif"
+            source.write_text(
+                '{"runs":[{"tool":{"driver":{"rules":[{"id":"Maintained"}]}}}]}',
+                encoding="utf-8",
+            )
+            source.chmod(0o444)
+            with mock.patch.object(
+                sys,
+                "argv",
+                [
+                    "filter-scorecard-sarif.py",
+                    str(source),
+                    "--output",
+                    str(output),
+                ],
+            ), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(module.main(), 0)
+            self.assertTrue(output.exists())
+            self.assertNotIn("Maintained", output.read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
