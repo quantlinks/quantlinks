@@ -78,6 +78,20 @@ impl KeyPair {
         })
     }
 
+    /// Duplicates the keypair in memory for an owner component that needs the
+    /// same authority for signing and verification services.
+    ///
+    /// # Errors
+    ///
+    /// Returns a provider key-validation failure.
+    pub fn duplicate(&self) -> Result<Self, AccessError> {
+        let secret = net_crypto::SigningKey::from_bytes(self.inner.secret_key().as_bytes())?;
+        let public = net_crypto::VerifyingKey::from_bytes(self.inner.public_key().as_bytes())?;
+        Ok(Self {
+            inner: SignatureKeyPair::new(secret, public),
+        })
+    }
+
     /// Returns the public half.
     #[must_use]
     pub fn public_key(&self) -> PublicKey {

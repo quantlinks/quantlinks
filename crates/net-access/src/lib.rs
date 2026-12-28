@@ -29,8 +29,10 @@ pub mod error;
 pub mod grant;
 pub mod key;
 pub mod pairing;
+pub mod protocol;
 pub mod resource;
 pub mod session;
+pub mod transfer;
 
 pub use capability::{
     CapabilityRule, IntegrationCapability, ResourceId, ResourceKind, ResourceSelector,
@@ -46,8 +48,15 @@ pub use key::{KeyPair, PublicKey, SignatureBytes};
 pub use pairing::{
     PairingApproval, PairingCeremony, PairingRequest, PairingTranscript, authenticating_string,
 };
+pub use protocol::{
+    AccessService, ClientHello, ClientProof, Connection, ErrorCode, Handshake, Request, Response,
+    ServerChallenge, ServerConnection, Welcome, read_frame, write_frame,
+};
 pub use resource::{
     ChangeOutcome, ChangeRequest, ResourceEvent, ResourceRevision, ResourceSchema,
     ResourceSnapshot, ResourceStore, WatchResult,
 };
 pub use session::{Session, SessionAuthority, SessionId};
+pub use transfer::{
+    ObjectStore, ObjectSummary, TicketReplayCache, TransferPurpose, TransferTicket, VerifiedTicket,
+};

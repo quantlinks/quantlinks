@@ -213,6 +213,42 @@ impl SessionAuthority {
         Ok(&record.grant)
     }
 
+    /// Returns the grant behind a live, correctly bound session without
+    /// checking a particular resource. Callers must still authorize every
+    /// returned resource or derived value against the returned grant.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding, expiry, or revocation error.
+    pub fn grant_for(
+        &self,
+        session_id: &SessionId,
+        channel_binding: &[u8; 48],
+        now: u64,
+    ) -> Result<&Grant, AccessError> {
+        let session = self
+            .sessions
+            .get(session_id.as_str())
+            .ok_or(AccessError::Authentication)?;
+        if session.channel_binding != *channel_binding {
+            return Err(AccessError::BindingMismatch);
+        }
+        if now >= session.expires_at {
+            return Err(AccessError::Expired);
+        }
+        let record = self
+            .grants
+            .get(session.grant_id.as_str())
+            .ok_or(AccessError::Authentication)?;
+        if record.revoked {
+            return Err(AccessError::Revoked);
+        }
+        if now >= record.grant.body.expires_at {
+            return Err(AccessError::Expired);
+        }
+        Ok(&record.grant)
+    }
+
     /// Closes one session without affecting its durable grant.
     pub fn close_session(&mut self, session_id: &SessionId) {
         self.sessions.remove(session_id.as_str());
