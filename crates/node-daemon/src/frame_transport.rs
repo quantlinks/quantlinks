@@ -23,7 +23,7 @@ use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::net::{SocketAddr, ToSocketAddrs, UdpSocket};
+use std::net::{Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::{Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -59,10 +59,12 @@ const DEFAULT_UDP_BIND: &str = "0.0.0.0:0";
 const DISCOVERY_MAGIC: &[u8; 4] = b"QLDN";
 /// UDP LAN discovery wire version.
 const DISCOVERY_VERSION: u8 = 1;
-/// UDP LAN discovery broadcast port.
+/// UDP LAN discovery multicast group (administratively scoped IPv4).
+const DISCOVERY_GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 77, 88);
+/// UDP LAN discovery port.
 const DISCOVERY_PORT: u16 = 9_477;
 /// Interval between UDP LAN discovery announcements.
-const DISCOVERY_ANNOUNCE_INTERVAL: Duration = Duration::from_secs(5);
+const DISCOVERY_ANNOUNCE_INTERVAL: Duration = Duration::from_secs(2);
 /// Delay before the higher endpoint initiates a discovered-peer handshake when
 /// the lower endpoint has not already started one (supports one-sided contacts).
 const DISCOVERY_INITIATE_FALLBACK: Duration = Duration::from_secs(5);
@@ -475,7 +477,9 @@ fn transport_worker(
                     if let Ok(packet) = encode_discovery_announce(local, port, &local_id) {
                         let broadcast =
                             SocketAddr::from(([255_u8, 255_u8, 255_u8, 255_u8], DISCOVERY_PORT));
-                        let _sent = discovery.send_to(&packet, broadcast);
+                        let multicast = SocketAddr::from((DISCOVERY_GROUP, DISCOVERY_PORT));
+                        let _broadcast_sent = discovery.send_to(&packet, broadcast);
+                        let _multicast_sent = discovery.send_to(&packet, multicast);
                     }
                 }
                 last_discovery = Instant::now();
@@ -1057,6 +1061,8 @@ fn bind_discovery_socket() -> Option<UdpSocket> {
     socket.bind(&address.into()).ok()?;
     let discovery: UdpSocket = socket.into();
     let _broadcast = discovery.set_broadcast(true);
+    let _loopback = discovery.set_multicast_loop_v4(true);
+    let _joined = discovery.join_multicast_v4(&DISCOVERY_GROUP, &Ipv4Addr::UNSPECIFIED);
     Some(discovery)
 }
 
