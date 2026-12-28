@@ -282,3 +282,24 @@ fn expired_pairing_requests_never_issue_grants_and_denial_is_terminal() {
     assert!(registry.list(140).is_empty());
     assert!(registry.deny(&second.id, 140).is_err());
 }
+
+#[test]
+fn remote_invitations_are_owner_signed_expiring_and_single_use() {
+    let owner = KeyPair::generate().unwrap();
+    let invitation =
+        net_access::PairingInvitation::issue(&owner, "quic://node.example:7443", 100, 60).unwrap();
+    invitation.verify(&owner.public_key(), 110).unwrap();
+    let mut admissions = net_access::InvitationAdmissions::default();
+    admissions
+        .accept(&invitation, &owner.public_key(), 110)
+        .unwrap();
+    assert!(
+        admissions
+            .accept(&invitation, &owner.public_key(), 111)
+            .is_err()
+    );
+    assert!(invitation.verify(&owner.public_key(), 160).is_err());
+    let mut altered = invitation;
+    altered.endpoint.push_str("/evil");
+    assert!(altered.verify(&owner.public_key(), 120).is_err());
+}

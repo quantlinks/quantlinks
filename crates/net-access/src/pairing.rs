@@ -332,3 +332,132 @@ impl PairingRegistry {
         self.pending.retain(|pending| now < pending.expires_at);
     }
 }
+
+/// Signed admission to submit a remote pairing request. It never grants
+/// capabilities; owner approval still produces the grant on the node.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairingInvitation {
+    /// Random single-use identifier.
+    pub id: [u8; 24],
+    /// Pinned owner access public key.
+    pub server: PublicKey,
+    /// Endpoint text interpreted by the remote transport.
+    pub endpoint: String,
+    /// High-entropy admission secret presented with the request.
+    pub secret: [u8; 32],
+    /// Creation time in Unix seconds.
+    pub issued_at: u64,
+    /// Exclusive expiry in Unix seconds.
+    pub expires_at: u64,
+    /// Owner signature over the invitation.
+    pub signature: SignatureBytes,
+}
+
+impl PairingInvitation {
+    /// Creates a short-lived, single-use remote pairing invitation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid endpoint, lifetime, randomness, or
+    /// owner signing failure.
+    pub fn issue(
+        owner: &KeyPair,
+        endpoint: impl Into<String>,
+        issued_at: u64,
+        lifetime: u64,
+    ) -> Result<Self, AccessError> {
+        let endpoint_text = endpoint.into();
+        if endpoint_text.is_empty()
+            || endpoint_text.len() > 512
+            || endpoint_text.chars().any(char::is_control)
+        {
+            return Err(AccessError::Invalid("invalid invitation endpoint".into()));
+        }
+        if lifetime == 0 || lifetime > 3600 {
+            return Err(AccessError::Invalid(
+                "invitation lifetime is outside limits".into(),
+            ));
+        }
+        let mut invitation = Self {
+            id: net_crypto::random_array::<24>()?,
+            server: owner.public_key(),
+            endpoint: endpoint_text,
+            secret: net_crypto::random_array::<32>()?,
+            issued_at,
+            expires_at: issued_at.saturating_add(lifetime),
+            signature: owner.sign(b"")?,
+        };
+        invitation.signature = owner.sign(&invitation_bytes(&invitation)?)?;
+        Ok(invitation)
+    }
+
+    /// Verifies signature, subject-independent fields, and expiry.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authentication, expiry, or validation error.
+    pub fn verify(&self, owner: &PublicKey, now: u64) -> Result<(), AccessError> {
+        if self.server != *owner {
+            return Err(AccessError::Authentication);
+        }
+        if now >= self.expires_at || self.issued_at >= self.expires_at {
+            return Err(AccessError::Expired);
+        }
+        if self.endpoint.is_empty()
+            || self.endpoint.len() > 512
+            || self.endpoint.chars().any(char::is_control)
+        {
+            return Err(AccessError::Invalid("invalid invitation endpoint".into()));
+        }
+        verify_signature(owner, &invitation_bytes(self)?, &self.signature)
+    }
+}
+
+/// One-time admission verifier retained by the node. Expired identifiers are
+/// discarded because expiry already prevents use.
+#[derive(Debug, Default)]
+pub struct InvitationAdmissions {
+    consumed: Vec<[u8; 24]>,
+}
+
+impl InvitationAdmissions {
+    /// Verifies and consumes an invitation. A second use fails even while the
+    /// signed invitation has not expired.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, expiry, or replay failure.
+    pub fn accept(
+        &mut self,
+        invitation: &PairingInvitation,
+        owner: &PublicKey,
+        now: u64,
+    ) -> Result<(), AccessError> {
+        invitation.verify(owner, now)?;
+        if self.consumed.contains(&invitation.id) {
+            return Err(AccessError::Revoked);
+        }
+        if self.consumed.len() >= MAX_PENDING_PAIRINGS.saturating_mul(4) {
+            return Err(AccessError::Invalid(
+                "invitation admissions are full".into(),
+            ));
+        }
+        self.consumed.push(invitation.id);
+        Ok(())
+    }
+}
+
+fn invitation_bytes(invitation: &PairingInvitation) -> Result<Vec<u8>, AccessError> {
+    let unsigned = (
+        invitation.id,
+        &invitation.server,
+        &invitation.endpoint,
+        invitation.secret,
+        invitation.issued_at,
+        invitation.expires_at,
+    );
+    let encoded = serde_json::to_vec(&unsigned)?;
+    let mut message = Vec::from(b"quantlinks.integration.invitation.v1\0");
+    message.extend_from_slice(&encoded);
+    Ok(message)
+}
