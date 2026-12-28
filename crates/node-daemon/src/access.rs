@@ -1216,6 +1216,31 @@ impl AccessRuntime {
         })
     }
 
+    /// Publishes a signed device directory through the local owner endpoint
+    /// after verifying its identity signature and monotonic version.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, stale-version, identity, lock, or storage failure.
+    pub fn publish_device_directory(
+        &self,
+        mailbox: &str,
+        directory: &net_access::DeviceDirectory,
+    ) -> Result<u64, AccessError> {
+        let version = self
+            .service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+            .publish_device_directory_owner(mailbox, directory)?;
+        self.audit(
+            "directory.publish",
+            mailbox,
+            "success",
+            &version.to_string(),
+        )?;
+        Ok(version)
+    }
+
     /// Lists node-enrolled service mailboxes and public encryption keys.
     ///
     /// # Errors

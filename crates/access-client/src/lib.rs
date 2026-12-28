@@ -35,10 +35,11 @@ use std::path::{Path, PathBuf};
 
 use net_access::remote::{RemoteControlClient, RemotePairingClient, RemoteServiceStream};
 use net_access::{
-    AccessError, ChangeOutcome, ChangeRequest, EncryptionKeyPair, Grant, ObjectDocument, ObjectId,
-    OpenedObject, PairingClientRequest, PairingClientResponse, PairingInvitation, PairingRequest,
-    PendingPairing, PublicKey, Request, ResourceId, ResourceKind, ResourceRevision,
-    ResourceSnapshot, Response, ServiceObjectDelivery, TransferTicket,
+    AccessError, ChangeOutcome, ChangeRequest, DeviceDirectory, EncryptionKeyPair, Grant,
+    ObjectDocument, ObjectId, OpenedObject, PairingClientRequest, PairingClientResponse,
+    PairingInvitation, PairingRequest, PendingPairing, PublicKey, Request, ResourceId,
+    ResourceKind, ResourceRevision, ResourceSnapshot, Response, RevocationEpoch,
+    ServiceObjectDelivery, TransferTicket,
 };
 #[cfg(unix)]
 use net_access::{ClientProof, Handshake, ServerChallenge, Welcome};
@@ -117,6 +118,45 @@ impl AccessClient {
             idempotency_key,
         })? {
             Response::Change { outcome } => Ok(outcome),
+            Response::Error { code } => Err(error_for_code(code)),
+            _ => Err(AccessError::Invalid("unexpected response".into())),
+        }
+    }
+
+    /// Reads the latest owner-signed revocation epoch record.
+    pub fn revocation_epoch(&mut self) -> Result<Option<RevocationEpoch>, AccessError> {
+        match self.request(Request::GetRevocationEpoch)? {
+            Response::RevocationEpoch { record } => Ok(record),
+            Response::Error { code } => Err(error_for_code(code)),
+            _ => Err(AccessError::Invalid("unexpected response".into())),
+        }
+    }
+
+    /// Publishes a signed personal device directory.
+    pub fn publish_directory(
+        &mut self,
+        mailbox: &str,
+        directory: &DeviceDirectory,
+    ) -> Result<u64, AccessError> {
+        match self.request(Request::PublishDirectory {
+            mailbox: mailbox.to_owned(),
+            directory: directory.clone(),
+        })? {
+            Response::DirectoryPublished { version } => Ok(version),
+            Response::Error { code } => Err(error_for_code(code)),
+            _ => Err(AccessError::Invalid("unexpected response".into())),
+        }
+    }
+
+    /// Resolves the latest signed personal device directory.
+    pub fn resolve_directory(
+        &mut self,
+        mailbox: &str,
+    ) -> Result<Option<DeviceDirectory>, AccessError> {
+        match self.request(Request::ResolveDirectory {
+            mailbox: mailbox.to_owned(),
+        })? {
+            Response::Directory { directory } => Ok(directory),
             Response::Error { code } => Err(error_for_code(code)),
             _ => Err(AccessError::Invalid("unexpected response".into())),
         }
@@ -608,5 +648,89 @@ pub fn send_object(
         Response::ObjectStored { summary } => Ok(summary),
         Response::Error { code } => Err(error_for_code(code)),
         _ => Err(AccessError::Invalid("unexpected response".into())),
+    }
+}
+
+/// Durable client-side monotonic revocation epoch tracker. Rejects a server
+/// that restores or presents an older signed epoch than already accepted.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RevocationTracker {
+    owner: PublicKey,
+    greatest_epoch: u64,
+}
+
+impl RevocationTracker {
+    /// Creates a tracker pinned to the owner authority key.
+    #[must_use]
+    pub const fn new(owner: PublicKey) -> Self {
+        Self {
+            owner,
+            greatest_epoch: 0,
+        }
+    }
+
+    /// Loads a persisted tracker.
+    ///
+    /// # Errors
+    ///
+    /// Returns parsing or authentication failure.
+    pub fn load(path: &Path) -> Result<Self, AccessError> {
+        let bytes = fs::read(path).map_err(|error| AccessError::Invalid(error.to_string()))?;
+        serde_json::from_slice(&bytes).map_err(AccessError::from)
+    }
+
+    /// Persists the tracker atomically with user-only permissions.
+    ///
+    /// # Errors
+    ///
+    /// Returns serialization or I/O failure.
+    pub fn save(&self, path: &Path) -> Result<(), AccessError> {
+        let bytes = serde_json::to_vec(self)?;
+        let parent = path
+            .parent()
+            .ok_or_else(|| AccessError::Invalid("tracker path has no parent".into()))?;
+        fs::create_dir_all(parent).map_err(|error| AccessError::Invalid(error.to_string()))?;
+        let nonce = net_access::key::hex_bytes_for_platform(&net_crypto::random_array::<8>()?);
+        let temporary = parent.join(format!(".revocation-{nonce}.tmp"));
+        let mut options = OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&temporary)
+            .map_err(|error| AccessError::Invalid(error.to_string()))?;
+        file.write_all(&bytes)
+            .and_then(|()| file.flush())
+            .and_then(|()| file.sync_all())
+            .map_err(|error| AccessError::Invalid(error.to_string()))?;
+        drop(file);
+        fs::rename(&temporary, path).map_err(|error| AccessError::Invalid(error.to_string()))
+    }
+
+    /// Observes a signed epoch. Lower epochs are rejected as rollback; an equal
+    /// epoch is idempotent; a newer epoch advances the tracker.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication, rollback, or validation failure.
+    pub fn observe(&mut self, record: &RevocationEpoch) -> Result<bool, AccessError> {
+        record.verify(&self.owner, 0)?;
+        if record.epoch < self.greatest_epoch {
+            return Err(AccessError::Revoked);
+        }
+        if record.epoch == self.greatest_epoch {
+            return Ok(false);
+        }
+        self.greatest_epoch = record.epoch;
+        Ok(true)
+    }
+
+    /// Returns the greatest accepted epoch.
+    #[must_use]
+    pub const fn greatest_epoch(&self) -> u64 {
+        self.greatest_epoch
     }
 }

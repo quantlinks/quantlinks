@@ -171,6 +171,22 @@ pub enum Request {
         /// Public service identifier.
         service_id: String,
     },
+    /// Publish a signed personal device directory for a mailbox. The sender
+    /// signature is by the personal identity root; the daemon also requires a
+    /// `DirectoryPublish` grant and rejects non-increasing versions.
+    PublishDirectory {
+        /// Personal identity mailbox.
+        mailbox: String,
+        /// Signed device directory.
+        directory: crate::DeviceDirectory,
+    },
+    /// Resolve the latest signed device directory for a mailbox.
+    ResolveDirectory {
+        /// Personal identity mailbox.
+        mailbox: String,
+    },
+    /// Read the latest owner-signed revocation epoch record.
+    GetRevocationEpoch,
     /// Store an encrypted object locally and schedule idempotent delivery to
     /// a destination mesh endpoint. The node needs no content key.
     SendObject {
@@ -230,6 +246,21 @@ pub enum Response {
         /// Summaries without private metadata.
         objects: Vec<ObjectSummary>,
     },
+    /// Device directory accepted.
+    DirectoryPublished {
+        /// Published directory version.
+        version: u64,
+    },
+    /// Latest signed device directory, if any.
+    Directory {
+        /// Published directory.
+        directory: Option<crate::DeviceDirectory>,
+    },
+    /// Latest owner-signed revocation epoch record.
+    RevocationEpoch {
+        /// Signed record, if any revocation has been published.
+        record: Option<crate::RevocationEpoch>,
+    },
     /// Service endpoint registered.
     ServiceRegistered {
         /// Registered identifier.
@@ -286,6 +317,21 @@ pub struct AccessSnapshot {
     /// Registered interactive service endpoints.
     #[serde(default)]
     pub services: Vec<RegisteredService>,
+    /// Published personal device directories keyed by mailbox.
+    #[serde(default)]
+    pub device_directories: Vec<PublishedDirectory>,
+    /// Latest owner-signed revocation epoch record.
+    #[serde(default)]
+    pub revocation_record: Option<crate::RevocationEpoch>,
+}
+
+/// Public published personal device directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublishedDirectory {
+    /// Personal identity mailbox.
+    pub mailbox: String,
+    /// Signed directory.
+    pub directory: crate::DeviceDirectory,
 }
 
 /// Durable public registration of one interactive service endpoint.
@@ -318,6 +364,7 @@ pub struct AccessService {
     objects: ObjectStore,
     service_keys: BTreeMap<String, EncryptionKeyPair>,
     services: BTreeMap<String, RegisteredService>,
+    directories: BTreeMap<String, crate::DeviceDirectory>,
     ticket_replay: crate::transfer::TicketReplayCache,
     boot_epoch: [u8; 24],
     state_file: Option<crate::StateFile>,
@@ -377,6 +424,7 @@ impl AccessService {
             objects,
             service_keys: BTreeMap::new(),
             services: BTreeMap::new(),
+            directories: BTreeMap::new(),
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
@@ -397,6 +445,7 @@ impl AccessService {
             grants,
             revoked,
             revocation_epoch: self.authority.revocation_epoch(),
+            revocation_record: self.authority.revocation_record().cloned(),
             resources: self
                 .provider
                 .as_ref()
@@ -405,6 +454,14 @@ impl AccessService {
             objects: self.objects.export_objects(),
             outbox: self.outbox.clone(),
             services: self.services.values().cloned().collect(),
+            device_directories: self
+                .directories
+                .iter()
+                .map(|(mailbox, directory)| PublishedDirectory {
+                    mailbox: mailbox.clone(),
+                    directory: directory.clone(),
+                })
+                .collect(),
         })
     }
 
@@ -441,6 +498,7 @@ impl AccessService {
         let mut authority = SessionAuthority::new(owner.clone());
         authority.restore_grants(snapshot.grants, &snapshot.revoked, now)?;
         authority.restore_revocation_epoch(snapshot.revocation_epoch)?;
+        authority.restore_revocation_record(snapshot.revocation_record, &owner)?;
         let mut resources = ResourceStore::default();
         resources.import_state(snapshot.resources)?;
         let mut objects = ObjectStore::default();
@@ -460,6 +518,11 @@ impl AccessService {
             crate::stream::validate_service_id(&service.service_id)?;
             service_map.insert(service.service_id.clone(), service);
         }
+        let mut directories = BTreeMap::new();
+        for published in snapshot.device_directories {
+            crate::DeviceDirectory::verify(&published.directory)?;
+            directories.insert(published.mailbox, published.directory);
+        }
         Ok(Self {
             authority,
             owner,
@@ -469,6 +532,7 @@ impl AccessService {
             objects,
             service_keys: BTreeMap::new(),
             services: service_map,
+            directories,
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
@@ -601,6 +665,34 @@ impl AccessService {
     /// Mutable object store used by the daemon's delivery adapter.
     pub fn objects_mut(&mut self) -> &mut ObjectStore {
         &mut self.objects
+    }
+
+    /// Publishes a signed device directory through the local owner endpoint
+    /// without requiring an application grant. Version monotonicity and
+    /// identity binding are still enforced.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, mailbox, stale-version, identity, or persistence error.
+    pub fn publish_device_directory_owner(
+        &mut self,
+        mailbox: &str,
+        directory: &crate::DeviceDirectory,
+    ) -> Result<u64, AccessError> {
+        let _mailbox_id = ResourceId::new(mailbox.to_owned())?;
+        directory.verify()?;
+        if let Some(existing) = self.directories.get(mailbox) {
+            if existing.body.identity != directory.body.identity {
+                return Err(AccessError::Authentication);
+            }
+            if directory.body.version <= existing.body.version {
+                return Err(AccessError::Conflict);
+            }
+        }
+        self.directories
+            .insert(mailbox.to_owned(), directory.clone());
+        self.persist_state()?;
+        Ok(directory.body.version)
     }
 
     /// Installs a node-held service encryption key for a service mailbox. The
@@ -791,6 +883,7 @@ impl AccessService {
                 | Request::SetSecret { .. }
                 | Request::SendObject { .. }
                 | Request::RegisterService { .. }
+                | Request::PublishDirectory { .. }
         );
         let result = match request {
             Request::ListResources { kind } => self.list_resources(connection, kind, now),
@@ -806,6 +899,13 @@ impl AccessService {
             } => self.set_secret(connection, &resource, &field, value, now),
             Request::Watch { kind, after } => self.watch(connection, kind, after, now),
             Request::ListObjects { mailbox } => self.list_objects(connection, &mailbox, now),
+            Request::PublishDirectory { mailbox, directory } => {
+                self.publish_directory(connection, &mailbox, &directory, now)
+            }
+            Request::ResolveDirectory { mailbox } => {
+                self.resolve_directory(connection, &mailbox, now)
+            }
+            Request::GetRevocationEpoch => self.get_revocation_epoch(connection, now),
             Request::RegisterService { service_id, mode } => {
                 self.register_service(connection, &service_id, mode, now)
             }
@@ -830,6 +930,62 @@ impl AccessService {
             self.persist_state()?;
         }
         Ok(result)
+    }
+
+    fn publish_directory(
+        &mut self,
+        connection: &Connection,
+        mailbox: &str,
+        directory: &crate::DeviceDirectory,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        let resource = ResourceId::new(mailbox)?;
+        self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            IntegrationCapability::DirectoryPublish,
+            ResourceKind::Mailbox,
+            &resource,
+            now,
+        )?;
+        directory.verify()?;
+        if let Some(existing) = self.directories.get(mailbox) {
+            if directory.body.version <= existing.body.version {
+                return Err(if directory.body.version < existing.body.version {
+                    AccessError::Revoked
+                } else {
+                    AccessError::Conflict
+                });
+            }
+            if existing.body.identity != directory.body.identity {
+                return Err(AccessError::Authentication);
+            }
+        }
+        self.directories
+            .insert(mailbox.to_owned(), directory.clone());
+        Ok(Response::DirectoryPublished {
+            version: directory.body.version,
+        })
+    }
+
+    fn resolve_directory(
+        &self,
+        connection: &Connection,
+        mailbox: &str,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        let resource = ResourceId::new(mailbox)?;
+        self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            IntegrationCapability::DirectoryResolve,
+            ResourceKind::Mailbox,
+            &resource,
+            now,
+        )?;
+        Ok(Response::Directory {
+            directory: self.directories.get(mailbox).cloned(),
+        })
     }
 
     fn register_service(
@@ -1212,6 +1368,18 @@ impl AccessService {
             }),
         };
         Ok(Response::Watch { result })
+    }
+
+    fn get_revocation_epoch(
+        &self,
+        connection: &Connection,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        self.authority
+            .grant_for(&connection.session_id, &connection.binding, now)?;
+        Ok(Response::RevocationEpoch {
+            record: self.authority.revocation_record().cloned(),
+        })
     }
 
     fn list_objects(

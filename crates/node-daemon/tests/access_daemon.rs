@@ -1125,3 +1125,93 @@ fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
     assert_eq!(mailboxes[0].id.as_str(), "svc");
     drop(local);
 }
+
+#[test]
+fn directory_publication_is_monotonic_and_resolvable_with_revocation_tracking() {
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let now = now_secs();
+    let service_key = runtime.service_key().unwrap();
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::DirectoryPublish,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Mailbox,
+                    net_access::ResourceId::new("alice").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::DirectoryResolve,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Mailbox,
+                    net_access::ResourceId::new("alice").unwrap(),
+                )],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(service_key),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+    let identity = KeyPair::generate().unwrap();
+    let device = net_access::EncryptionKeyPair::generate().unwrap();
+    let entry = net_access::DeviceEntry {
+        device_id: "laptop".into(),
+        encryption_key: device.public_key().unwrap(),
+    };
+    let v1 = net_access::DeviceDirectory::create(&identity, 1, vec![entry.clone()]).unwrap();
+    let Response::DirectoryPublished { version } = client.request(Request::PublishDirectory {
+        mailbox: "alice".into(),
+        directory: v1.clone(),
+    }) else {
+        panic!("expected publication");
+    };
+    assert_eq!(version, 1);
+    let Response::Directory { directory } = client.request(Request::ResolveDirectory {
+        mailbox: "alice".into(),
+    }) else {
+        panic!("expected directory");
+    };
+    assert_eq!(directory.unwrap().body.version, 1);
+    let v2 = net_access::DeviceDirectory::create(&identity, 2, vec![entry]).unwrap();
+    assert!(matches!(
+        client.request(Request::PublishDirectory {
+            mailbox: "alice".into(),
+            directory: v2,
+        }),
+        Response::DirectoryPublished { version: 2 }
+    ));
+    assert!(matches!(
+        client.request(Request::PublishDirectory {
+            mailbox: "alice".into(),
+            directory: v1.clone(),
+        }),
+        Response::Error { .. }
+    ));
+    let epoch = net_access::RevocationEpoch::create(
+        &owner,
+        runtime.revocation_epoch().unwrap().saturating_add(1),
+        vec![grant.id().unwrap()],
+        now,
+    )
+    .unwrap();
+    let Response::RevocationEpoch { record: None } = client.request(Request::GetRevocationEpoch)
+    else {
+        panic!("expected no epoch before revocation");
+    };
+    runtime.apply_revocation_epoch(&epoch, now).unwrap();
+    // A fresh connection cannot read after revocation; direct owner publication
+    // still enforces identity signatures and versions.
+    assert!(runtime.publish_device_directory("alice", &v1).is_err());
+    drop(local);
+}

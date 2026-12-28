@@ -30,12 +30,13 @@
 )]
 
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use net_access::{
-    AccessError, AdminRequest, AdminResponse, CapabilityRule, EncryptionKeyPair, GrantId,
-    IntegrationCapability, KeyPair, PairingInvitation, PublicKey, ResourceId, ResourceKind,
-    ResourceSelector, RevocationEpoch, ServiceEnrollment,
+    AccessError, AdminRequest, AdminResponse, CapabilityRule, DeviceDirectory, DeviceEntry,
+    EncryptionKeyPair, GrantId, IntegrationCapability, KeyPair, PairingInvitation, PublicKey,
+    ResourceId, ResourceKind, ResourceSelector, RevocationEpoch, ServiceEnrollment,
 };
 use net_keystore::{FileOsStore, KeyClass, KeyStore, SecretBytes, UnlockPolicy};
 use net_local_ipc::{LocalConnection, LocalEndpoint};
@@ -290,6 +291,90 @@ fn enroll_service_secret(
     let text = format!("{detail}\n{}", serde_json::to_string_pretty(&service)?);
     emit_public(&text);
     Ok(text)
+}
+
+/// Generates (or loads) an identity root key and device content key, creates a
+/// signed personal device directory, and prints it for trusted distribution.
+///
+/// # Errors
+///
+/// Returns key, file, or signing failure.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "device setup names identity, device outputs, mailbox, and version explicitly"
+)]
+pub fn directory_create(
+    identity_key_file: &Path,
+    device_key_file: &Path,
+    device_id: &str,
+    version: u64,
+) -> Result<String, CliError> {
+    let identity = if identity_key_file.exists() {
+        KeyPair::decode_secret(&fs::read(identity_key_file).map_err(|e| CliError(e.to_string()))?)?
+    } else {
+        let key = KeyPair::generate()?;
+        write_key_file(identity_key_file, &key.encode_secret()?)?;
+        key
+    };
+    let device = if device_key_file.exists() {
+        EncryptionKeyPair::decode_secret(
+            &fs::read(device_key_file).map_err(|e| CliError(e.to_string()))?,
+        )?
+    } else {
+        let key = EncryptionKeyPair::generate()?;
+        write_key_file(device_key_file, &key.encode_secret()?)?;
+        key
+    };
+    let directory = DeviceDirectory::create(
+        &identity,
+        version,
+        vec![DeviceEntry {
+            device_id: device_id.to_owned(),
+            encryption_key: device.public_key()?,
+        }],
+    )?;
+    let text = serde_json::to_string_pretty(&directory)?;
+    emit_public(&text);
+    Ok(text)
+}
+
+/// Publishes a signed directory file to the daemon with owner-endpoint
+/// monotonicity and identity-signature checks.
+///
+/// # Errors
+///
+/// Returns file, verification, or local IPC failure.
+pub fn publish_directory(
+    state_dir: &Path,
+    mailbox: &str,
+    directory_file: &Path,
+) -> Result<String, CliError> {
+    let directory: DeviceDirectory =
+        serde_json::from_slice(&fs::read(directory_file).map_err(|e| CliError(e.to_string()))?)?;
+    directory.verify()?;
+    accepted(admin_call(
+        state_dir,
+        &AdminRequest::PublishDeviceDirectory {
+            mailbox: mailbox.to_owned(),
+            directory,
+        },
+    )?)
+}
+
+fn write_key_file(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| CliError(e.to_string()))?;
+    }
+    let mut options = fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path).map_err(|e| CliError(e.to_string()))?;
+    file.write_all(bytes).map_err(|e| CliError(e.to_string()))?;
+    file.sync_all().map_err(|e| CliError(e.to_string()))
 }
 
 /// Lists enrolled node-held service mailboxes and public encryption keys.
@@ -793,6 +878,37 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "pending" => pending(&state_dir),
         "invitations" => invitations(&state_dir),
         "services" => services(&state_dir),
+        "directory-create" => {
+            directory_create(
+                positional.first().map(Path::new).ok_or_else(|| {
+                    CliError::from("directory-create requires an identity key file")
+                })?,
+                positional
+                    .get(1)
+                    .map(Path::new)
+                    .ok_or_else(|| CliError::from("directory-create requires a device key file"))?,
+                positional
+                    .get(2)
+                    .ok_or_else(|| CliError::from("directory-create requires a device id"))?,
+                positional
+                    .get(3)
+                    .ok_or_else(|| CliError::from("directory-create requires a version"))?
+                    .parse()
+                    .map_err(|_| CliError::from("version must be an integer"))?,
+            )?;
+            Ok(String::new())
+        }
+        "publish-directory" => {
+            publish_directory(
+                &state_dir,
+                positional
+                    .first()
+                    .ok_or_else(|| CliError::from("publish-directory requires a mailbox"))?,
+                Path::new(positional.get(1).ok_or_else(|| {
+                    CliError::from("publish-directory requires a directory file")
+                })?),
+            )
+        }
         "enroll-service" => {
             drop(enroll_service(
                 &state_dir,

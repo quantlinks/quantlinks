@@ -70,6 +70,13 @@ pub enum AdminRequest {
     },
     /// List enrolled service mailboxes and public encryption keys.
     ListServices,
+    /// Publish a signed personal device directory.
+    PublishDeviceDirectory {
+        /// Personal identity mailbox.
+        mailbox: String,
+        /// Signed directory.
+        directory: crate::DeviceDirectory,
+    },
 }
 
 /// Responses from the owner administration endpoint.

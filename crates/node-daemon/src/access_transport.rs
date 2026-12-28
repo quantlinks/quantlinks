@@ -139,6 +139,17 @@ fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminRes
                 message: String::from("service key state is unavailable"),
             },
         },
+        AdminRequest::PublishDeviceDirectory { mailbox, directory } => {
+            match runtime.publish_device_directory(&mailbox, &directory) {
+                Ok(version) => AdminResponse::Accepted {
+                    detail: format!("published directory {mailbox} version {version}"),
+                },
+                Err(error) => AdminResponse::Error {
+                    code: error_code(&error),
+                    message: String::from("device directory was rejected"),
+                },
+            }
+        }
         AdminRequest::ListInvitations => match runtime.list_invitations(now) {
             Ok(invitations) => AdminResponse::Invitations { invitations },
             Err(error) => AdminResponse::Error {
