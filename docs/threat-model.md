@@ -130,6 +130,17 @@ the verification evidence and residual risk for each:
   responder, discovery, observed-address, and forwarding designs remain
   unimplemented; rejected designs and justifications are recorded in
   [ADR 0033](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0033-nat-traversal-low-risk-hardening.md).
+- **Secure DHT discovery and NAT traversal design (ADR 0036):** the staged
+  design requires authenticated, session-bound rendezvous and live relay
+  allocation before same-socket QUIC hole punching, then a networked DHT over
+  authenticated QUIC with short-lived contact-encrypted mailbox blobs instead
+  of plaintext address records. Planned residual risks: DHT nodes can observe
+  lookup keys/timing (availability and metadata exposure), relays can observe
+  endpoint addresses, Sybil/eclipse nodes can degrade discovery availability
+  but not forge signed records, and ML-DSA-87 verification requires per-identity
+  and per-endpoint rate limits against CPU exhaustion. E0/E1 and Profile C/F2F
+  remain excluded and fail closed; no design step relies on trusted DHT
+  routing nodes, peer-reported NAT type, or unauthenticated probing.
 - **Consent-gated telemetry and authenticated ingest (`net-telemetry`,
   `net-telemetry-collector`, `node-daemon`, `quantlinks-telemetry-ingest`):**
   telemetry is disabled by default; enabling private export or public

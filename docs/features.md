@@ -60,9 +60,15 @@ and [Policy and envelopes](policy.md).
 
 ## Network, DNS, and VPN
 
-- **Peer discovery** uses the overlay DHT and local discovery with signed peer
-  bindings and signed service descriptors advertised in each contact's profile
-  (chat, file transfer, hosted share links, media, VPN, and plugin services).
+- **Contact and service discovery** uses signed peer bindings and signed service
+  descriptors advertised in each contact's profile (chat, file transfer, hosted
+  share links, media, VPN, and plugin services). Local peers are found through
+  LAN discovery and configured peers; bounded fast-path rendezvous is
+  coordinated through the local API/CLI. Automated private DHT discovery,
+  same-socket hole punching, and live relay allocation target E2/E3 and are
+  specified in
+  [ADR 0036](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0036-secure-dht-discovery-and-nat-traversal.md); E0/E1
+  keep their parcel, mesh, and relay paths.
 - **VPN** provides a TUN device over authenticated QUIC datagrams with route
   isolation, a kill switch bound to tunnel liveness, and journaled host
   restoration after a crash.
