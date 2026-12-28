@@ -83,9 +83,10 @@ For a self-contained two-node example, see the
   `[store_forward]` in Settings (daemon restart required for messaging
   transport changes).
 - **Contacts:** maintain an address book in **People**, share a
-  `p2p://contact` link, add contacts from links or identifiers, compare a
-  safety number, mark verification locally, block/unblock, jump to Messages
-  with a destination prefilled, and inspect a contact's **Profile** for signed
+  `p2p://contact` link, view your own safety number, add contacts from links or
+  identifiers, compare a contact's safety number, mark verification locally,
+  block/unblock, jump to Messages with a destination prefilled, and inspect a
+  contact's **Profile** for signed
   service descriptors (chat, file transfer, hosted share links, media, VPN,
   plugins) advertised through the peer/DHT layer. **Refresh services** updates
   local and cached descriptors; expired descriptors are hidden. Contacts,

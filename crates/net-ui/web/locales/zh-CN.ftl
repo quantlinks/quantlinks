@@ -576,6 +576,8 @@ safety-calculating = 正在计算安全号码…
 safety-unavailable = 此环境中安全号码不可用。
 safety-local-missing = 比较前请添加本机标识符。
 safety-number-label = 安全号码
+safety-your-number-label = 您的安全号码
+safety-your-number-explainer = 请通过单独渠道分享此号码，以便联系人将其与其联系人卡片上显示的您的安全号码进行核对。它由您的网状网络端点标识符派生，仅作为本地验证辅助。
 safety-number-explainer = 请通过单独的受信任渠道与对方核对此号码。标记已验证仅是本地提醒；不会更改密钥或授予权限。
 contact-label = 联系人 { $name }
 

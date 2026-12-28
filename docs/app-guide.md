@@ -259,9 +259,16 @@ why; re-run the plan after changing inputs. See
 The **Messages** surface lists conversations for contacts and unknown peers.
 Selecting a conversation filters the thread to that peer. **All conversations**
 keeps the mixed inbox, including relayed records. Each row shows presence, a
-last-message preview, time, and an unread count. Opening a conversation marks
-those inbound messages read locally and queues daemon read receipts. Listing
-the inbox does not mark messages read.
+last-message preview, time, and an unread count. Unread messages also appear in
+the navigation badge, the new-message indicator banner, and the window title.
+Opening a visible conversation marks those inbound messages read locally and
+queues daemon read receipts; listing the inbox or leaving a conversation
+collapsed does not mark messages read. Messages are addressed to a contact's
+mesh endpoint identifier when known (falling back to the displayed peer
+identifier), so duplicate display names do not route messages to yourself.
+Presence reports **Online** only when the contact matches a live path event or an
+authenticated mesh-link session, and **Unknown** otherwise; absence of a
+fast-path route is not reported as offline.
 
 The thread groups messages by day and sender, shows timestamps and the
 negotiated delivery state (queued, transmitted, relay queued, received,
@@ -328,7 +335,10 @@ netctl --state-dir "$STATE" --role desktop ingest-message-frames \
 ![Contacts with pairing link, QR code, contact form, and delegation inbox](assets/screenshots/peers-requests.png "Contacts")
 
 **Contacts** shows the peer summary (active peers and connection state)
-and the **Pending delegation inbox**. Each pending card presents an effect
+and the **Pending delegation inbox**. The **People** card displays your own
+safety number beside your pairing link and shows a per-contact safety number on
+each contact card, derived from the mesh endpoint identifier when known so both
+sides can compare the same value. Each pending card presents an effect
 preview rather than a token: what the requester may do (for example read files,
 send media, or publish site updates), the resource scope, and the expiry, plus
 the provenance chain from root session through device/plugin, the granted

@@ -87,10 +87,12 @@ The **Messages** surface is an instant-messenger view organized as one
 collapsible section per contact (and any unknown peer that has exchanged a
 message). Each section contains that contact's complete message history,
 presence/unread summary, reply context, attachments, shared files, and an
-inline composer addressed to that contact. Opening a contact section marks its
-inbound messages read and queues daemon read receipts; the navigation badge
-reflects unread messages across contacts. Search filters messages across all
-contact sections.
+inline composer addressed to that contact. Opening a visible contact section
+marks its inbound messages read and queues daemon read receipts. Unread messages
+appear in the navigation badge, the new-message indicator banner, the window
+title, and each conversation's unread summary; live refresh keeps those
+indicators current even while another field is focused. Search filters messages
+across all contact sections.
 
 The thread groups messages by day and sender, shows timestamps and
 daemon-reported delivery states (`queued`, `transmitted`, `relay_queued`,
@@ -100,8 +102,14 @@ inline file links. Drag and drop files onto the contact's drop zone (or use
 attachments are sent with the next message as `p2p://file` links with progress
 bars, inline image/text previews on the receiving node, and download links.
 Contacts added from a pairing link or QR code carry the mesh endpoint needed
-for file transfer. Per-contact presence is only shown when it can be derived
-from live paths (unknown otherwise).
+for file transfer and for endpoint-addressed messaging. Messages are addressed
+to the contact's endpoint identifier when known (falling back to the displayed
+peer identifier), so two nodes that share the same display name still deliver
+to the intended recipient and replies/receipts resolve back to the contact.
+Per-contact presence is shown as **Online** when the contact's peer identifier
+or mesh endpoint matches a live path event or an authenticated mesh-link
+session; it is **Unknown** otherwise and is never guessed **Offline** merely
+because no fast-path or mesh route exists.
 
 Each composer has a message body, attachment controls, and **Send message**.
 Enter sends; Shift+Enter inserts a newline. A UTF-8 byte counter tracks the
@@ -120,14 +128,20 @@ friendly names. You can share a `p2p://contact` link containing your local
 endpoint identifier and name (with a scannable QR code for one-click pairing),
 or open a pairing link directly (the desktop shell forwards `p2p://` deep links
 into the app) to prefill the contact form, and add a contact from a link or raw
-identifier, compare a SHA-512-derived safety number, mark a contact
-verified/unverified, block/unblock locally, remove it, or jump to Messages with
-the destination prefilled. Contact links are unverified hints and grant no
-capabilities; safety-number verification is a local reminder only. Blocking
-refuses sends from this UI and hides matching labels locally, but is not a
-network-level block. Inbound/outbound message destination lists and history
-labels use contact names when present. Contacts persist in the daemon workspace
-store and reload in the app.
+identifier, view your own SHA-512-derived safety number, compare a contact's
+safety number, mark a contact verified/unverified, block/unblock locally, remove
+it, or jump to Messages with the destination prefilled. Your safety number is
+derived from your identity mesh endpoint identifier when available (otherwise
+your local messaging identifier), and a contact's safety number is derived from
+their saved mesh endpoint identifier when present (otherwise their peer
+identifier), so a contact adding your pairing link sees the same number you
+see. The setup completion card shows the same own safety number beside your
+pairing link. Contact links are unverified hints and grant no capabilities;
+safety-number verification is a local reminder only. Blocking refuses sends
+from this UI and hides matching labels locally, but is not a network-level
+block. Inbound/outbound message destination lists and history labels use
+contact names when present, including messages addressed to a saved mesh
+endpoint. Contacts persist in the daemon workspace store and reload in the app.
 
 Each contact card includes a **Profile** section with a **Signed services**
 list. Advertised descriptors are published by the contact as a namespaced

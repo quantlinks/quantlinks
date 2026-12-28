@@ -54,6 +54,8 @@ test.describe("messages conversations", () => {
     await expect
       .poll(async () => stripIsolation(await page.locator("#nav-messages-unread").getAttribute("aria-label") ?? ""))
       .toMatch(/1 unread/);
+    await expect.poll(() => regionText(page, "#new-message-indicator")).toMatch(/1 unread/);
+    await expect.poll(async () => page.title()).toMatch(/^\(1\) /);
 
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#section-messages-contact-moon")).toHaveCount(1);
@@ -61,6 +63,8 @@ test.describe("messages conversations", () => {
 
     await page.locator("#section-messages-contact-moon > summary").click();
     await expect(page.locator("#nav-messages-unread")).toHaveCount(0);
+    await expect(page.locator("#new-message-indicator")).toHaveClass(/empty/);
+    await expect.poll(async () => page.title()).not.toMatch(/^\(1\) /);
     await expect.poll(() => marked.some((ids) => ids.includes("msg-001"))).toBe(true);
     await expect.poll(() => regionText(page, "#message-status-msg-001")).toContain("Read");
   });
@@ -83,6 +87,41 @@ test.describe("messages conversations", () => {
     await expect(page.locator("#messages-body-moon")).toHaveValue("");
     await expect(page.locator("#main-content")).toContainText("first line");
     await expect(page.locator("#main-content")).toContainText("second line");
+  });
+
+  test("sends to a contact's mesh endpoint and groups the message under that contact", async ({
+    page,
+  }) => {
+    const sent: Array<{ destination?: string | undefined; body?: string | undefined }> = [];
+    await page.route("**/api/send_message", async (route) => {
+      const body: unknown = route.request().postDataJSON();
+      if (typeof body === "object" && body !== null) {
+        sent.push({
+          destination:
+            "destination" in body && typeof body.destination === "string"
+              ? body.destination
+              : undefined,
+          body: "body" in body && typeof body.body === "string" ? body.body : undefined,
+        });
+      }
+      await route.continue();
+    });
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill(
+      "p2p://contact?peer=endpoint-peer&name=Endpoint&endpoint=9a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    );
+    await page.locator("#contact-add-petname").fill("Endpoint");
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    await page.locator("#contact-message-0").click();
+    await expect(page).toHaveURL(/#\/messages$/);
+    await page.locator("#messages-body-endpoint-peer").fill("hello endpoint");
+    await page.locator("#messages-send-endpoint-peer").click();
+    await expect.poll(() => sent.length).toBeGreaterThan(0);
+    expect(sent[0]?.destination).toBe("9a1b2c3d4e5f60718293a4b5c6d7e8f9");
+    await expect(page.locator("#section-messages-contact-endpoint-peer")).toContainText(
+      "hello endpoint",
+    );
   });
 
   test("per-contact drafts survive navigating away and back", async ({ page }) => {

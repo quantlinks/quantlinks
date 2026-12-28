@@ -187,6 +187,7 @@ export interface DiagnosticsSnapshot {
   telemetry_consent?: TelemetryConsentInfo | null;
   support_inbox?: SupportInboxInfo | null;
   telemetry_ingest?: TelemetryIngestInfo | null;
+  mesh_link_sessions?: string[];
 }
 
 export interface TelemetryIngestInfo {

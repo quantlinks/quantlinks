@@ -323,6 +323,7 @@ impl Daemon {
             let endpoint = net_mesh::EndpointId::from_public_key(&public_key)
                 .map_err(|error| DaemonError::Identity(error.to_string()))?;
             state.set_mesh_local_endpoint(endpoint)?;
+            state.set_messaging_local_endpoint(&endpoint.to_string())?;
             if let Some(keypair) = identity.node_signing_keypair(now_ms)? {
                 state.set_mesh_link_identity(keypair)?;
             }

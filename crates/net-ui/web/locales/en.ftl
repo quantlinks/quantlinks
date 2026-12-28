@@ -580,6 +580,8 @@ safety-calculating = Calculating safety number…
 safety-unavailable = Safety number unavailable in this context.
 safety-local-missing = Add a local identifier before comparing.
 safety-number-label = Safety number
+safety-your-number-label = Your safety number
+safety-your-number-explainer = Share this number out of band so a contact can compare it with the safety number shown on their contact card for you. It is derived from your mesh endpoint identifier and is a local verification aid only.
 safety-number-explainer = Compare this number with the other person over a separate trusted channel. Marking verified is a local reminder only; it does not change keys or grant authority.
 contact-label = Contact { $name }
 

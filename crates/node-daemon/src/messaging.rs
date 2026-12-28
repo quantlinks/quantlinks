@@ -118,6 +118,8 @@ impl Default for StoredMessaging {
 pub struct MessagingRuntime {
     /// Local endpoint identifier.
     local_id: String,
+    /// Identity-derived mesh endpoint identifier accepted as a local address.
+    local_endpoint: Option<String>,
     /// Whether this node's local access path is E0-only/constrained.
     auto_e0: bool,
     /// Whether this node is permitted to relay messages for other peers.
@@ -167,6 +169,7 @@ impl MessagingRuntime {
         let reassembler = E0Reassembler::new(MAX_REASSEMBLY_MESSAGES, MAX_REASSEMBLY_BYTES)?;
         let mut runtime = Self {
             local_id: local_id.into(),
+            local_endpoint: None,
             auto_e0,
             relay_enabled: false,
             messages: Vec::new(),
@@ -187,6 +190,21 @@ impl MessagingRuntime {
     #[must_use]
     pub fn local_id(&self) -> &str {
         &self.local_id
+    }
+
+    /// Sets the identity-derived mesh endpoint identifier accepted as a local
+    /// destination alongside the configured display identity.
+    pub fn set_local_endpoint(&mut self, endpoint: Option<String>) {
+        self.local_endpoint = endpoint.map(|value| value.trim().to_ascii_lowercase());
+    }
+
+    /// Returns whether `destination` addresses this node (display id or endpoint).
+    fn is_local_recipient(&self, destination: &str) -> bool {
+        destination == self.local_id
+            || self
+                .local_endpoint
+                .as_deref()
+                .is_some_and(|endpoint| endpoint == destination.to_ascii_lowercase())
     }
 
     /// Updates local identity/access envelope settings and persists them.
@@ -376,7 +394,7 @@ impl MessagingRuntime {
                 "message body must not start with a reserved control prefix",
             )));
         }
-        if destination_name == self.local_id {
+        if self.is_local_recipient(destination_name) {
             let envelope = if self.auto_e0 { "e0" } else { "e3" };
             let now_secs = now_ms.div_ceil(1_000);
             let ttl = Self::resolve_ttl(expires_in_secs, dtn.as_ref());
@@ -570,7 +588,7 @@ impl MessagingRuntime {
         now_ms: u64,
         dtn: &mut Option<DtnRuntime>,
     ) -> Result<(), DaemonError> {
-        if destination.is_empty() || destination.len() > 256 || destination == self.local_id {
+        if destination.is_empty() || destination.len() > 256 {
             return Err(DaemonError::InvalidConfig(String::from(
                 "invalid receipt destination",
             )));
@@ -640,7 +658,7 @@ impl MessagingRuntime {
 
     /// Applies one inbound receipt control message to outbound records.
     fn apply_receipt(&mut self, source: &str, destination: &str, body: &[u8]) {
-        if destination != self.local_id {
+        if !self.is_local_recipient(destination) {
             return;
         }
         let Some(rest) = body.strip_prefix(RECEIPT_PREFIX) else {
@@ -999,7 +1017,7 @@ impl MessagingRuntime {
         let body = String::from_utf8(message.body.clone())
             .map_err(|_| String::from("message body is not UTF-8"))?;
         self.learn_peer_envelope(&source, &inbound_envelope, now_ms);
-        if destination == self.local_id {
+        if self.is_local_recipient(&destination) {
             if !self
                 .messages
                 .iter()

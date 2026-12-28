@@ -476,6 +476,7 @@ message DiagnosticsSnapshot {
   TelemetryConsentInfo telemetry_consent = 17;
   SupportInboxInfo support_inbox = 18;
   TelemetryIngestInfo telemetry_ingest = 19;
+  repeated string mesh_link_sessions = 20;
 }
 
 message TelemetryIngestInfo {

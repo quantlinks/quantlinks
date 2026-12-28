@@ -220,6 +220,12 @@ impl MeshLinkRuntime {
         self.sessions.contains_key(&remote)
     }
 
+    /// Returns the remote endpoint identifiers with active authenticated sessions.
+    #[must_use]
+    pub fn session_endpoints(&self) -> Vec<EndpointId> {
+        self.sessions.keys().copied().collect()
+    }
+
     /// Returns whether an outbound handshake to `remote` is pending.
     #[must_use]
     pub fn has_pending_handshake(&self, remote: EndpointId) -> bool {

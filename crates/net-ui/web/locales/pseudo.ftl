@@ -581,6 +581,8 @@ safety-calculating = ⟦Çålçülåţïñg şåfëţý ñümbër…⟧
 safety-unavailable = ⟦Şåfëţý ñümbër üñåvåïlåblë ïñ ţhïş çöñţëxţ.⟧
 safety-local-missing = ⟦Ådd å löçål ïdëñţïfïër bëförë çömpårïñg.⟧
 safety-number-label = ⟦Şåfëţý ñümbër⟧
+safety-your-number-label = ⟦Ýöür şåfëţý ñümbër⟧
+safety-your-number-explainer = ⟦Şhårë ţhïş ñümbër öüţ öƒ ƀåñđ şö å çöñţåçţ çåñ çömpårë ïţ wïţh ţhë şåfëţý ñümbër şhöwñ öñ ţhëïŕ çöñţåçţ çåŕđ ƒöŕ ýöü. Ïţ ïş đëŕïṽëđ ƒŕöḿ ýöüŕ ɱëşh ëñdpöïñţ ïđëñţïƒïëŕ åñđ ïş å löçål ṽëŕïƒïçåţïöñ åïđ öñlý.⟧
 safety-number-explainer = ⟦Çömpårë ţhïş ñümbër wïţh ţhë öţhër përşöñ övër å şëpåråţë ţrüşţëd çhåññël. Mårkïñg vërïfïëd ïş å löçål rëmïñdër öñlý; ïţ döëş ñöţ çhåñgë këýş ör gråñţ åüţhörïţý.⟧
 contact-label = ⟦Çöñţåçţ ⟧{ $name }
 

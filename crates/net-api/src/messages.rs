@@ -1178,6 +1178,9 @@ pub struct DiagnosticsSnapshot {
     /// Daemon-owned public telemetry ingest service status.
     #[prost(message, optional, tag = "19")]
     pub telemetry_ingest: Option<TelemetryIngestInfo>,
+    /// Active authenticated mesh-link session remote endpoint identifiers.
+    #[prost(string, repeated, tag = "20")]
+    pub mesh_link_sessions: Vec<String>,
 }
 
 /// Public telemetry ingest service status row.
