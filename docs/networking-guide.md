@@ -108,6 +108,13 @@ workflow:
   start outbound constrained resource offers using the same resumable resource
   runtime shown in Diagnostics.
 
+Automated WAN discovery and same-socket hole punching are specified in
+[ADR 0036](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0036-secure-dht-discovery-and-nat-traversal.md) and target
+E2/E3 only. E0/E1 keep parcel, mesh, LAN, configured-peer, and relay
+paths; Profile C and F2F darknet keep discovery/relay fallback disabled. Until
+those stages ship, coordinating rendezvous offers/answers and relay allocations
+remains an explicit operator step over the local API or `netctl`.
+
 ## Envelopes and hard cutoffs
 
 | Envelope | Link rate | MTU | RTT | Transport | Key establishment | Discovery |
@@ -207,7 +214,12 @@ and ALPN `doq`.
   path requests; see [constrained-guide.md](constrained-guide.md).
 
 DHT records are E2+ only. Mutable records are signed with ML-DSA-87 and strict
-monotonic sequence numbers; immutable records are content-addressed. Namespaced
+monotonic sequence numbers; immutable records are content-addressed. The signed
+DHT record and routing-table types in `net-overlay` enforce those limits, but
+the live daemon currently discovers peers through LAN announcements, configured
+peers, and signed service descriptors; networked DHT discovery is specified in
+[ADR 0036](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0036-secure-dht-discovery-and-nat-traversal.md) and is not
+yet connected to a daemon transport loop. Namespaced
 mutable records use `SHA-384("mutable-key" || namespace || publicKey)` so peer
 bindings and signed service catalogs can coexist for one identity. Service
 catalogs advertise bounded descriptors (id, kind, label, locator,

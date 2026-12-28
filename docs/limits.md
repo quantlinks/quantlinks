@@ -28,6 +28,11 @@ stack. Values marked configurable are in the
 
 - QUIC on E0 is rejected; links with RTT > 5 s are rejected; DHT below E2 is
   rejected; per-message capability chains below E2 are rejected.
+- Automated DHT discovery, same-socket hole punching, and live relay fallback
+  are E2/E3 only. E0/E1 use parcel, mesh, LAN, configured-peer, and relay paths;
+  Profile C and F2F darknet keep DHT persistence/announce and relay fallback
+  disabled. See
+  [ADR 0036](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0036-secure-dht-discovery-and-nat-traversal.md).
 - Live interactive media and plugin/TUN workloads are rejected at E0; async
   parcel-budgeted media notes are accepted at E0.
 - Profile C requires E2+, disables 0-RTT, DHT persistence, LAN announce,

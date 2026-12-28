@@ -153,7 +153,7 @@
 <p>See <a href="networking-guide.html">Networking guide</a>, <a href="configuration-guide.html">Configuration guide</a>, and <a href="policy.html">Policy and envelopes</a>.</p>
 <h2 id="network-dns-and-vpn">Network, DNS, and VPN</h2>
 <ul>
-<li><strong>Peer discovery</strong> uses the overlay DHT and local discovery with signed peer bindings and signed service descriptors advertised in each contact&#39;s profile (chat, file transfer, hosted share links, media, VPN, and plugin services).</li>
+<li><strong>Contact and service discovery</strong> uses signed peer bindings and signed service descriptors advertised in each contact&#39;s profile (chat, file transfer, hosted share links, media, VPN, and plugin services). Local peers are found through LAN discovery and configured peers; bounded fast-path rendezvous is coordinated through the local API/CLI. Automated private DHT discovery, same-socket hole punching, and live relay allocation target E2/E3 and are specified in <a href="https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0036-secure-dht-discovery-and-nat-traversal.md">ADR 0036</a>; E0/E1 keep their parcel, mesh, and relay paths.</li>
 <li><strong>VPN</strong> provides a TUN device over authenticated QUIC datagrams with route isolation, a kill switch bound to tunnel liveness, and journaled host restoration after a crash.</li>
 <li><strong>DNS</strong> supports split DNS, per-peer zones, per-tunnel scoped resolvers, and explicit upstreams. The host resolver stays untouched until a tunnel is active, and the leak test checks that resolution stays on the intended path.</li>
 <li><strong>Host firewall and routes</strong> are only programmed while the VPN is enabled and are restored on stop.</li>

@@ -53,7 +53,8 @@ does not offer that row.
 
 | Feature | quantlinks | Tailscale / Headscale | ZeroTier | I2P | Veilid | Syncthing | Rosenpass + WireGuard | Holepunch / Pear |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Mesh VPN / NAT traversal | Yes | Yes | Yes | Partial (overlay, not a host VPN) | Partial (framework routing) | No | Partial (tunnels, not a mesh product) | Partial (P2P sockets, not a VPN) |
+| Mesh VPN / TUN | Yes | Yes | Yes | Partial (overlay, not a host VPN) | Partial (framework routing) | No | Partial (tunnels, not a mesh product) | Partial (P2P sockets, not a VPN) |
+| Automatic WAN NAT traversal / hole punching | Partial (bounded relay rendezvous and UDP probe for known peers; automated discovery pending) | Yes | Yes | Partial (overlay transports, not direct host tunnels) | Partial (framework routing) | Yes (direct + relays) | Partial (WireGuard path only) | Yes (DHT + hole punching) |
 | Self-hostable control plane | Yes (every role is self-hostable) | Partial (Headscale; Tailscale SaaS is default) | Partial (Moons / custom controllers) | Yes | Yes | Yes | Yes | Yes |
 | Post-quantum native (CNSA 2.0 / ML-KEM / ML-DSA) | Yes | No | No | No | No | No | Yes (PQ handshake; WireGuard data plane) | No |
 | Encrypted chat | Yes | No | No | Yes | Partial (build on the framework) | No | No | Partial (build on the runtime) |
@@ -70,6 +71,14 @@ quantlinks does **not** claim Tor- or I2P-grade anonymity. Profile C garlic
 routing has documented residuals and does not provide cover traffic or
 resistance to a global passive observer. See the
 [threat model](threat-model.md).
+
+For automatic WAN traversal, quantlinks currently provides VPN/TUN, local
+network mesh discovery, and bounded relay rendezvous with a single-socket UDP
+probe for peers whose candidates are already coordinated. Automated private
+discovery, same-socket hole punching, and live relay allocation target E2/E3
+and are specified in
+[ADR 0036](https://github.com/quantlinks/quantlinks/blob/main/docs/decisions/0036-secure-dht-discovery-and-nat-traversal.md); E0/E1
+keep their parcel, mesh, and relay paths.
 
 ## Direct P2P overlay and encrypted mesh VPNs
 

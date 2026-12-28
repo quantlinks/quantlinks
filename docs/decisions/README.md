@@ -48,3 +48,4 @@ recorded here as ADRs.
 - [0033 — NAT traversal low-risk hardening and rejected implementations](0033-nat-traversal-low-risk-hardening.md)
 - [0034 — First-run desktop onboarding and docs refresh](0034-first-run-desktop-onboarding-and-docs-refresh.md)
 - [0035 — Selective USWDS alignment for the desktop UI and docs site](0035-uswds-aligned-desktop-and-docs.md)
+- [0036 — Secure DHT discovery and NAT traversal](0036-secure-dht-discovery-and-nat-traversal.md)
