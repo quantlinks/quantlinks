@@ -21,16 +21,30 @@ function contactPresence(
   contact: { peer: string; blocked: boolean },
 ): "online" | "offline" | "unknown" {
   if (contact.blocked) return "offline";
-  if ((state.status?.active_peers ?? 0) === 0) return "offline";
-  const paths = latestPaths(state);
-  if (paths.length === 0) return "unknown";
   const endpoint = (state.contactEndpoints[contact.peer] ?? "").toLowerCase();
   const peer = contact.peer.toLowerCase();
-  const online = paths.some((path) => {
-    const pathPeer = path.peerId.toLowerCase();
-    return pathPeer === peer || (endpoint.length > 0 && pathPeer === endpoint);
-  });
+  const livePeers = [
+    ...latestPaths(state).map((path) => path.peerId.toLowerCase()),
+    ...(state.diagnostics?.mesh_link_sessions ?? []).map((id) => id.toLowerCase()),
+  ];
+  if (livePeers.length === 0) return "unknown";
+  const online = livePeers.some(
+    (livePeer) => livePeer === peer || (endpoint.length > 0 && livePeer === endpoint),
+  );
   return online ? "online" : "unknown";
+}
+
+function canonicalPeer(state: AppState, candidate: string): string {
+  const trimmed = candidate.trim();
+  if (trimmed.length === 0) return candidate;
+  const lower = trimmed.toLowerCase();
+  for (const contact of state.contacts) {
+    if (contact.peer === trimmed) return contact.peer;
+    const endpoint = (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase();
+    if (endpoint.length > 0 && endpoint === lower) return contact.peer;
+    if (contact.peer.toLowerCase() === lower) return contact.peer;
+  }
+  return candidate;
 }
 
 function utf8Bytes(value: string): number {
@@ -41,11 +55,11 @@ function localIdentity(state: AppState): string {
   return state.messages?.local_id || state.status?.local_endpoint_hex || "";
 }
 
-function conversationPeerFor(message: MessageRecord, localId: string): string {
-  if (message.direction === "outbound") return message.destination;
-  if (message.direction === "inbound") return message.source;
-  if (message.source && message.source !== localId) return message.source;
-  return message.destination;
+function conversationPeerFor(state: AppState, message: MessageRecord, localId: string): string {
+  if (message.direction === "outbound") return canonicalPeer(state, message.destination);
+  if (message.direction === "inbound") return canonicalPeer(state, message.source);
+  if (message.source && message.source !== localId) return canonicalPeer(state, message.source);
+  return canonicalPeer(state, message.destination);
 }
 
 function conversationLabel(state: AppState, peer: string): string {
@@ -59,11 +73,17 @@ function peerPresence(state: AppState, peer: string): "online" | "offline" | "un
 }
 
 function visibleMessages(state: AppState): MessageRecord[] {
-  const blockedPeers = new Set(
-    state.contacts.filter((contact) => contact.blocked).map((contact) => contact.peer),
-  );
+  const blockedPeers = new Set<string>();
+  for (const contact of state.contacts) {
+    if (!contact.blocked) continue;
+    blockedPeers.add(contact.peer.toLowerCase());
+    const endpoint = (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase();
+    if (endpoint.length > 0) blockedPeers.add(endpoint);
+  }
   return (state.messages?.messages ?? []).filter(
-    (message) => !blockedPeers.has(message.source) && !blockedPeers.has(message.destination),
+    (message) =>
+      !blockedPeers.has(message.source.toLowerCase()) &&
+      !blockedPeers.has(message.destination.toLowerCase()),
   );
 }
 
@@ -74,24 +94,28 @@ function conversationPeers(state: AppState): string[] {
     if (!contact.blocked) peers.add(contact.peer);
   }
   for (const message of visibleMessages(state)) {
-    const peer = conversationPeerFor(message, localId);
-    if (peer && peer !== localId) peers.add(peer);
+    const peer = conversationPeerFor(state, message, localId);
+    if (peer && peer !== localId) peers.add(canonicalPeer(state, peer));
   }
   return Array.from(peers);
 }
 
 function messagesForConversation(state: AppState, peer: string): MessageRecord[] {
   const localId = localIdentity(state);
+  const canonical = canonicalPeer(state, peer);
   return visibleMessages(state).filter((message) => {
     if (!peer) return true;
-    return conversationPeerFor(message, localId) === peer;
+    return conversationPeerFor(state, message, localId) === canonical;
   });
 }
 
 function unreadMessages(state: AppState, peer: string): MessageRecord[] {
   const lastRead = state.chatLastRead[peer] ?? 0;
   return messagesForConversation(state, peer).filter(
-    (message) => message.direction === "inbound" && message.created_ms > lastRead,
+    (message) =>
+      message.direction === "inbound" &&
+      message.created_ms > lastRead &&
+      !state.chatMarkedIds.includes(message.id),
   );
 }
 
@@ -109,16 +133,21 @@ export function selectConversation(state: AppState, peer: string): void {
   state.chatStickToBottom = true;
 }
 
-export function acknowledgeOpenConversation(state: AppState): string[] {
-  const peer = state.selectedConversation;
+export function acknowledgeOpenConversation(
+  state: AppState,
+  peer = state.selectedConversation,
+): string[] {
   if (!peer) return [];
   const unread = unreadMessages(state, peer);
   if (unread.length === 0) return [];
-  const latest = unread.reduce((max, message) => Math.max(max, message.created_ms), state.chatLastRead[peer] ?? 0);
+  const latest = unread.reduce(
+    (max, message) => Math.max(max, message.created_ms),
+    state.chatLastRead[peer] ?? 0,
+  );
   state.chatLastRead[peer] = latest;
   saveChatLastRead(state.chatLastRead);
   const ids = unread.map((message) => message.id).filter((id) => !state.chatMarkedIds.includes(id));
-  state.chatMarkedIds = [...state.chatMarkedIds, ...ids];
+  state.chatMarkedIds = Array.from(new Set([...state.chatMarkedIds, ...ids])).slice(-2048);
   return ids;
 }
 
@@ -609,7 +638,10 @@ function renderMessage(
 ): HTMLElement {
   const { i18n, state } = ctx;
   const outbound = message.direction === "outbound";
-  const peerId = outbound ? message.destination : message.source || message.destination;
+  const peerId = canonicalPeer(
+    state,
+    outbound ? message.destination : message.source || message.destination,
+  );
   const peerName = conversationLabel(state, peerId) || i18n.t("chat-your-peer");
   const sender = outbound ? `${i18n.t("chat-you")} → ${peerName}` : peerName;
   const { reply, text } = splitReply(message.body, state.messageReplies[message.id]);
@@ -760,7 +792,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     const replyTarget = state.messageReplyToId
       ? visibleMessages(state).find((message) => message.id === state.messageReplyToId)
       : undefined;
-    if (replyTarget && conversationPeerFor(replyTarget, localIdentity(state)) === peer) {
+    if (replyTarget && conversationPeerFor(state, replyTarget, localIdentity(state)) === peer) {
       const excerpt = (state.messageReplies[replyTarget.id] ?? replyTarget.body)
         .replace(/^>\s?.*$/gm, "")
         .trim()
@@ -971,6 +1003,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
           const endpoint = /^[0-9a-f]{32}$/.test(target)
             ? target
             : (state.contactEndpoints[target] ?? "");
+          const messageDestination = endpoint.length > 0 ? endpoint : target;
           if (readyAttachments.length > 0 && endpoint.length === 0) {
             throw new Error(i18n.t("chat-file-endpoint-missing"));
           }
@@ -1024,7 +1057,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
           let response: SendMessageResponse;
           try {
             response = await client.sendMessage(
-              target,
+              messageDestination,
               outgoing,
               Number.isFinite(expires) && expires > 0 ? expires : 0,
             );
@@ -1054,7 +1087,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
               id: response.message_id,
               direction: "outbound",
               source: response.local_id || state.messages.local_id,
-              destination: target,
+              destination: messageDestination,
               body: outgoing,
               envelope: response.envelope,
               status: response.status,
@@ -1132,11 +1165,12 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       openByDefault: state.selectedConversation === peer,
       children,
     });
+    sectionEl.dataset["contactPeer"] = peer;
     sectionEl.addEventListener("toggle", () => {
       if (!(sectionEl instanceof HTMLDetailsElement) || !sectionEl.open) return;
       state.selectedConversation = peer;
       state.messageDraftDestination = peer;
-      void flushReadReceipts(ctx).then((changed) => {
+      void flushReadReceipts(ctx, peer).then((changed) => {
         if (changed) ctx.rerender();
         return undefined;
       });
@@ -1150,8 +1184,11 @@ export function chatUnreadCount(state: AppState): number {
   return conversationPeers(state).reduce((sum, peer) => sum + unreadMessages(state, peer).length, 0);
 }
 
-export async function flushReadReceipts(ctx: ViewContext): Promise<boolean> {
-  const ids = acknowledgeOpenConversation(ctx.state);
+export async function flushReadReceipts(
+  ctx: ViewContext,
+  peer = ctx.state.selectedConversation,
+): Promise<boolean> {
+  const ids = acknowledgeOpenConversation(ctx.state, peer);
   if (ids.length === 0) return false;
   try {
     await ctx.client.markMessagesRead(ids);

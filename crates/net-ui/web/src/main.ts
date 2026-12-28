@@ -135,6 +135,51 @@ async function shutdownAll(): Promise<void> {
   }
 }
 
+function updateUnreadIndicators(): void {
+  const unread = chatUnreadCount(state);
+  document.title = unread > 0 ? `(${unread}) ${i18n.t("app-title")}` : i18n.t("app-title");
+  const messagesLink = document.querySelector<HTMLAnchorElement>(
+    '.app-nav a[data-route="messages"]',
+  );
+  if (messagesLink) {
+    let badge = messagesLink.querySelector<HTMLElement>("#nav-messages-unread");
+    if (unread > 0) {
+      if (!badge) {
+        badge = el("span", { class: "nav-unread", id: "nav-messages-unread" }, [String(unread)]);
+        messagesLink.append(badge);
+      }
+      badge.textContent = String(unread);
+      badge.setAttribute("aria-label", i18n.t("chat-unread-count", { count: unread }));
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+  const banner = document.getElementById("new-message-indicator");
+  if (banner instanceof HTMLElement) {
+    banner.classList.toggle("empty", unread === 0);
+    banner.replaceChildren();
+    if (unread > 0) {
+      banner.append(
+        el("a", { class: "inline-link", href: "#/messages" }, [
+          `${i18n.t("nav-messages")} · ${i18n.t("chat-unread-count", { count: unread })}`,
+        ]),
+      );
+    }
+  }
+}
+
+async function acknowledgeOpenConversations(ctx: ViewContext): Promise<void> {
+  const peers = Array.from(
+    document.querySelectorAll<HTMLDetailsElement>('details[id^="section-messages-contact-"]'),
+  )
+    .filter((details) => details.open)
+    .map((details) => details.dataset["contactPeer"] ?? "")
+    .filter((peer) => peer.length > 0);
+  if (peers.length === 0) return;
+  const results = await Promise.all(peers.map((peer) => flushReadReceipts(ctx, peer)));
+  if (results.some(Boolean) && currentRoute().route === "messages") render();
+}
+
 function render(): void {
   persistLaunchToken();
   const scrollState = new Map<string, { top: number; left: number }>();
@@ -331,8 +376,15 @@ function render(): void {
   githubLink.target = "_blank";
   githubLink.rel = "noopener noreferrer";
   const rail = el("aside", { class: "app-rail" }, [brand, nav, githubLink]);
+  const newMessageIndicator = el("div", {
+    id: "new-message-indicator",
+    class: chatUnreadCount(state) > 0 ? "new-message-indicator" : "new-message-indicator empty",
+    role: "status",
+    ariaLive: "polite",
+  });
   const workspace = el("div", { class: "app-workspace" }, [
     header,
+    newMessageIndicator,
     notice,
     error,
     main,
@@ -387,11 +439,9 @@ function render(): void {
     const target = document.getElementById(`doc-${docAnchor}`);
     target?.scrollIntoView({ block: "start" });
   }
-  if (route === "messages") {
-    void flushReadReceipts(context).then((changed) => {
-      if (changed && currentRoute().route === "messages") render();
-      return undefined;
-    });
+  updateUnreadIndicators();
+  if (route === "messages" && document.visibilityState === "visible") {
+    void acknowledgeOpenConversations(context);
   }
 }
 
@@ -471,7 +521,7 @@ let liveRefreshErrorActive = false;
 function startLiveRefresh(): void {
   if (liveTimer !== null) return;
   liveTimer = window.setInterval(() => {
-    if (isShutdownInProgress() || document.visibilityState !== "visible") return;
+    if (isShutdownInProgress()) return;
     const composingOnMessages = currentRoute().route === "messages" && isEditableFocus();
     if (state.setupBusy || state.dashboardBusy || (isEditableFocus() && !composingOnMessages)) return;
     void (async () => {
@@ -493,7 +543,10 @@ function startLiveRefresh(): void {
         render();
         return;
       }
-      if (result.changed && (!isEditableFocus() || currentRoute().route === "messages")) render();
+      if (result.changed) {
+        updateUnreadIndicators();
+        if (!isEditableFocus() || currentRoute().route === "messages") render();
+      }
     })();
   }, 5000);
 }

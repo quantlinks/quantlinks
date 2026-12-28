@@ -1450,6 +1450,7 @@ fn sample_diagnostics() -> DiagnosticsSnapshot {
         telemetry_consent: None,
         support_inbox: None,
         telemetry_ingest: None,
+        mesh_link_sessions: Vec::new(),
     }
 }
 

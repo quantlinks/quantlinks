@@ -39,7 +39,7 @@ import {
 } from "./settings";
 import {
   buildContactLink,
-  computeSafetyNumber,
+  computeIdentitySafetyNumber,
   contactLabel,
   contactsFromRecords,
   parseContactLink,
@@ -562,6 +562,8 @@ function serviceKindLabel(i18n: I18n, kind: string): string {
 function renderPeopleCard(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
   const localId = state.messages?.local_id.trim() ?? "";
+  const ownIdentifier =
+    (state.status?.local_endpoint_hex ?? "").trim().toLowerCase() || localId;
   const children: Array<Node | string | null | undefined> = [
     el("p", { class: "intro" }, [i18n.t("people-intro")]),
   ];
@@ -611,6 +613,30 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
   } else {
     children.push(el("p", { class: "explainer" }, [i18n.t("people-link-unavailable")]));
   }
+
+  const ownSafety = el("code", {
+    class: "safety-number",
+    id: "own-safety-number",
+    data: { safetyPeer: ownIdentifier },
+  }, [i18n.t("safety-calculating")]);
+  if (ownIdentifier.length > 0) {
+    void (async () => {
+      try {
+        ownSafety.textContent = await computeIdentitySafetyNumber(ownIdentifier);
+      } catch {
+        ownSafety.textContent = i18n.t("safety-unavailable");
+      }
+    })();
+  } else {
+    ownSafety.textContent = i18n.t("safety-local-missing");
+  }
+  children.push(
+    el("div", { class: "contact-safety-block", id: "own-safety-block" }, [
+      el("p", { class: "safety-label" }, [i18n.t("safety-your-number-label")]),
+      ownSafety,
+      el("p", { class: "explainer" }, [i18n.t("safety-your-number-explainer")]),
+    ]),
+  );
 
   const linkInput = el("input", {
     id: "contact-add-input",
@@ -886,22 +912,20 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       });
       profile.append(el("div", { class: "action-row" }, [refreshServices]));
       article.append(profile);
+      const contactIdentifier =
+        (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase() || contact.peer;
       const safety = el("code", {
         class: "safety-number",
         id: `contact-safety-${index}`,
-        data: { safetyPeer: contact.peer },
+        data: { safetyPeer: contactIdentifier },
       }, [i18n.t("safety-calculating")]);
-      if (localId.length > 0) {
-        void (async () => {
-          try {
-            safety.textContent = await computeSafetyNumber(localId, contact.peer);
-          } catch {
-            safety.textContent = i18n.t("safety-unavailable");
-          }
-        })();
-      } else {
-        safety.textContent = i18n.t("safety-local-missing");
-      }
+      void (async () => {
+        try {
+          safety.textContent = await computeIdentitySafetyNumber(contactIdentifier);
+        } catch {
+          safety.textContent = i18n.t("safety-unavailable");
+        }
+      })();
       article.append(
         el("p", { class: "safety-label" }, [i18n.t("safety-number-label")]),
         safety,

@@ -1255,6 +1255,11 @@ impl WorkloadServices {
         self.messaging.configure(local_id, auto_e0, relay_enabled)
     }
 
+    /// Configures the identity-derived local mesh endpoint accepted by messaging.
+    pub fn set_messaging_local_endpoint(&mut self, endpoint: Option<String>) {
+        self.messaging.set_local_endpoint(endpoint);
+    }
+
     /// Sends one message through the live messaging runtime.
     ///
     /// # Errors

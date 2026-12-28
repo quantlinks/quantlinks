@@ -1405,6 +1405,14 @@ impl DaemonState {
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?
             .statuses();
+        let mesh_link_sessions = self
+            .mesh_links
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("mesh-link lock poisoned")))?
+            .session_endpoints()
+            .into_iter()
+            .map(|endpoint| endpoint.to_string())
+            .collect();
         let service_snapshot = self.service_snapshot().ok();
         let update_summary = self.update_diagnostics()?;
         let transport_status = self.frame_transport_status();
@@ -1763,6 +1771,7 @@ impl DaemonState {
                 accepted: status.accepted,
                 rejected: status.rejected,
             }),
+            mesh_link_sessions,
         })
     }
 
@@ -1998,6 +2007,19 @@ impl DaemonState {
             .map_err(|_| DaemonError::Operation(String::from("mesh binding lock poisoned")))?;
         mesh.set_local_endpoint(endpoint)
             .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Configures the identity-derived mesh endpoint accepted as a local
+    /// messaging destination alongside the display identity.
+    ///
+    /// # Errors
+    ///
+    /// Returns a service operation or lock error.
+    pub fn set_messaging_local_endpoint(&self, endpoint: &str) -> Result<(), DaemonError> {
+        self.with_services(|services| {
+            services.set_messaging_local_endpoint(Some(endpoint.to_string()));
+            Ok(())
+        })
     }
 
     /// Starts an authenticated mesh link handshake to `destination` and queues
@@ -4206,6 +4228,11 @@ impl ApiStateSource for DaemonState {
                 if !path.destination.is_empty() {
                     peers.insert(path.destination);
                 }
+            }
+        }
+        if let Ok(links) = self.mesh_links.lock() {
+            for endpoint in links.session_endpoints() {
+                peers.insert(endpoint.to_string());
             }
         }
         let active_peers = u32::try_from(peers.len()).unwrap_or(u32::MAX);

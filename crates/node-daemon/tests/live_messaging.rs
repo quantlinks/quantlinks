@@ -330,6 +330,63 @@ fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
 }
 
 #[test]
+fn endpoint_addressed_messages_deliver_between_duplicate_display_ids() {
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
+    let first_dir = temp_dir("sameid-a");
+    let second_dir = temp_dir("sameid-b");
+    let first_port = free_udp_port();
+    let second_port = free_udp_port();
+    let first_peer = identity_for_seed(71).1;
+    let second_peer = identity_for_seed(72).1;
+    let first = start_udp_daemon(
+        &first_dir,
+        "desktop",
+        None,
+        71,
+        first_port,
+        &[(second_port, 72)],
+        false,
+    );
+    let second = start_udp_daemon(
+        &second_dir,
+        "desktop",
+        None,
+        72,
+        second_port,
+        &[(first_port, 71)],
+        false,
+    );
+    let (first_server, first_ep) = bind_local(&first, &first_dir, "first");
+    let (second_server, second_ep) = bind_local(&second, &second_dir, "second");
+
+    let body = "endpoint-addressed message with duplicate display ids";
+    let sent = send_via_ipc(&first_server, &first, &first_ep, &second_peer, body);
+    assert_eq!(sent.local_id, "desktop");
+    let received = wait_for_inbox(&second_server, &second, &second_ep, body);
+    assert_eq!(received.source, "desktop");
+    assert_eq!(received.destination, second_peer);
+    let diagnostics = second
+        .state()
+        .diagnostics_snapshot()
+        .expect("diagnostics snapshot");
+    assert!(
+        diagnostics
+            .mesh_link_sessions
+            .iter()
+            .any(|endpoint| endpoint == &first_peer),
+        "active mesh-link sessions should expose peer endpoints: {:?}",
+        diagnostics.mesh_link_sessions
+    );
+
+    drop(first_server);
+    drop(second_server);
+    drop(first);
+    drop(second);
+    drop(std::fs::remove_dir_all(&first_dir));
+    drop(std::fs::remove_dir_all(&second_dir));
+}
+
+#[test]
 fn automatic_udp_relay_converts_e0_to_e3_and_e3_to_e0() {
     let _guard = UDP_PORT_LOCK.lock().unwrap();
     let moon_dir = temp_dir("urm");

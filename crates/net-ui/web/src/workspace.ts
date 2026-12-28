@@ -640,15 +640,7 @@ export function contactLabel(contacts: Contact[], peer: string): string {
  * The number is a local verification aid only; marking a contact verified does
  * not alter cryptographic trust or capability authorization.
  */
-export async function computeSafetyNumber(peerA: string, peerB: string): Promise<string> {
-  const sorted = [peerA.trim(), peerB.trim()].sort();
-  const a = sorted[0] ?? "";
-  const b = sorted[1] ?? "";
-  const material = new TextEncoder().encode(
-    `quantlinks.contact.safety-number.v1\n${a.length}:${a}\n${b.length}:${b}\n`,
-  );
-  const digest = await globalThis.crypto.subtle.digest("SHA-512", material);
-  const bytes = new Uint8Array(digest);
+function formatSafetyNumber(bytes: Uint8Array): string {
   const groups: string[] = [];
   for (let index = 0; index < 12; index += 1) {
     const offset = index * 4;
@@ -661,6 +653,33 @@ export async function computeSafetyNumber(peerA: string, peerB: string): Promise
     groups.push(String(value).padStart(5, "0"));
   }
   return groups.join(" ");
+}
+
+export async function computeSafetyNumber(peerA: string, peerB: string): Promise<string> {
+  const sorted = [peerA.trim(), peerB.trim()].sort();
+  const a = sorted[0] ?? "";
+  const b = sorted[1] ?? "";
+  const material = new TextEncoder().encode(
+    `quantlinks.contact.safety-number.v1\n${a.length}:${a}\n${b.length}:${b}\n`,
+  );
+  const digest = await globalThis.crypto.subtle.digest("SHA-512", material);
+  return formatSafetyNumber(new Uint8Array(digest));
+}
+
+/**
+ * Derives a per-identity safety number so each side can view and compare their
+ * own number with the number shown on the other side's contact card.
+ *
+ * Prefer the identity-derived mesh endpoint when known so display-name
+ * collisions cannot produce the same safety number for different nodes.
+ */
+export async function computeIdentitySafetyNumber(identifier: string): Promise<string> {
+  const normalized = identifier.trim();
+  const material = new TextEncoder().encode(
+    `quantlinks.identity.safety-number.v1\n${normalized.length}:${normalized}\n`,
+  );
+  const digest = await globalThis.crypto.subtle.digest("SHA-512", material);
+  return formatSafetyNumber(new Uint8Array(digest));
 }
 
 export function shortPeerIdentifier(peer: string): string {

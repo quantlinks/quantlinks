@@ -21,7 +21,12 @@ import {
 } from "./onboarding";
 import { renderQrSvg } from "./qr";
 import { PRESETS, derivedConnectionKind } from "./state";
-import { buildContactLink, saveSetupDismissed, workspaceIdempotencyKey } from "./workspace";
+import {
+  buildContactLink,
+  computeIdentitySafetyNumber,
+  saveSetupDismissed,
+  workspaceIdempotencyKey,
+} from "./workspace";
 import type { ViewContext } from "./views";
 
 let identityAdvancedOpen = false;
@@ -589,6 +594,31 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     } else {
       inviteWrap.append(el("p", { class: "empty" }, [i18n.t("people-link-unavailable")]));
     }
+    const ownIdentifier =
+      (state.status?.local_endpoint_hex ?? "").trim().toLowerCase() || localId;
+    const ownSafety = el("code", {
+      class: "safety-number",
+      id: "setup-own-safety-number",
+      data: { safetyPeer: ownIdentifier },
+    }, [i18n.t("safety-calculating")]);
+    if (ownIdentifier.length > 0) {
+      void (async () => {
+        try {
+          ownSafety.textContent = await computeIdentitySafetyNumber(ownIdentifier);
+        } catch {
+          ownSafety.textContent = i18n.t("safety-unavailable");
+        }
+      })();
+    } else {
+      ownSafety.textContent = i18n.t("safety-local-missing");
+    }
+    inviteWrap.append(
+      el("div", { class: "contact-safety-block", id: "setup-own-safety-block" }, [
+        el("p", { class: "safety-label" }, [i18n.t("safety-your-number-label")]),
+        ownSafety,
+        el("p", { class: "explainer" }, [i18n.t("safety-your-number-explainer")]),
+      ]),
+    );
     const connection = derivedConnectionKind(state);
     const metrics = state.status
       ? [

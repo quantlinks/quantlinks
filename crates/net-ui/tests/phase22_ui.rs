@@ -553,6 +553,7 @@ impl WebApiBackend for MockBackend {
             telemetry_consent: None,
             support_inbox: None,
             telemetry_ingest: None,
+            mesh_link_sessions: Vec::new(),
         })
     }
 

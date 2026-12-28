@@ -1015,6 +1015,7 @@ function handleApi(req, res) {
             { session_id: "fp-001", path: "direct", remote: "198.51.100.20:4433", peer_key_prefix: "aa", tun_attached: true, tun_mtu: 1380, datagrams_to_quic: 128, datagrams_from_quic: 145 },
             { session_id: "fp-002", path: "relay", remote: "relay.example:9443", peer_key_prefix: "bb", tun_attached: false, tun_mtu: 1400, datagrams_to_quic: 42, datagrams_from_quic: 48 },
           ],
+          mesh_link_sessions: [],
           logs: logs.lines,
           qlog_retained_records: 3,
           qlog_retained_bytes: 512,

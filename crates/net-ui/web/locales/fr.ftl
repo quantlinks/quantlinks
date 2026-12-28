@@ -581,6 +581,8 @@ safety-calculating = Calcul du numéro de sécurité…
 safety-unavailable = Numéro de sécurité indisponible dans ce contexte.
 safety-local-missing = Ajoutez un identifiant local avant de comparer.
 safety-number-label = Numéro de sécurité
+safety-your-number-label = Votre numéro de sécurité
+safety-your-number-explainer = Partagez ce numéro par un canal séparé pour qu’un contact puisse le comparer au numéro de sécurité affiché sur sa fiche de contact pour vous. Il est dérivé de votre identifiant de point de terminaison de maillage et n’est qu’une aide locale à la vérification.
 safety-number-explainer = Comparez ce numéro avec l'autre personne via un canal de confiance séparé. Le marquage vérifié n'est qu'un rappel local ; il ne change pas les clés ni n'accorde d'autorité.
 contact-label = Contact { $name }
 

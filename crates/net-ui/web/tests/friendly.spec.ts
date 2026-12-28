@@ -52,6 +52,10 @@ test.describe("friendly control-plane workspace", () => {
       /^(?:\d{5} ){11}\d{5}$/,
       { timeout: 5000 },
     );
+    await expect(page.locator("#own-safety-number")).toHaveText(
+      /^(?:\d{5} ){11}\d{5}$/,
+      { timeout: 5000 },
+    );
 
     await page.locator("#contact-verify-0").click();
     await expect(card).toContainText("Verified");
@@ -92,6 +96,56 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-remove-0").click();
     await expect(page.locator(".contact-card")).toHaveCount(0);
     await expect(page.locator("#notice-region")).toContainText(/Contact removed/i);
+  });
+
+  test("own safety number matches the contact card for a pairing link with our endpoint", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    const own = stripIsolation(await page.locator("#own-safety-number").innerText());
+    expect(own).toMatch(/^(?:\d{5} ){11}\d{5}$/);
+    await page.locator("#contact-add-input").fill(
+      "p2p://contact?peer=mirror-peer&name=Mirror&endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+    );
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#contact-safety-0")).toHaveText(own, { timeout: 5000 });
+  });
+
+  test("presence uses authenticated mesh-link sessions and never guesses offline", async ({ page }) => {
+    await page.route("**/api/status", async (route) => {
+      const response = await route.fetch();
+      const payload: unknown = await response.json();
+      if (typeof payload === "object" && payload !== null && "result" in payload) {
+        const result = payload.result;
+        if (typeof result === "object" && result !== null && "active_peers" in result) {
+          result.active_peers = 0;
+        }
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await page.route("**/api/diagnostics", async (route) => {
+      const response = await route.fetch();
+      const payload: unknown = await response.json();
+      if (typeof payload === "object" && payload !== null && "result" in payload) {
+        const result = payload.result;
+        if (typeof result === "object" && result !== null) {
+          if ("fast_path_sessions" in result) result.fast_path_sessions = [];
+          if ("mesh_paths" in result) result.mesh_paths = [];
+          if ("mesh_link_sessions" in result) {
+            result.mesh_link_sessions = ["9a1b2c3d4e5f60718293a4b5c6d7e8f9"];
+          }
+        }
+      }
+      await route.fulfill({ response, json: payload });
+    });
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill(
+      "p2p://contact?peer=session-peer&name=Session&endpoint=9a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    );
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    await expect(page.locator("#contact-safety-0")).toHaveText(/^\d{5}/, { timeout: 5000 });
+    await page.locator('.app-nav a[data-route="messages"]').click();
+    await expect(page.locator("#section-messages-contact-session-peer")).toContainText("Online");
+    await expect(page.locator("#section-messages-contact-session-peer")).not.toContainText("Offline");
   });
 
   test("contact profiles show signed service descriptors and refresh them", async ({ page }) => {

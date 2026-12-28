@@ -875,6 +875,9 @@ export function activePeerCount(state: AppState): number {
   for (const path of state.diagnostics?.mesh_paths ?? []) {
     if (path.destination.length > 0) peers.add(path.destination);
   }
+  for (const endpoint of state.diagnostics?.mesh_link_sessions ?? []) {
+    if (endpoint.length > 0) peers.add(endpoint);
+  }
   return peers.size;
 }
 
