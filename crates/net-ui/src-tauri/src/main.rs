@@ -1079,11 +1079,12 @@ fn run_owner_cli(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let passphrase_path = if let Some(passphrase) = passphrase {
-        let nonce = SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_nanos())
-            .unwrap_or(0);
-        let path = state_dir.join(format!(".owner-request-{}-{nonce}.txt", std::process::id()));
+        static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let counter = REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = state_dir.join(format!(
+            ".owner-request-{}-{counter}.txt",
+            std::process::id()
+        ));
         let mut options = std::fs::OpenOptions::new();
         options.create_new(true).write(true);
         #[cfg(unix)]
