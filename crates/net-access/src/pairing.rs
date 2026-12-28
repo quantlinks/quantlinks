@@ -50,7 +50,7 @@ pub struct PairingApproval {
 
 /// Server-side pairing ceremony. The SAS is never secret; it detects an
 /// altered transcript when compared through the owner's trusted surface.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairingCeremony {
     /// Transcript to display and confirm.
     pub transcript: PairingTranscript,
@@ -194,5 +194,141 @@ impl PairingRequest {
             client,
             nonce,
         })
+    }
+}
+
+/// Maximum pending pairing requests retained by owner-side state.
+pub const MAX_PENDING_PAIRINGS: usize = 128;
+/// Maximum lifetime of an unapproved request.
+pub const MAX_PENDING_PAIRING_SECS: u64 = 10 * 60;
+
+/// A bounded, expiring request waiting for the owner's decision. Holding one
+/// grants no capability and never authorizes a control connection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingPairing {
+    /// Random pending identifier used only by the owner surface.
+    pub id: [u8; 24],
+    /// Display label supplied by the unauthenticated client.
+    pub label: String,
+    /// Transcript and authenticating string the owner compares.
+    pub ceremony: PairingCeremony,
+    /// Exclusive expiry in Unix seconds.
+    pub expires_at: u64,
+}
+
+/// Owner-side pending pairing queue. It contains no private keys and caps both
+/// request count and lifetime. Approval consumes the request atomically.
+#[derive(Debug, Default)]
+pub struct PairingRegistry {
+    pending: Vec<PendingPairing>,
+}
+
+impl PairingRegistry {
+    /// Submits a pairing request for owner review. The queue is bounded and
+    /// expired requests are removed first.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid label, full queue, or randomness.
+    pub fn submit(
+        &mut self,
+        server: &PublicKey,
+        request: &PairingRequest,
+        now: u64,
+        lifetime: u64,
+    ) -> Result<PendingPairing, AccessError> {
+        self.expire(now);
+        if self.pending.len() >= MAX_PENDING_PAIRINGS {
+            return Err(AccessError::Invalid(
+                "too many pending pairing requests".into(),
+            ));
+        }
+        if lifetime == 0 || lifetime > MAX_PENDING_PAIRING_SECS {
+            return Err(AccessError::Invalid(
+                "pairing request lifetime is outside limits".into(),
+            ));
+        }
+        if self
+            .pending
+            .iter()
+            .any(|pending| pending.ceremony.transcript.client == request.client)
+        {
+            return Err(AccessError::Invalid(
+                "a pairing request for this key is already pending".into(),
+            ));
+        }
+        let nonce = net_crypto::random_array::<24>()?;
+        let ceremony = PairingCeremony::begin(server.clone(), request, nonce)?;
+        let pending = PendingPairing {
+            id: net_crypto::random_array::<24>()?,
+            label: request.label.clone(),
+            ceremony,
+            expires_at: now.saturating_add(lifetime),
+        };
+        self.pending.push(pending.clone());
+        Ok(pending)
+    }
+
+    /// Returns unexpired requests for a trusted owner surface. Labels are
+    /// untrusted text and must be rendered as text, never as instructions.
+    pub fn list(&mut self, now: u64) -> &[PendingPairing] {
+        self.expire(now);
+        self.pending.as_slice()
+    }
+
+    /// Removes a pending request without issuing authority.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request is unknown or expired.
+    pub fn deny(&mut self, id: &[u8; 24], now: u64) -> Result<(), AccessError> {
+        self.expire(now);
+        let before = self.pending.len();
+        self.pending.retain(|pending| pending.id != *id);
+        if self.pending.len() == before {
+            return Err(AccessError::Invalid("unknown pairing request".into()));
+        }
+        Ok(())
+    }
+
+    /// Approves exactly one pending request with the owner key. The caller
+    /// must already have obtained explicit owner presence and selected the
+    /// displayed capabilities; this method provides atomic decision semantics.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an unknown/expired request, incorrect owner key,
+    /// invalid grant rules, or signing failure.
+    pub fn approve(
+        &mut self,
+        id: &[u8; 24],
+        owner: &KeyPair,
+        rules: Vec<CapabilityRule>,
+        now: u64,
+        grant_lifetime: u64,
+    ) -> Result<PairingApproval, AccessError> {
+        self.expire(now);
+        let index = self
+            .pending
+            .iter()
+            .position(|pending| pending.id == *id)
+            .ok_or_else(|| AccessError::Invalid("unknown pairing request".into()))?;
+        let pending = self
+            .pending
+            .get(index)
+            .cloned()
+            .ok_or_else(|| AccessError::Invalid("unknown pairing request".into()))?;
+        if pending.expires_at <= now {
+            return Err(AccessError::Expired);
+        }
+        let expires_at = now.saturating_add(grant_lifetime);
+        let approval = pending.ceremony.approve(owner, rules, now, expires_at)?;
+        self.pending.remove(index);
+        Ok(approval)
+    }
+
+    /// Removes expired requests.
+    pub fn expire(&mut self, now: u64) {
+        self.pending.retain(|pending| now < pending.expires_at);
     }
 }

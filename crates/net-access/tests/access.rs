@@ -4,6 +4,7 @@
 
 #![allow(
     clippy::unwrap_used,
+    clippy::assert_is_empty,
     reason = "tests use unwrap to report fixture failures"
 )]
 
@@ -184,4 +185,100 @@ fn tampered_grants_fail_signature_verification() {
     .unwrap();
     grant.body.expires_at = 501;
     assert!(grant.verify(&owner.public_key(), 150).is_err());
+}
+
+#[test]
+fn pairing_registry_limits_pending_requests_and_approves_atomically() {
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let request = PairingRequest::new("mesh-client", app.public_key()).unwrap();
+    let mut registry = net_access::PairingRegistry::default();
+    let pending = registry
+        .submit(&owner.public_key(), &request, 100, 60)
+        .unwrap();
+    assert_eq!(registry.list(110).len(), 1);
+    assert!(
+        registry
+            .submit(&owner.public_key(), &request, 110, 60)
+            .is_err()
+    );
+    let other = KeyPair::generate().unwrap();
+    assert!(
+        registry
+            .approve(
+                &pending.id,
+                &other,
+                vec![rule(
+                    IntegrationCapability::NetworkObserve,
+                    ResourceKind::Node,
+                    None,
+                )],
+                110,
+                500,
+            )
+            .is_err()
+    );
+    assert_eq!(registry.list(110).len(), 1);
+    let approval = registry
+        .approve(
+            &pending.id,
+            &owner,
+            vec![rule(
+                IntegrationCapability::NetworkObserve,
+                ResourceKind::Node,
+                None,
+            )],
+            110,
+            500,
+        )
+        .unwrap();
+    assert!(approval.verify(&owner.public_key(), 120).is_ok());
+    assert!(registry.list(110).is_empty());
+    assert!(
+        registry
+            .approve(
+                &pending.id,
+                &owner,
+                vec![rule(
+                    IntegrationCapability::NetworkObserve,
+                    ResourceKind::Node,
+                    None,
+                )],
+                120,
+                500,
+            )
+            .is_err()
+    );
+}
+
+#[test]
+fn expired_pairing_requests_never_issue_grants_and_denial_is_terminal() {
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let request = PairingRequest::new("mesh-client", app.public_key()).unwrap();
+    let mut registry = net_access::PairingRegistry::default();
+    let pending = registry
+        .submit(&owner.public_key(), &request, 100, 30)
+        .unwrap();
+    assert!(
+        registry
+            .approve(
+                &pending.id,
+                &owner,
+                vec![rule(
+                    IntegrationCapability::NetworkObserve,
+                    ResourceKind::Node,
+                    None,
+                )],
+                130,
+                500,
+            )
+            .is_err()
+    );
+    let second = registry
+        .submit(&owner.public_key(), &request, 130, 30)
+        .unwrap();
+    registry.deny(&second.id, 140).unwrap();
+    assert!(registry.list(140).is_empty());
+    assert!(registry.deny(&second.id, 140).is_err());
 }

@@ -51,7 +51,8 @@ pub use error::AccessError;
 pub use grant::{Grant, GrantBody, GrantId};
 pub use key::{KeyPair, PublicKey, SignatureBytes};
 pub use pairing::{
-    PairingApproval, PairingCeremony, PairingRequest, PairingTranscript, authenticating_string,
+    PairingApproval, PairingCeremony, PairingRegistry, PairingRequest, PairingTranscript,
+    PendingPairing, authenticating_string,
 };
 pub use protocol::{
     AccessService, AccessSnapshot, ClientHello, ClientProof, Connection, ErrorCode, Handshake,
