@@ -208,6 +208,7 @@ quantlinks-policy-sign verify --input SIGNED.json [--issuer DID] [--json]
 <h2 id="contributor-scripts">Contributor scripts</h2>
 <ul>
 <li><code>scripts/dev.sh</code> — contributor-only helper to build/run the current branch with isolated <code>.dev/</code> state; commands <code>build</code>, <code>run</code>, <code>desktop</code>, <code>stop</code>, <code>clean</code> (<code>--dry-run</code>, <code>--all</code>).</li>
+<li><code>scripts/install-dev-tools.sh</code>, <code>scripts/install-dev-tools.ps1</code> — install pinned development dependencies on macOS/Linux/WSL/Git Bash or native Windows PowerShell (<code>--core</code>, <code>--lint</code>, <code>--all</code>, <code>--desktop</code>, <code>--verification</code>, <code>--dry-run</code>, <code>--yes</code>, <code>--no-hooks</code>; versions pinned in <code>scripts/dev-tools.env</code>).</li>
 <li><code>scripts/check-dev-tools.sh</code> — check local development prerequisites with install hints (<code>--core</code>, <code>--lint</code>, <code>--all</code>, <code>--quiet</code>).</li>
 <li><code>scripts/lint.sh</code> — gates <code>all</code>, <code>rust</code>, <code>ast-grep</code>, <code>semgrep</code>, <code>deny</code>, <code>typos</code>, <code>secrets</code>, <code>assets</code>, <code>whitepaper</code>, <code>docs</code>, <code>policy</code>, <code>kani</code>, <code>ui</code>, <code>shell</code>, <code>live-e2e</code>.</li>
 <li><code>scripts/install-hooks.sh</code>, <code>scripts/check-dco.sh</code> — repository hooks and DCO sign-off checks.</li>

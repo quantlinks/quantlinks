@@ -189,9 +189,11 @@ into E1–E3.
 
 ## Building
 
-The Rust workspace is pinned by `rust-toolchain.toml`. Before building, confirm
-you have Rust via `rustup`, Node.js 24 + pnpm, and Python 3; run
-`./scripts/check-dev-tools.sh --core` for a quick check, and see
+The Rust workspace is pinned by `rust-toolchain.toml`. Install the pinned
+development dependencies with `./scripts/install-dev-tools.sh` on macOS/Linux
+(or `pwsh ./scripts/install-dev-tools.ps1` on Windows), or confirm you have
+Rust via `rustup`, Node.js 24 + pnpm, and Python 3 with
+`./scripts/check-dev-tools.sh --core`; see
 [install.md](docs/install.md#build-from-source) for platform prerequisites.
 
 ```sh
@@ -237,10 +239,12 @@ details.
 
 ## Development checks
 
-All lint and security gates run locally through one script. Contributor tool
-requirements and install hints are in
-[CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment); check them first
-with `./scripts/check-dev-tools.sh --lint`.
+All lint and security gates run locally through one script. Install the lint
+suite with `./scripts/install-dev-tools.sh --lint` (Windows:
+`pwsh ./scripts/install-dev-tools.ps1 -Lint`); contributor tool requirements
+and install hints are in
+[CONTRIBUTING.md](CONTRIBUTING.md#prepare-your-environment), and
+`./scripts/check-dev-tools.sh --lint` reports anything missing.
 
 ```sh
 ./scripts/lint.sh          # all gates except ui and live-e2e

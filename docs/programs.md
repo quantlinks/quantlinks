@@ -199,6 +199,11 @@ day-to-day UI use.
 - `scripts/dev.sh` — contributor-only helper to build/run the current branch
   with isolated `.dev/` state; commands `build`, `run`, `desktop`, `stop`,
   `clean` (`--dry-run`, `--all`).
+- `scripts/install-dev-tools.sh`, `scripts/install-dev-tools.ps1` — install
+  pinned development dependencies on macOS/Linux/WSL/Git Bash or native Windows
+  PowerShell (`--core`, `--lint`, `--all`, `--desktop`, `--verification`,
+  `--dry-run`, `--yes`, `--no-hooks`; versions pinned in
+  `scripts/dev-tools.env`).
 - `scripts/check-dev-tools.sh` — check local development prerequisites with
   install hints (`--core`, `--lint`, `--all`, `--quiet`).
 - `scripts/lint.sh` — gates `all`, `rust`, `ast-grep`, `semgrep`, `deny`,

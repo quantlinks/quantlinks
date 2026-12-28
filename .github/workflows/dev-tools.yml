@@ -1,0 +1,75 @@
+name: Dev tools installer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/requirements/reuse.txt
+      - .github/requirements/semgrep.txt
+      - .github/workflows/dev-tools.yml
+      - scripts/check-dev-tools.sh
+      - scripts/dev-tools.env
+      - scripts/install-dev-tools.ps1
+      - scripts/install-dev-tools.sh
+      - scripts/check-dev-tools-manifest.py
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/requirements/reuse.txt
+      - .github/requirements/semgrep.txt
+      - .github/workflows/dev-tools.yml
+      - scripts/check-dev-tools.sh
+      - scripts/dev-tools.env
+      - scripts/install-dev-tools.ps1
+      - scripts/install-dev-tools.sh
+      - scripts/check-dev-tools-manifest.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-tools-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dry-run:
+    name: dev tools dry run (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Manifest consistency
+        if: runner.os == 'Linux'
+        shell: bash
+        run: ./scripts/check-dev-tools-manifest.py
+      - name: Bash installer syntax and dry runs
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n scripts/install-dev-tools.sh
+          ./scripts/install-dev-tools.sh --dry-run --yes
+          ./scripts/install-dev-tools.sh --core --dry-run --yes
+          ./scripts/install-dev-tools.sh --all --dry-run --yes
+      - name: PowerShell installer parse and dry runs
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path (Get-Location) 'scripts/install-dev-tools.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          ./scripts/install-dev-tools.ps1 -DryRun -Yes
+          ./scripts/install-dev-tools.ps1 -Core -DryRun -Yes
+          ./scripts/install-dev-tools.ps1 -All -DryRun -Yes
