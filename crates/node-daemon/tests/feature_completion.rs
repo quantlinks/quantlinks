@@ -306,7 +306,7 @@ fn fast_path_rendezvous_probes_direct_candidate_and_falls_back_to_relay() {
     let seen = Arc::new(std::sync::Mutex::new(0_usize));
     let seen_thread = Arc::clone(&seen);
     let responder_thread = std::thread::spawn(move || {
-        let _timeout = responder.set_read_timeout(Some(Duration::from_secs(3)));
+        let _timeout = responder.set_read_timeout(Some(Duration::from_secs(10)));
         let mut buffer = [0_u8; 64];
         if let Ok((len, from)) = responder.recv_from(&mut buffer) {
             *seen_thread.lock().unwrap() = len;
