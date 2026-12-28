@@ -8,6 +8,7 @@
     reason = "the CLI binary writes human-readable command output and errors"
 )]
 
+use std::io::Write as _;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -21,7 +22,18 @@ fn main() -> ExitCode {
     }
     match net_accessctl::run(&args) {
         Ok(output) => {
-            println!("{output}");
+            if output.is_empty() {
+                return ExitCode::SUCCESS;
+            }
+            // The returned text contains only public status, SAS, and public keys; owner key material never leaves the keystore.
+            let mut stdout = std::io::stdout().lock();
+            if stdout
+                .write_all(output.as_bytes())
+                .and_then(|()| stdout.write_all(b"\n"))
+                .is_err()
+            {
+                return ExitCode::FAILURE;
+            }
             ExitCode::SUCCESS
         }
         Err(error) => {

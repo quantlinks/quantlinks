@@ -3,13 +3,14 @@
 //! Framed, mutually authenticated control protocol shared by local and remote
 //! transports. Framing is deliberately independent of sockets.
 
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 
 use crate::capability::{IntegrationCapability, ResourceId, ResourceKind};
-use crate::content::ObjectId;
+use crate::content::{EncryptionKey, EncryptionKeyPair, ObjectId, ServiceObjectDelivery};
 use crate::error::AccessError;
 use crate::grant::GrantId;
 use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
@@ -17,6 +18,9 @@ use crate::resource::{
     ChangeOutcome, ChangeRequest, ResourceProvider, ResourceSnapshot, ResourceStore, WatchResult,
 };
 use crate::session::{SessionAuthority, SessionId};
+use crate::stream::{
+    ServiceDeliveryClass, ServiceStreamMode, ServiceTicket, StreamFrame, VerifiedServiceTicket,
+};
 use crate::transfer::{
     ObjectStore, ObjectSummary, OutboundObject, TransferPurpose, TransferTicket,
 };
@@ -155,6 +159,18 @@ pub enum Request {
         /// Mailbox identifier.
         mailbox: String,
     },
+    /// Register an interactive service endpoint.
+    RegisterService {
+        /// Public service identifier.
+        service_id: String,
+        /// Built-in service behavior.
+        mode: ServiceStreamMode,
+    },
+    /// Open an interactive stream to a registered service.
+    OpenService {
+        /// Public service identifier.
+        service_id: String,
+    },
     /// Store an encrypted object locally and schedule idempotent delivery to
     /// a destination mesh endpoint. The node needs no content key.
     SendObject {
@@ -214,6 +230,18 @@ pub enum Response {
         /// Summaries without private metadata.
         objects: Vec<ObjectSummary>,
     },
+    /// Service endpoint registered.
+    ServiceRegistered {
+        /// Registered identifier.
+        service_id: String,
+    },
+    /// Interactive service stream ticket.
+    ServiceTicket {
+        /// Authorized one-use ticket.
+        ticket: ServiceTicket,
+        /// Declared interaction class.
+        delivery: ServiceDeliveryClass,
+    },
     /// Stored object acknowledgement.
     ObjectStored {
         /// Relay-visible summary.
@@ -255,6 +283,20 @@ pub struct AccessSnapshot {
     /// Objects awaiting durable mesh delivery.
     #[serde(default)]
     pub outbox: Vec<OutboundObject>,
+    /// Registered interactive service endpoints.
+    #[serde(default)]
+    pub services: Vec<RegisteredService>,
+}
+
+/// Durable public registration of one interactive service endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RegisteredService {
+    /// Service identifier.
+    pub service_id: String,
+    /// Owning application public key.
+    pub owner: PublicKey,
+    /// Built-in service behavior.
+    pub mode: ServiceStreamMode,
 }
 
 /// Stateful server for one authenticated control connection.
@@ -274,6 +316,8 @@ pub struct AccessService {
     resources: ResourceStore,
     provider: Option<Box<dyn ResourceProvider>>,
     objects: ObjectStore,
+    service_keys: BTreeMap<String, EncryptionKeyPair>,
+    services: BTreeMap<String, RegisteredService>,
     ticket_replay: crate::transfer::TicketReplayCache,
     boot_epoch: [u8; 24],
     state_file: Option<crate::StateFile>,
@@ -331,6 +375,8 @@ impl AccessService {
             resources,
             provider: None,
             objects,
+            service_keys: BTreeMap::new(),
+            services: BTreeMap::new(),
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
@@ -358,6 +404,7 @@ impl AccessService {
                 .unwrap_or_else(|| self.resources.export_state()),
             objects: self.objects.export_objects(),
             outbox: self.outbox.clone(),
+            services: self.services.values().cloned().collect(),
         })
     }
 
@@ -402,6 +449,17 @@ impl AccessService {
         if outbox.len() > 256 {
             return Err(AccessError::Invalid("outbox limit exceeded".into()));
         }
+        let services = snapshot.services;
+        if services.len() > 256 {
+            return Err(AccessError::Invalid(
+                "service registry limit exceeded".into(),
+            ));
+        }
+        let mut service_map = BTreeMap::new();
+        for service in services {
+            crate::stream::validate_service_id(&service.service_id)?;
+            service_map.insert(service.service_id.clone(), service);
+        }
         Ok(Self {
             authority,
             owner,
@@ -409,6 +467,8 @@ impl AccessService {
             resources,
             provider: None,
             objects,
+            service_keys: BTreeMap::new(),
+            services: service_map,
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
@@ -543,8 +603,68 @@ impl AccessService {
         &mut self.objects
     }
 
-    pub(crate) fn objects_ref(&self) -> &ObjectStore {
-        &self.objects
+    /// Installs a node-held service encryption key for a service mailbox. The
+    /// private key never appears in public snapshots or transfer responses.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-mailbox failure.
+    pub fn install_service_key(
+        &mut self,
+        mailbox: impl Into<String>,
+        key: EncryptionKeyPair,
+    ) -> Result<(), AccessError> {
+        let mailbox = mailbox.into();
+        if mailbox.is_empty() || mailbox.len() > 256 || mailbox.chars().any(char::is_control) {
+            return Err(AccessError::Invalid("invalid service mailbox".into()));
+        }
+        self.service_keys.insert(mailbox, key);
+        Ok(())
+    }
+
+    /// Lists enrolled service mailboxes and their public encryption keys.
+    #[must_use]
+    pub fn service_public_keys(&self) -> Vec<(String, EncryptionKey)> {
+        self.service_keys
+            .iter()
+            .filter_map(|(mailbox, key)| {
+                key.public_key()
+                    .ok()
+                    .map(|public| (mailbox.clone(), public))
+            })
+            .collect()
+    }
+
+    /// Returns the exact bytes served for an authorized object transfer.
+    /// Personal-endpoint objects remain sealed ciphertext. Service-terminated
+    /// objects are decrypted by the node-held service key and returned as a
+    /// node-signed plaintext delivery for the authenticated data channel.
+    ///
+    /// # Errors
+    ///
+    /// Returns missing service key, authentication, expiry, or crypto failure.
+    pub fn object_transfer_bytes(&self, id: &ObjectId, now: u64) -> Result<Vec<u8>, AccessError> {
+        let object = self.objects.get(id).ok_or(AccessError::Denied)?;
+        match object.body.recipient.mode {
+            crate::ContentMode::PersonalEndpoint => Ok(serde_json::to_vec(object)?),
+            crate::ContentMode::ServiceTerminated => {
+                let key = self
+                    .service_keys
+                    .get(&object.body.recipient.mailbox)
+                    .ok_or_else(|| {
+                        AccessError::Invalid("service mailbox key is not enrolled".into())
+                    })?;
+                let opened = object.open(key, now)?;
+                let delivery = ServiceObjectDelivery::create(
+                    &self.server,
+                    object.id.clone(),
+                    opened.sender,
+                    opened.metadata,
+                    opened.plaintext,
+                )?;
+                Ok(serde_json::to_vec(&delivery)?)
+            }
+        }
     }
 
     fn resource_snapshot(&self, id: &ResourceId) -> Option<ResourceSnapshot> {
@@ -667,7 +787,10 @@ impl AccessService {
         }
         let persist = matches!(
             request,
-            Request::ApplyChange { .. } | Request::SetSecret { .. } | Request::SendObject { .. }
+            Request::ApplyChange { .. }
+                | Request::SetSecret { .. }
+                | Request::SendObject { .. }
+                | Request::RegisterService { .. }
         );
         let result = match request {
             Request::ListResources { kind } => self.list_resources(connection, kind, now),
@@ -683,6 +806,10 @@ impl AccessService {
             } => self.set_secret(connection, &resource, &field, value, now),
             Request::Watch { kind, after } => self.watch(connection, kind, after, now),
             Request::ListObjects { mailbox } => self.list_objects(connection, &mailbox, now),
+            Request::RegisterService { service_id, mode } => {
+                self.register_service(connection, &service_id, mode, now)
+            }
+            Request::OpenService { service_id } => self.open_service(connection, &service_id, now),
             Request::SendObject {
                 destination,
                 object,
@@ -703,6 +830,157 @@ impl AccessService {
             self.persist_state()?;
         }
         Ok(result)
+    }
+
+    fn register_service(
+        &mut self,
+        connection: &Connection,
+        service_id: &str,
+        mode: ServiceStreamMode,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        let resource = crate::stream::service_resource_id(service_id)?;
+        let grant = self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            IntegrationCapability::ServiceRegister,
+            ResourceKind::Service,
+            &resource,
+            now,
+        )?;
+        let owner = grant.body.subject.clone();
+        if let Some(existing) = self.services.get(service_id) {
+            if existing.owner != owner || existing.mode != mode {
+                return Err(AccessError::Conflict);
+            }
+        } else {
+            if self.services.len() >= 256 {
+                return Err(AccessError::Invalid(
+                    "service registry limit reached".into(),
+                ));
+            }
+            self.services.insert(
+                service_id.to_owned(),
+                RegisteredService {
+                    service_id: service_id.to_owned(),
+                    owner,
+                    mode,
+                },
+            );
+        }
+        Ok(Response::ServiceRegistered {
+            service_id: service_id.to_owned(),
+        })
+    }
+
+    fn open_service(
+        &mut self,
+        connection: &Connection,
+        service_id: &str,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        let resource = crate::stream::service_resource_id(service_id)?;
+        let grant = self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            IntegrationCapability::ServiceRead,
+            ResourceKind::Service,
+            &resource,
+            now,
+        )?;
+        if !self.services.contains_key(service_id) {
+            return Err(AccessError::Denied);
+        }
+        let subject = grant.body.subject.clone();
+        let ticket = ServiceTicket::issue(
+            &self.server,
+            self.boot_epoch,
+            grant.id()?,
+            subject,
+            service_id.to_owned(),
+            ServiceDeliveryClass::Interactive,
+            now,
+            60,
+        )?;
+        Ok(Response::ServiceTicket {
+            ticket,
+            delivery: ServiceDeliveryClass::Interactive,
+        })
+    }
+
+    /// Verifies and consumes an interactive service ticket, rejecting replay,
+    /// restart epochs, expiry, wrong subject, or revoked grants.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, expiry, replay, revocation, or service failure.
+    pub fn consume_stream_ticket(
+        &mut self,
+        ticket: &ServiceTicket,
+        now: u64,
+    ) -> Result<VerifiedServiceTicket, AccessError> {
+        let verified = ticket.verify(&self.server.public_key(), now)?;
+        if verified.server_epoch != self.boot_epoch {
+            return Err(AccessError::Expired);
+        }
+        let resource = crate::stream::service_resource_id(&verified.service_id)?;
+        self.authority.authorize_grant(
+            &verified.grant_id,
+            &verified.subject,
+            IntegrationCapability::ServiceRead,
+            ResourceKind::Service,
+            &resource,
+            now,
+        )?;
+        if !self.services.contains_key(&verified.service_id) {
+            return Err(AccessError::Denied);
+        }
+        self.ticket_replay
+            .consume_id(verified.ticket_id, verified.expires_at, now)?;
+        Ok(verified)
+    }
+
+    /// Revalidates a live stream ticket before each bounded frame so revocation
+    /// stops subsequent frames without retracting bytes already delivered.
+    ///
+    /// # Errors
+    ///
+    /// Returns revocation, expiry, or denial once the grant is no longer live.
+    pub fn authorize_stream(
+        &self,
+        verified: &VerifiedServiceTicket,
+        now: u64,
+    ) -> Result<(), AccessError> {
+        let resource = crate::stream::service_resource_id(&verified.service_id)?;
+        self.authority.authorize_grant(
+            &verified.grant_id,
+            &verified.subject,
+            IntegrationCapability::ServiceRead,
+            ResourceKind::Service,
+            &resource,
+            now,
+        )?;
+        if !self.services.contains_key(&verified.service_id) {
+            return Err(AccessError::Denied);
+        }
+        Ok(())
+    }
+
+    /// Echoes one validated interactive frame. Tests and transports use the
+    /// same check; the node never interprets the opaque payload.
+    ///
+    /// # Errors
+    ///
+    /// Returns frame bound or authorization failure.
+    pub fn echo_stream_frame(
+        &self,
+        verified: &VerifiedServiceTicket,
+        frame: StreamFrame,
+        now: u64,
+    ) -> Result<StreamFrame, AccessError> {
+        self.authorize_stream(verified, now)?;
+        frame.validate()?;
+        Ok(frame)
     }
 
     fn send_object(
@@ -782,11 +1060,49 @@ impl AccessService {
             .authority
             .grant_for(&connection.session_id, &connection.binding, now)?;
         let capability = read_capability(kind);
-        let resources = self
+        let mut resources: Vec<ResourceSnapshot> = self
             .resource_list(kind)
             .into_iter()
             .filter(|resource| grant.allows(capability, kind, &resource.id))
             .collect();
+        if kind == ResourceKind::Service {
+            for service in self.services.values() {
+                if let Ok(id) = crate::stream::service_resource_id(&service.service_id)
+                    && grant.allows(capability, kind, &id)
+                {
+                    resources.push(ResourceSnapshot {
+                        id,
+                        kind,
+                        revision: crate::ResourceRevision::default(),
+                        desired: BTreeMap::from([
+                            ("service_id".into(), serde_json::json!(service.service_id)),
+                            ("mode".into(), serde_json::json!(service.mode)),
+                        ]),
+                        observed: BTreeMap::from([(
+                            "owner".into(),
+                            serde_json::json!(service.owner),
+                        )]),
+                    });
+                }
+            }
+        } else if kind == ResourceKind::Mailbox {
+            for mailbox in self.service_keys.keys() {
+                if let Ok(id) = ResourceId::new(mailbox.clone())
+                    && grant.allows(capability, kind, &id)
+                {
+                    resources.push(ResourceSnapshot {
+                        id,
+                        kind,
+                        revision: crate::ResourceRevision::default(),
+                        desired: BTreeMap::new(),
+                        observed: BTreeMap::from([(
+                            "protection".into(),
+                            serde_json::json!("service-terminated"),
+                        )]),
+                    });
+                }
+            }
+        }
         Ok(Response::Resources {
             resources,
             sequence: self.resource_sequence(),
@@ -913,9 +1229,20 @@ impl AccessService {
             &mailbox_id,
             now,
         )?;
-        Ok(Response::Objects {
-            objects: self.objects.list(mailbox),
-        })
+        let objects = self
+            .objects
+            .list(mailbox)
+            .into_iter()
+            .map(|mut summary| {
+                if summary.recipient.mode == crate::ContentMode::ServiceTerminated
+                    && let Ok(bytes) = self.object_transfer_bytes(&summary.id, now)
+                {
+                    summary.sealed_size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                }
+                summary
+            })
+            .collect();
+        Ok(Response::Objects { objects })
     }
 
     fn request_read(
@@ -940,7 +1267,7 @@ impl AccessService {
         if object.body.recipient.mailbox != mailbox {
             return Err(AccessError::Denied);
         }
-        let sealed_len = u64::try_from(serde_json::to_vec(object)?.len())
+        let sealed_len = u64::try_from(self.object_transfer_bytes(object_id, now)?.len())
             .map_err(|_| AccessError::Invalid("object is too large".into()))?;
         if offset
             .checked_add(length)

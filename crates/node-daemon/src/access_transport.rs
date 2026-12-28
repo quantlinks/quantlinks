@@ -117,6 +117,28 @@ fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminRes
                 },
             }
         }
+        AdminRequest::EnrollService {
+            enrollment,
+            private_key,
+        } => match runtime.enroll_service(&enrollment, &private_key, now) {
+            Ok(service) => AdminResponse::Accepted {
+                detail: format!(
+                    "enrolled service {} key {}",
+                    service.mailbox, service.key_id
+                ),
+            },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("service enrollment was rejected"),
+            },
+        },
+        AdminRequest::ListServices => match runtime.list_services() {
+            Ok(services) => AdminResponse::Services { services },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("service key state is unavailable"),
+            },
+        },
         AdminRequest::ListInvitations => match runtime.list_invitations(now) {
             Ok(invitations) => AdminResponse::Invitations { invitations },
             Err(error) => AdminResponse::Error {

@@ -33,6 +33,7 @@ const ACCESS_OWNER_FILE: &str = "owner.pub";
 const ACCESS_INTERFACES_FILE: &str = "interface-identities.json";
 const ACCESS_AUDIT_FILE: &str = "audit.jsonl";
 const ACCESS_OBJECTS_DIR: &str = "objects";
+const ACCESS_SERVICES_FILE: &str = "service-keys.json";
 const ACCESS_CONTROL_NAME: &str = "control";
 const MAX_ACCESS_GRANTS: usize = 1024;
 
@@ -361,12 +362,85 @@ impl DaemonResourceProvider {
             ResourceKind::Radio,
             ResourceId::new("radio")?,
             ResourceSchema {
-                managed_fields: BTreeSet::new(),
+                managed_fields: BTreeSet::from([
+                    "enabled".into(),
+                    "kind".into(),
+                    "region_preset".into(),
+                    "device".into(),
+                    "baud".into(),
+                    "mtu".into(),
+                    "frequency_hz".into(),
+                    "bandwidth_khz".into(),
+                    "spreading_factor".into(),
+                    "coding_rate".into(),
+                    "tx_power_dbm".into(),
+                ]),
                 secret_fields: BTreeSet::new(),
             },
             radio_desired,
             radio_observed,
         )?;
+        for contact in self.state.contacts_snapshot().map_err(access_error)? {
+            let digest = net_crypto::hash::sha384(contact.peer.as_bytes())?;
+            let id = ResourceId::new(format!(
+                "peer:{}",
+                net_access::key::hex_bytes_for_platform(&digest[..16])
+            ))?;
+            let desired = BTreeMap::from([
+                ("peer".into(), json!(contact.peer)),
+                ("petname".into(), json!(contact.petname)),
+                ("claimed_name".into(), json!(contact.claimed_name)),
+                ("note".into(), json!(contact.note)),
+                ("verified".into(), json!(contact.verified)),
+                ("blocked".into(), json!(contact.blocked)),
+            ]);
+            inner.store.synchronize(
+                ResourceKind::Peer,
+                id,
+                ResourceSchema {
+                    managed_fields: BTreeSet::from([
+                        "petname".into(),
+                        "claimed_name".into(),
+                        "verified".into(),
+                        "blocked".into(),
+                    ]),
+                    secret_fields: BTreeSet::new(),
+                },
+                desired,
+                BTreeMap::from([("present".into(), json!(true))]),
+            )?;
+        }
+        let now_ms = now_secs().saturating_mul(1_000);
+        for path in self.state.mesh_paths(now_ms).map_err(access_error)? {
+            let observed = BTreeMap::from([
+                ("destination".into(), json!(path.destination)),
+                ("next_hop".into(), json!(path.next_hop)),
+                ("interface".into(), json!(path.interface)),
+                ("hops".into(), json!(path.hops)),
+                ("sequence".into(), json!(path.sequence)),
+                ("expires_at_ms".into(), json!(path.expires_at_ms)),
+            ]);
+            inner.store.synchronize(
+                ResourceKind::Path,
+                ResourceId::new(format!("path:{}", path.destination))?,
+                ResourceSchema {
+                    managed_fields: BTreeSet::new(),
+                    secret_fields: BTreeSet::new(),
+                },
+                BTreeMap::new(),
+                observed.clone(),
+            )?;
+            inner.store.synchronize(
+                ResourceKind::Link,
+                ResourceId::new(format!("link:{}", path.destination))?,
+                ResourceSchema {
+                    managed_fields: BTreeSet::new(),
+                    secret_fields: BTreeSet::new(),
+                },
+                BTreeMap::new(),
+                observed,
+            )?;
+        }
         Ok(())
     }
 
@@ -426,9 +500,6 @@ impl ResourceProvider for DaemonResourceProvider {
             .snapshot(&request.resource)
             .cloned()
             .ok_or_else(|| AccessError::Invalid("unknown resource".into()))?;
-        if snapshot.kind != ResourceKind::Interface {
-            return Err(AccessError::Denied);
-        }
         if snapshot.revision != request.expected_revision {
             return Err(AccessError::Conflict);
         }
@@ -437,24 +508,80 @@ impl ResourceProvider for DaemonResourceProvider {
                 "a change must set between 1 and 64 fields".into(),
             ));
         }
-        let identity = inner
-            .interfaces
-            .iter()
-            .find(|identity| identity.id == request.resource.as_str())
-            .cloned()
-            .ok_or_else(|| AccessError::Invalid("unknown interface resource".into()))?;
-        let new_name = self
-            .state
-            .access_apply_interface(&identity.name, &request.set)
-            .map_err(|error| AccessError::Invalid(format!("daemon rejected change: {error}")))?;
-        if let Some(entry) = inner
-            .interfaces
-            .iter_mut()
-            .find(|entry| entry.id == identity.id)
-        {
-            entry.name = new_name;
+        match snapshot.kind {
+            ResourceKind::Interface => {
+                let identity = inner
+                    .interfaces
+                    .iter()
+                    .find(|identity| identity.id == request.resource.as_str())
+                    .cloned()
+                    .ok_or_else(|| AccessError::Invalid("unknown interface resource".into()))?;
+                let new_name = self
+                    .state
+                    .access_apply_interface(&identity.name, &request.set)
+                    .map_err(|error| {
+                        AccessError::Invalid(format!("daemon rejected change: {error}"))
+                    })?;
+                if let Some(entry) = inner
+                    .interfaces
+                    .iter_mut()
+                    .find(|entry| entry.id == identity.id)
+                {
+                    entry.name = new_name;
+                }
+                self.persist_identities(&inner.interfaces)?;
+            }
+            ResourceKind::Radio => {
+                self.state
+                    .access_apply_radio(&request.set)
+                    .map_err(|error| {
+                        AccessError::Invalid(format!("daemon rejected change: {error}"))
+                    })?;
+            }
+            ResourceKind::Peer => {
+                let peer = snapshot
+                    .desired
+                    .get("peer")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| AccessError::Invalid("peer resource has no peer".into()))?;
+                let contact = self
+                    .state
+                    .contacts_snapshot()
+                    .map_err(access_error)?
+                    .into_iter()
+                    .find(|record| record.peer == peer)
+                    .ok_or(AccessError::Denied)?;
+                let petname = request
+                    .set
+                    .get("petname")
+                    .and_then(Value::as_str)
+                    .unwrap_or(contact.petname.as_str());
+                let claimed_name = request
+                    .set
+                    .get("claimed_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(contact.claimed_name.as_str());
+                self.state
+                    .upsert_contact(
+                        peer,
+                        petname,
+                        claimed_name,
+                        now_secs().saturating_mul(1_000),
+                    )
+                    .map_err(access_error)?;
+                if let Some(verified) = request.set.get("verified").and_then(Value::as_bool) {
+                    self.state
+                        .set_contact_verified(peer, verified)
+                        .map_err(access_error)?;
+                }
+                if let Some(blocked) = request.set.get("blocked").and_then(Value::as_bool) {
+                    self.state
+                        .set_contact_blocked(peer, blocked)
+                        .map_err(access_error)?;
+                }
+            }
+            _ => return Err(AccessError::Denied),
         }
-        self.persist_identities(&inner.interfaces)?;
         self.sync_locked(&mut inner)?;
         let updated = inner
             .store
@@ -636,6 +763,15 @@ impl AccessRuntime {
             .with_resource_provider(Box::new(provider))
         };
         service.attach_state_file(state_file.clone());
+        let services_path = access_dir.join(ACCESS_SERVICES_FILE);
+        if services_path.exists() {
+            let map: BTreeMap<String, Vec<u8>> =
+                serde_json::from_slice(&fs::read(&services_path).map_err(access_error)?)?;
+            for (mailbox, encoded) in map {
+                let key = net_access::EncryptionKeyPair::decode_secret(&encoded)?;
+                service.install_service_key(mailbox, key)?;
+            }
+        }
         let runtime = Arc::new(Self {
             access_dir,
             state,
@@ -1035,6 +1171,73 @@ impl AccessRuntime {
             .lock()
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
             .snapshot()
+    }
+
+    /// Enrolls an owner-signed node-held service encryption key. The private
+    /// KEM key is stored only in a mode-0600 daemon file and used to decrypt
+    /// service-terminated objects before authenticated delivery.
+    ///
+    /// # Errors
+    ///
+    /// Returns owner signature, key/public mismatch, storage, or install error.
+    pub fn enroll_service(
+        &self,
+        enrollment: &net_access::ServiceEnrollment,
+        private_key: &[u8],
+        _now: u64,
+    ) -> Result<net_access::ServicePublic, AccessError> {
+        enrollment.verify(&self.owner)?;
+        let key = net_access::EncryptionKeyPair::decode_secret(private_key)?;
+        if key.public_key()? != enrollment.public_key {
+            return Err(AccessError::Authentication);
+        }
+        let path = self.access_dir.join(ACCESS_SERVICES_FILE);
+        let mut map: BTreeMap<String, Vec<u8>> = if path.exists() {
+            serde_json::from_slice(&fs::read(&path).map_err(access_error)?)?
+        } else {
+            BTreeMap::new()
+        };
+        map.insert(enrollment.mailbox.clone(), private_key.to_vec());
+        write_private(&path, &serde_json::to_vec(&map)?)?;
+        self.service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+            .install_service_key(enrollment.mailbox.clone(), key)?;
+        self.audit(
+            "service.enroll",
+            &enrollment.mailbox,
+            "success",
+            &enrollment.public_key.key_id()?,
+        )?;
+        Ok(net_access::ServicePublic {
+            mailbox: enrollment.mailbox.clone(),
+            public_key: enrollment.public_key.clone(),
+            key_id: enrollment.public_key.key_id()?,
+        })
+    }
+
+    /// Lists node-enrolled service mailboxes and public encryption keys.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error if the service mutex is poisoned.
+    pub fn list_services(&self) -> Result<Vec<net_access::ServicePublic>, AccessError> {
+        let service = self
+            .service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
+        service
+            .service_public_keys()
+            .into_iter()
+            .map(|(mailbox, public_key)| {
+                let key_id = public_key.key_id()?;
+                Ok(net_access::ServicePublic {
+                    mailbox,
+                    public_key,
+                    key_id,
+                })
+            })
+            .collect()
     }
 
     /// Returns the DER certificate pinned by remote invitations.

@@ -711,7 +711,8 @@ impl WebApiBackend for ShellBackend {
 
     fn shutdown(&self) -> Result<ShutdownResponse, String> {
         let mut steps = Vec::new();
-        match self.call(|client| client.emergency_stop("shutdown from desktop UI", "desktop-shutdown"))
+        match self
+            .call(|client| client.emergency_stop("shutdown from desktop UI", "desktop-shutdown"))
         {
             Ok(response) => steps.extend(response.steps),
             Err(error) => steps.push(format!("emergency_stop={error}")),
@@ -1044,6 +1045,164 @@ fn refresh_tray_connection(app: &tauri::AppHandle, tray_state: &Mutex<TrayConnec
     }
 }
 
+fn owner_access_binary() -> PathBuf {
+    if let Some(path) = std::env::var_os("QUANTLINKS_ACCESS_BIN") {
+        return PathBuf::from(path);
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let name = if cfg!(windows) {
+            "quantlinks-access.exe"
+        } else {
+            "quantlinks-access"
+        };
+        let sibling = dir.join(name);
+        if sibling.exists() {
+            return sibling;
+        }
+    }
+    PathBuf::from("quantlinks-access")
+}
+
+fn run_owner_cli(
+    state_dir: &Path,
+    args: &[String],
+    passphrase: Option<&str>,
+) -> Result<String, String> {
+    let mut command = Command::new(owner_access_binary());
+    command
+        .arg("--state-dir")
+        .arg(state_dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let passphrase_path = if let Some(passphrase) = passphrase {
+        static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let counter = REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = state_dir.join(format!(
+            ".owner-request-{}-{counter}.txt",
+            std::process::id()
+        ));
+        let mut options = std::fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&path)
+            .map_err(|error| format!("cannot create owner passphrase request: {error}"))?;
+        file.write_all(passphrase.as_bytes())
+            .map_err(|error| format!("cannot write owner passphrase request: {error}"))?;
+        drop(file);
+        command.arg("--passphrase-file").arg(&path);
+        Some(path)
+    } else {
+        None
+    };
+    let output = command
+        .output()
+        .map_err(|error| format!("cannot run quantlinks-access owner CLI: {error}"));
+    if let Some(path) = passphrase_path {
+        drop(std::fs::remove_file(path));
+    }
+    let output = output?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+#[tauri::command]
+fn owner_access_call(
+    state: tauri::State<'_, Arc<ShellBackend>>,
+    method: String,
+    params: serde_json::Value,
+) -> Result<String, String> {
+    let state_dir = state.config.state_dir.as_path();
+    let text = |key: &str| -> Result<&str, String> {
+        params
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("missing owner access parameter {key}"))
+    };
+    let mut args: Vec<String> = Vec::new();
+    let mut passphrase: Option<&str> = None;
+    match method.as_str() {
+        "status" => args.push(String::from("status")),
+        "pending" => args.push(String::from("pending")),
+        "services" => args.push(String::from("services")),
+        "invitations" => args.push(String::from("invitations")),
+        "deny" => {
+            args.push(String::from("deny"));
+            args.push(text("pendingId")?.to_owned());
+        }
+        "remote-status" => args.push(String::from("remote-status")),
+        "remote-disable" => args.push(String::from("remote-disable")),
+        "remote-enable" => {
+            args.push(String::from("remote-enable"));
+            args.push(text("listen")?.to_owned());
+        }
+        "approve" => {
+            args.push(String::from("approve"));
+            args.push(text("pendingId")?.to_owned());
+            let grants = params
+                .get("grants")
+                .and_then(serde_json::Value::as_array)
+                .ok_or_else(|| String::from("missing owner access grants"))?
+                .iter()
+                .map(|value| {
+                    value
+                        .as_str()
+                        .map(str::to_owned)
+                        .ok_or_else(|| String::from("invalid grant specification"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            for grant in grants {
+                args.push(String::from("--grant"));
+                args.push(grant);
+            }
+            args.push(String::from("--days"));
+            args.push(
+                params
+                    .get("days")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(30)
+                    .to_string(),
+            );
+            passphrase = Some(text("passphrase")?);
+        }
+        "revoke" => {
+            args.push(String::from("revoke"));
+            args.push(text("grantId")?.to_owned());
+            passphrase = Some(text("passphrase")?);
+        }
+        "invite" => {
+            args.push(String::from("invite"));
+            args.push(text("endpoint")?.to_owned());
+            args.push(String::from("--seconds"));
+            args.push(
+                params
+                    .get("seconds")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(3600)
+                    .to_string(),
+            );
+            passphrase = Some(text("passphrase")?);
+        }
+        "enroll-service" => {
+            args.push(String::from("enroll-service"));
+            args.push(text("mailbox")?.to_owned());
+            passphrase = Some(text("passphrase")?);
+        }
+        _ => return Err(String::from("unknown owner access method")),
+    }
+    run_owner_cli(state_dir, &args, passphrase)
+}
+
 #[tauri::command]
 async fn net_api_call(
     app: tauri::AppHandle,
@@ -1247,7 +1406,11 @@ fn main() {
         }))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![net_api_call, shell_diagnostics])
+        .invoke_handler(tauri::generate_handler![
+            net_api_call,
+            shell_diagnostics,
+            owner_access_call
+        ])
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show quantlinks", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;

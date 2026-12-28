@@ -33,12 +33,12 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use net_access::remote::{RemoteControlClient, RemotePairingClient};
+use net_access::remote::{RemoteControlClient, RemotePairingClient, RemoteServiceStream};
 use net_access::{
     AccessError, ChangeOutcome, ChangeRequest, EncryptionKeyPair, Grant, ObjectDocument, ObjectId,
     OpenedObject, PairingClientRequest, PairingClientResponse, PairingInvitation, PairingRequest,
-    PendingPairing, Request, ResourceId, ResourceKind, ResourceRevision, ResourceSnapshot,
-    Response, TransferTicket,
+    PendingPairing, PublicKey, Request, ResourceId, ResourceKind, ResourceRevision,
+    ResourceSnapshot, Response, ServiceObjectDelivery, TransferTicket,
 };
 #[cfg(unix)]
 use net_access::{ClientProof, Handshake, ServerChallenge, Welcome};
@@ -122,6 +122,34 @@ impl AccessClient {
         }
     }
 
+    /// Opens a registered interactive service over a separately authenticated
+    /// data channel. The returned stream carries opaque bounded frames.
+    pub fn open_service(&mut self, service_id: &str) -> Result<ServiceStream, AccessError> {
+        let response = self.request(Request::OpenService {
+            service_id: service_id.to_owned(),
+        })?;
+        let Response::ServiceTicket { ticket, .. } = response else {
+            return match response {
+                Response::Error { code } => Err(error_for_code(code)),
+                _ => Err(AccessError::Invalid("expected service ticket".into())),
+            };
+        };
+        match self {
+            #[cfg(unix)]
+            Self::Local(client) => {
+                let data = net_access::local::receive_handoff(&client.stream)?;
+                Ok(ServiceStream::Local(
+                    net_access::local::open_service_stream(data, &ticket, &client.application)?,
+                ))
+            }
+            Self::Remote(client) => Ok(ServiceStream::Remote(
+                client
+                    .inner
+                    .open_service_stream(&ticket, &client.application)?,
+            )),
+        }
+    }
+
     /// Requests and downloads exactly one authorized byte range of an object.
     /// The caller remains responsible for verifying/assembling bytes; use
     /// [`verify_and_save_object`] for atomic local file adoption.
@@ -169,6 +197,66 @@ fn error_for_code(code: net_access::ErrorCode) -> AccessError {
         net_access::ErrorCode::Invalid => AccessError::Invalid("request rejected".into()),
         net_access::ErrorCode::Conflict => AccessError::Conflict,
         net_access::ErrorCode::Internal => AccessError::Crypto("server failure".into()),
+    }
+}
+
+/// Authenticated interactive service stream over the active carrier.
+pub enum ServiceStream {
+    /// Local socket-pair handoff stream.
+    #[cfg(unix)]
+    Local(net_access::local::LocalServiceStream),
+    /// Remote QUIC interactive stream.
+    Remote(RemoteServiceStream),
+}
+
+impl core::fmt::Debug for ServiceStream {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            #[cfg(unix)]
+            Self::Local(stream) => formatter.debug_tuple("Local").field(stream).finish(),
+            Self::Remote(stream) => formatter.debug_tuple("Remote").field(stream).finish(),
+        }
+    }
+}
+
+impl ServiceStream {
+    /// Sends one opaque bounded frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns frame validation or transport failure.
+    pub fn send(&mut self, data: Vec<u8>) -> Result<(), AccessError> {
+        match self {
+            #[cfg(unix)]
+            Self::Local(stream) => stream.send(data),
+            Self::Remote(stream) => stream.send(data),
+        }
+    }
+
+    /// Receives one frame, returning `None` after orderly close.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or frame validation failure.
+    pub fn recv(&mut self) -> Result<Option<Vec<u8>>, AccessError> {
+        match self {
+            #[cfg(unix)]
+            Self::Local(stream) => stream.recv(),
+            Self::Remote(stream) => stream.recv(),
+        }
+    }
+
+    /// Sends an orderly close frame.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport failure.
+    pub fn close(&mut self) -> Result<(), AccessError> {
+        match self {
+            #[cfg(unix)]
+            Self::Local(stream) => stream.close(),
+            Self::Remote(stream) => stream.close(),
+        }
     }
 }
 
@@ -357,7 +445,7 @@ fn local_pairing_call(
 /// certificate.
 pub struct RemotePairingSession {
     inner: RemotePairingClient,
-    owner: net_access::PublicKey,
+    owner: PublicKey,
 }
 
 impl core::fmt::Debug for RemotePairingSession {
@@ -435,12 +523,37 @@ pub fn verify_and_save_object(
     now: u64,
     destination: &Path,
 ) -> Result<SavedObject, AccessError> {
-    let document: ObjectDocument = serde_json::from_slice(sealed_bytes)?;
-    document.verify(now)?;
-    let opened = match device {
-        Some(device) => Some(document.open(device, now)?),
-        None => None,
-    };
+    verify_and_save_object_with_service(sealed_bytes, device, None, now, destination)
+}
+
+/// Verifies and atomically saves a personal sealed object or service delivery.
+///
+/// For a service-terminated delivery the caller must supply the pinned
+/// integration service key that signed it.
+///
+/// # Errors
+///
+/// Returns parsing, signature, decryption, verification, or local I/O failure.
+pub fn verify_and_save_object_with_service(
+    sealed_bytes: &[u8],
+    device: Option<&EncryptionKeyPair>,
+    service_key: Option<&PublicKey>,
+    now: u64,
+    destination: &Path,
+) -> Result<SavedObject, AccessError> {
+    let (object_id, opened) =
+        if let Ok(delivery) = serde_json::from_slice::<ServiceObjectDelivery>(sealed_bytes) {
+            let service = service_key.ok_or(AccessError::Authentication)?;
+            (delivery.object_id.clone(), Some(delivery.open(service)?))
+        } else {
+            let document: ObjectDocument = serde_json::from_slice(sealed_bytes)?;
+            document.verify(now)?;
+            let opened = match device {
+                Some(device) => Some(document.open(device, now)?),
+                None => None,
+            };
+            (document.id, opened)
+        };
     let bytes = match &opened {
         Some(opened) => opened.plaintext.as_slice(),
         None => sealed_bytes,
@@ -476,7 +589,7 @@ pub fn verify_and_save_object(
     }
     Ok(SavedObject {
         destination: destination.to_path_buf(),
-        object_id: document.id,
+        object_id,
         opened,
     })
 }
