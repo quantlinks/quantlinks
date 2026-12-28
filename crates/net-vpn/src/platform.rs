@@ -14,6 +14,18 @@ use alloc::vec::Vec;
 
 use crate::error::VpnError;
 
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// Converts a byte to the platform `c_char` type without changing its bit pattern.
+const fn c_char_from_byte(byte: u8) -> core::ffi::c_char {
+    core::ffi::c_char::from_ne_bytes([byte])
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// Converts a platform `c_char` type to a byte without changing its bit pattern.
+const fn byte_from_c_char(value: core::ffi::c_char) -> u8 {
+    u8::from_ne_bytes(value.to_ne_bytes())
+}
+
 /// Parses a macOS `utunN` name into the kernel `sc_unit` value (`N + 1`).
 ///
 /// # Errors
@@ -421,6 +433,7 @@ mod linux_tun {
     use alloc::vec::Vec;
     use core::ffi::c_char;
 
+    use super::{byte_from_c_char, c_char_from_byte};
     use crate::error::VpnError;
     use crate::platform::{PlatformTun, TunPlatform};
 
@@ -464,7 +477,7 @@ mod linux_tun {
                 .copied()
                 .take(IFNAMSIZ.saturating_sub(1)),
         ) {
-            *slot = byte.cast_signed();
+            *slot = c_char_from_byte(byte);
         }
         // SAFETY: `raw_fd` is a valid open TUN file descriptor and `request`
         // points to a properly aligned `ifreq`-sized buffer for TUNSETIFF.
@@ -479,7 +492,7 @@ mod linux_tun {
             .name
             .iter()
             .take_while(|byte| **byte != 0)
-            .map(|byte| (*byte).cast_unsigned())
+            .map(|byte| byte_from_c_char(*byte))
             .collect();
         let actual_name = String::from_utf8_lossy(&name_bytes).into_owned();
         Ok(PlatformTun {
@@ -512,6 +525,7 @@ mod macos_tun {
     use alloc::string::String;
     use core::ffi::c_char;
 
+    use super::{byte_from_c_char, c_char_from_byte};
     use crate::error::VpnError;
     use crate::platform::{PlatformTun, TunPlatform};
 
@@ -566,7 +580,7 @@ mod macos_tun {
             .iter_mut()
             .zip(UTUN_CONTROL_NAME.iter().copied())
         {
-            *slot = byte.cast_signed();
+            *slot = c_char_from_byte(byte);
         }
         // SAFETY: `fd` is a valid control socket and `info` is a properly
         // aligned ctl_info buffer valid for the ioctl duration.
@@ -631,7 +645,7 @@ mod macos_tun {
         let actual_name = ifname
             .iter()
             .take_while(|byte| **byte != 0)
-            .map(|byte| char::from(byte.cast_unsigned()))
+            .map(|byte| char::from(byte_from_c_char(*byte)))
             .collect::<String>();
         if actual_name.is_empty() {
             // SAFETY: `fd` was created above and is not used after close.
@@ -878,4 +892,18 @@ impl Drop for PlatformTun {
 #[must_use]
 pub const fn platform_capabilities() -> PlatformCapabilities {
     PlatformCapabilities::detect()
+}
+
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+mod c_char_conversion_tests {
+    //! Round-trip tests for portable `c_char` byte conversions.
+    use super::{byte_from_c_char, c_char_from_byte};
+
+    /// Each byte keeps its value across `u8`/`c_char` conversions.
+    #[test]
+    fn all_bytes_roundtrip() {
+        for byte in 0..=u8::MAX {
+            assert_eq!(byte_from_c_char(c_char_from_byte(byte)), byte);
+        }
+    }
 }
