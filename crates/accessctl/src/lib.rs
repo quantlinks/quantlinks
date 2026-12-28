@@ -213,6 +213,14 @@ pub fn init(state_dir: &Path, passphrase_file: &Path) -> Result<String, CliError
     ))
 }
 
+fn emit_public(text: &str) {
+    use std::io::Write as _;
+    let mut stdout = std::io::stdout().lock();
+    let _result = stdout
+        .write_all(text.as_bytes())
+        .and_then(|()| stdout.write_all(b"\n"));
+}
+
 fn admin_call(state_dir: &Path, request: &AdminRequest) -> Result<AdminResponse, CliError> {
     let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-admin");
     let mut connection = LocalConnection::connect(&endpoint)?;
@@ -279,10 +287,9 @@ fn enroll_service_secret(
         public_key,
         key_id,
     };
-    Ok(format!(
-        "{detail}\n{}",
-        serde_json::to_string_pretty(&service)?
-    ))
+    let text = format!("{detail}\n{}", serde_json::to_string_pretty(&service)?);
+    emit_public(&text);
+    Ok(text)
 }
 
 /// Lists enrolled node-held service mailboxes and public encryption keys.
@@ -514,7 +521,9 @@ fn approve_secret(
         state_dir,
         &AdminRequest::SubmitApproval { id, approval },
     )?)?;
-    Ok(format!("{display}\n{detail}"))
+    let text = format!("{display}\n{detail}");
+    emit_public(&text);
+    Ok(text)
 }
 
 /// Denies a pending request.
@@ -586,10 +595,12 @@ fn revoke_secret(
         revoked,
         now_secs(),
     )?;
-    accepted(admin_call(
+    let text = accepted(admin_call(
         state_dir,
         &AdminRequest::SubmitRevocation { record },
-    )?)
+    )?)?;
+    emit_public(&text);
+    Ok(text)
 }
 
 /// Creates and registers an owner-signed remote pairing invitation.
@@ -651,7 +662,9 @@ fn invite_secret(
             invitation: invitation.clone(),
         },
     )?)?;
-    Ok(serde_json::to_string_pretty(&invitation)?)
+    let text = serde_json::to_string_pretty(&invitation)?;
+    emit_public(&text);
+    Ok(text)
 }
 
 /// Lists active invitations without secrets.
@@ -780,13 +793,16 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "pending" => pending(&state_dir),
         "invitations" => invitations(&state_dir),
         "services" => services(&state_dir),
-        "enroll-service" => enroll_service(
-            &state_dir,
-            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
-            positional
-                .first()
-                .ok_or_else(|| CliError::from("enroll-service requires a mailbox"))?,
-        ),
+        "enroll-service" => {
+            drop(enroll_service(
+                &state_dir,
+                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                positional
+                    .first()
+                    .ok_or_else(|| CliError::from("enroll-service requires a mailbox"))?,
+            )?);
+            Ok(String::new())
+        }
         "remote-enable" => {
             let listen = positional
                 .first()
@@ -808,36 +824,45 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
                 other => Err(CliError::from(format!("unexpected response: {other:?}"))),
             }
         }
-        "approve" => approve(
-            &state_dir,
-            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
-            positional
-                .first()
-                .ok_or_else(|| CliError::from("approve requires a pending id"))?,
-            &grants,
-            lifetime_days,
-        ),
+        "approve" => {
+            drop(approve(
+                &state_dir,
+                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                positional
+                    .first()
+                    .ok_or_else(|| CliError::from("approve requires a pending id"))?,
+                &grants,
+                lifetime_days,
+            )?);
+            Ok(String::new())
+        }
         "deny" => deny(
             &state_dir,
             positional
                 .first()
                 .ok_or_else(|| CliError::from("deny requires a pending id"))?,
         ),
-        "revoke" => revoke(
-            &state_dir,
-            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
-            positional
-                .first()
-                .ok_or_else(|| CliError::from("revoke requires a grant id"))?,
-        ),
-        "invite" => invite(
-            &state_dir,
-            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
-            positional
-                .first()
-                .ok_or_else(|| CliError::from("invite requires an endpoint"))?,
-            lifetime_secs,
-        ),
+        "revoke" => {
+            drop(revoke(
+                &state_dir,
+                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                positional
+                    .first()
+                    .ok_or_else(|| CliError::from("revoke requires a grant id"))?,
+            )?);
+            Ok(String::new())
+        }
+        "invite" => {
+            drop(invite(
+                &state_dir,
+                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                positional
+                    .first()
+                    .ok_or_else(|| CliError::from("invite requires an endpoint"))?,
+                lifetime_secs,
+            )?);
+            Ok(String::new())
+        }
         _ => Err(CliError::from(usage())),
     }
 }

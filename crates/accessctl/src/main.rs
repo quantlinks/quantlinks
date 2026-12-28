@@ -22,6 +22,9 @@ fn main() -> ExitCode {
     }
     match net_accessctl::run(&args) {
         Ok(output) => {
+            if output.is_empty() {
+                return ExitCode::SUCCESS;
+            }
             // The returned text contains only public status, SAS, and public keys; owner key material never leaves the keystore.
             let mut stdout = std::io::stdout().lock();
             if stdout
