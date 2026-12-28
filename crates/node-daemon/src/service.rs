@@ -116,6 +116,8 @@ pub struct DaemonState {
     transport_config: MessagingConfig,
     /// Whether the configured radio modem was enabled at startup.
     transport_radio_enabled: bool,
+    /// Whether UDP LAN discovery was enabled at startup.
+    transport_lan_discovery: bool,
     /// Shared mesh interface binding and router.
     mesh: Arc<Mutex<MeshRuntime>>,
     /// Shared authenticated mesh link sessions and handshake state.
@@ -306,8 +308,17 @@ impl DaemonState {
             Vec::new()
         };
         let services = Arc::new(Mutex::new(opened_services));
+        let contacts = Arc::new(Mutex::new(match state_dir {
+            Some(dir) => ContactStore::open(dir)?,
+            None => ContactStore::default(),
+        }));
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
+        let lan_discovery = role.profile().supports(Surface::Broadband)
+            && !matches!(
+                document.node.preset,
+                net_config::PresetName::Field | net_config::PresetName::DeepSpace
+            );
         let clock = Arc::new(AtomicU64::new(clock_ms));
         let mesh = Arc::new(Mutex::new(MeshRuntime::from_config(&document)));
         let mesh_links = Arc::new(Mutex::new(MeshLinkRuntime::new()));
@@ -326,6 +337,8 @@ impl DaemonState {
             FrameTransportRuntime::start(
                 &messaging_config,
                 radio_enabled,
+                lan_discovery,
+                Arc::clone(&contacts),
                 Arc::clone(&services),
                 Arc::clone(&clock),
                 Arc::clone(&mesh),
@@ -365,10 +378,6 @@ impl DaemonState {
         let support = Arc::new(Mutex::new(SupportRuntime::open(state_dir)?));
         let telemetry_ingest = Arc::new(Mutex::new(None));
         let delegations = load_delegations(state_dir)?;
-        let contacts = Arc::new(Mutex::new(match state_dir {
-            Some(dir) => ContactStore::open(dir)?,
-            None => ContactStore::default(),
-        }));
         let profiles = Arc::new(Mutex::new(match state_dir {
             Some(dir) => ProfileStore::open(dir)?,
             None => ProfileStore::default(),
@@ -434,6 +443,7 @@ impl DaemonState {
             transport: Arc::new(Mutex::new(transport)),
             transport_config: messaging_config,
             transport_radio_enabled: radio_enabled,
+            transport_lan_discovery: lan_discovery,
             mesh,
             mesh_links,
             mesh_link_identity,
@@ -1141,6 +1151,8 @@ impl DaemonState {
         let started = FrameTransportRuntime::start(
             &self.transport_config,
             self.transport_radio_enabled,
+            self.transport_lan_discovery,
+            Arc::clone(&self.contacts),
             Arc::clone(&self.services),
             Arc::clone(&self.clock),
             Arc::clone(&self.mesh),

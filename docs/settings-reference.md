@@ -147,11 +147,17 @@ verification.
 | `messaging.poll_interval_ms` | integer | `20` | Transport worker poll interval in milliseconds, 1–5,000. |
 | `messaging.max_frames_per_poll` | integer | `256` | Maximum outbound frames drained per worker poll pass, 1–1,024. |
 
-With `udp_bind` set, the daemon starts a background transport worker that drains
-`TransmitMessages` frames automatically, establishes endpoint-pinned mesh link
-sessions to each configured `udp_peers`/`udp_peer_ids` pair, sends sealed frames,
-and calls `IngestMessageFrames` for reassembly, local delivery, and relay
-forwarding. Unauthenticated datagrams are rejected and counted.
+The daemon starts a background transport worker (binding an ephemeral UDP port
+when `udp_bind` is unset) that drains `TransmitMessages` frames automatically,
+establishes endpoint-pinned mesh link sessions to each configured
+`udp_peers`/`udp_peer_ids` pair, sends sealed frames, and calls
+`IngestMessageFrames` for reassembly, local delivery, and relay forwarding.
+Unauthenticated datagrams are rejected and counted. Broadband roles (desktop,
+headless-relay, appliance, ci) also broadcast privacy-preserving UDP LAN
+discovery announcements on port 9477 and accept authenticated endpoints that
+announce it, allowing a contact on the same LAN to connect without static peer
+configuration; field/deep-space presets disable this discovery. Firewalls must
+allow inbound UDP 9477 and the node's UDP messaging port.
 When `[radio]` is enabled and `bridge_radio = true`, E0 frames are also sent
 through the RNode/KISS modem and received wire frames are ingested
 automatically. Messaging transport settings require a `netd` restart; check

@@ -24,6 +24,7 @@ locale-ar = العربية
 locale-es = Español
 locale-pseudo = Pseudo-locale
 locale-changed = Langue modifiée.
+notice-dismiss = Fermer le message
 help-link-aria = Ouvrir l’aide pour { $control }
 loading = Chargement…
 refresh = Actualiser

@@ -23,6 +23,7 @@ locale-ar = العربية
 locale-es = Español
 locale-pseudo = Pseudo-locale
 locale-changed = Language changed.
+notice-dismiss = Dismiss message
 help-link-aria = Open help for { $control }
 loading = Loading…
 refresh = Refresh

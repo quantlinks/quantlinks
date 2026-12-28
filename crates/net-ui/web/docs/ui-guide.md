@@ -109,7 +109,16 @@ to the intended recipient and replies/receipts resolve back to the contact.
 Per-contact presence is shown as **Online** when the contact's peer identifier
 or mesh endpoint matches a live path event or an authenticated mesh-link
 session; it is **Unknown** otherwise and is never guessed **Offline** merely
-because no fast-path or mesh route exists.
+because no fast-path or mesh route exists. Broadband desktop nodes announce
+themselves on the local network over UDP port 9477 and connect automatically
+when a local contact's peer identifier or mesh endpoint matches the
+authenticated announcement, so two paired nodes on the same LAN can message
+each other without static `udp_peers` entries; firewalls must allow UDP 9477
+and the node's UDP messaging port.
+
+Transient notices such as status refreshes auto-dismiss after five seconds and
+have an explicit dismiss button; error banners remain until dismissed or
+replaced.
 
 Each composer has a message body, attachment controls, and **Send message**.
 Enter sends; Shift+Enter inserts a newline. A UTF-8 byte counter tracks the

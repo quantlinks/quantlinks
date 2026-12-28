@@ -28,6 +28,8 @@ use std::sync::{Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+use socket2::{Domain, Protocol, Socket, Type};
+
 use net_api::MessageFrame;
 use net_config::MessagingConfig;
 use net_mesh::{EndpointId, InterfaceId, LINK_PROTOCOL_VERSION, PacketKind};
@@ -39,6 +41,7 @@ use crate::mesh::{MESH_RADIO_MAGIC, MeshRuntime};
 use crate::mesh_link::{LinkEvent, MeshLinkRuntime};
 use crate::resource::ResourceRuntime;
 use crate::workloads::WorkloadServices;
+use crate::workspace::ContactStore;
 
 /// UDP frame wire magic.
 const FRAME_WIRE_MAGIC: &[u8; 4] = b"QLMF";
@@ -52,14 +55,37 @@ const MAX_WIRE_ID_BYTES: usize = 256;
 const MAX_INBOUND_BATCH: usize = 256;
 /// Automatic UDP bind when no explicit address is configured.
 const DEFAULT_UDP_BIND: &str = "0.0.0.0:0";
+/// UDP LAN discovery magic.
+const DISCOVERY_MAGIC: &[u8; 4] = b"QLDN";
+/// UDP LAN discovery wire version.
+const DISCOVERY_VERSION: u8 = 1;
+/// UDP LAN discovery broadcast port.
+const DISCOVERY_PORT: u16 = 9_477;
+/// Interval between UDP LAN discovery announcements.
+const DISCOVERY_ANNOUNCE_INTERVAL: Duration = Duration::from_secs(5);
+/// Delay before the higher endpoint initiates a discovered-peer handshake when
+/// the lower endpoint has not already started one (supports one-sided contacts).
+const DISCOVERY_INITIATE_FALLBACK: Duration = Duration::from_secs(5);
+/// Maximum discovery datagrams processed per poll pass.
+const MAX_DISCOVERY_BATCH: usize = 32;
+/// Maximum discovery datagram bytes.
+const MAX_DISCOVERY_BYTES: usize = 128;
+/// Maximum discovered peers retained beyond configured peers.
+const MAX_DISCOVERED_PEERS: usize = 128;
+/// Maximum announced local messaging identity bytes.
+const MAX_DISCOVERY_ID_BYTES: usize = 256;
 
-/// Configured UDP peer address bound to its expected mesh endpoint identity.
+/// Configured or discovered UDP peer address pinned to a mesh endpoint identity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct UdpPeer {
     /// Resolved UDP socket address.
     addr: SocketAddr,
     /// Expected mesh endpoint identity derived from the peer identity key.
     endpoint: EndpointId,
+    /// Whether this node may initiate a handshake to the peer.
+    can_initiate: bool,
+    /// Whether the peer came from explicit messaging configuration.
+    configured: bool,
 }
 
 /// Snapshot of live frame transport counters and bound endpoint.
@@ -71,6 +97,8 @@ pub struct FrameTransportStatus {
     pub udp_bound: Option<String>,
     /// Number of configured UDP peers.
     pub udp_peers: usize,
+    /// Whether UDP LAN discovery is active.
+    pub lan_discovery: bool,
     /// Whether the radio bridge is active.
     pub radio_bridge: bool,
     /// Frames transmitted over UDP or radio.
@@ -100,9 +128,10 @@ impl FrameTransportStatus {
     #[must_use]
     pub fn detail(&self) -> String {
         format!(
-            "udp_bound={} udp_peers={} radio_bridge={} tx={} rx={} tx_errors={} rx_errors={} rejected={} ingested={} received={} relayed={} mesh_rx={} mesh_tx={}",
+            "udp_bound={} udp_peers={} lan_discovery={} radio_bridge={} tx={} rx={} tx_errors={} rx_errors={} rejected={} ingested={} received={} relayed={} mesh_rx={} mesh_tx={}",
             self.udp_bound.as_deref().unwrap_or("disabled"),
             self.udp_peers,
+            self.lan_discovery,
             self.radio_bridge,
             self.tx_frames,
             self.rx_frames,
@@ -195,6 +224,8 @@ impl FrameTransportRuntime {
     pub fn start(
         config: &MessagingConfig,
         radio_enabled: bool,
+        lan_discovery: bool,
+        contacts: Arc<Mutex<ContactStore>>,
         services: Arc<Mutex<WorkloadServices>>,
         clock: Arc<AtomicU64>,
         mesh: Arc<Mutex<MeshRuntime>>,
@@ -248,13 +279,21 @@ impl FrameTransportRuntime {
                 peers.push(UdpPeer {
                     addr: address,
                     endpoint,
+                    can_initiate: true,
+                    configured: true,
                 });
             }
         }
+        let discovery_socket = if lan_discovery {
+            bind_discovery_socket()
+        } else {
+            None
+        };
         let status = Arc::new(Mutex::new(FrameTransportStatus {
             enabled: true,
             udp_bound: bound,
             udp_peers: peers.len(),
+            lan_discovery: discovery_socket.is_some(),
             radio_bridge: bridge_radio,
             ..FrameTransportStatus::default()
         }));
@@ -270,7 +309,9 @@ impl FrameTransportRuntime {
             .spawn(move || {
                 transport_worker(
                     socket,
+                    discovery_socket,
                     peers,
+                    contacts,
                     bridge_radio,
                     poll_interval,
                     max_frames,
@@ -355,7 +396,9 @@ const fn outbound_transport_ready(
 /// runtime for reassembly, local delivery, and relay forwarding.
 fn transport_worker(
     socket: Option<UdpSocket>,
-    peers: Vec<UdpPeer>,
+    discovery_socket: Option<UdpSocket>,
+    mut peers: Vec<UdpPeer>,
+    contacts: Arc<Mutex<ContactStore>>,
     bridge_radio: bool,
     poll_interval: Duration,
     max_frames: u32,
@@ -373,7 +416,11 @@ fn transport_worker(
 ) {
     let mut last_announce = Instant::now();
     let announce_interval = Duration::from_secs(30);
+    let mut last_discovery = Instant::now()
+        .checked_sub(DISCOVERY_ANNOUNCE_INTERVAL)
+        .unwrap_or_else(Instant::now);
     let mut pending_frames: BTreeMap<EndpointId, VecDeque<Vec<u8>>> = BTreeMap::new();
+    let mut discovered_at: BTreeMap<EndpointId, Instant> = BTreeMap::new();
     while !stop.load(Ordering::Relaxed) {
         let mut tx_bytes = 0_u64;
         let mut rx_bytes = 0_u64;
@@ -408,15 +455,80 @@ fn transport_worker(
             .lock()
             .unwrap_or_else(|poison| poison.into_inner())
             .clone();
+        let local_endpoint = local_identity.as_ref().and_then(|identity| {
+            EndpointId::from_public_key(identity.public_key().as_bytes()).ok()
+        });
+        if let Some(discovery) = &discovery_socket {
+            if let Some(local) = local_endpoint
+                && last_discovery.elapsed() >= DISCOVERY_ANNOUNCE_INTERVAL
+            {
+                if let Some(port) = socket
+                    .as_ref()
+                    .and_then(|bound| bound.local_addr().ok())
+                    .map(|addr| addr.port())
+                    && port != 0
+                {
+                    let local_id = services
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner())
+                        .messaging_local_id();
+                    if let Ok(packet) = encode_discovery_announce(local, port, &local_id) {
+                        let broadcast =
+                            SocketAddr::from(([255_u8, 255_u8, 255_u8, 255_u8], DISCOVERY_PORT));
+                        let _sent = discovery.send_to(&packet, broadcast);
+                    }
+                }
+                last_discovery = Instant::now();
+            }
+            let mut buffer = [0_u8; MAX_DISCOVERY_BYTES];
+            let mut seen = 0_usize;
+            while seen < MAX_DISCOVERY_BATCH {
+                match discovery.recv_from(&mut buffer) {
+                    Ok((length, from)) => {
+                        seen = seen.saturating_add(1);
+                        let Some(bytes) = buffer.get(..length) else {
+                            continue;
+                        };
+                        let Some((endpoint, port, tag)) = decode_discovery_announce(bytes) else {
+                            continue;
+                        };
+                        if Some(endpoint) == local_endpoint || port == 0 {
+                            continue;
+                        }
+                        let can_initiate = contact_matches_peer(&contacts, &tag, &endpoint);
+                        let candidate = UdpPeer {
+                            addr: SocketAddr::new(from.ip(), port),
+                            endpoint,
+                            can_initiate,
+                            configured: false,
+                        };
+                        upsert_discovered_peer(&mut peers, candidate);
+                        let _first_seen =
+                            discovered_at.entry(endpoint).or_insert_with(Instant::now);
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                    Err(_error) => break,
+                }
+            }
+        }
         if let Some(identity) = &local_identity {
-            let local_endpoint = EndpointId::from_public_key(identity.public_key().as_bytes()).ok();
             for peer in &peers {
+                if !peer.can_initiate {
+                    continue;
+                }
                 // Only the lexicographically lower endpoint initiates so two
                 // simultaneously starting peers cannot establish two
-                // conflicting sessions in opposite directions.
+                // conflicting sessions in opposite directions. Discovered
+                // peers allow the higher endpoint to initiate after a fallback
+                // delay so a one-sided contact can still connect.
                 let is_initiator = local_endpoint.is_some_and(|local| local < peer.endpoint);
                 if !is_initiator {
-                    continue;
+                    let settled = discovered_at
+                        .get(&peer.endpoint)
+                        .is_some_and(|seen| seen.elapsed() >= DISCOVERY_INITIATE_FALLBACK);
+                    if peer.configured || !settled {
+                        continue;
+                    }
                 }
                 let needs_handshake = {
                     let links = mesh_links
@@ -516,11 +628,13 @@ fn transport_worker(
                         .unwrap_or_else(|poison| poison.into_inner())
                         .has_session(peer.endpoint);
                     if !session_ready {
-                        let queue = pending_frames.entry(peer.endpoint).or_default();
-                        if queue.len() < 64 {
-                            queue.push_back(encoded.clone());
-                        } else {
-                            tx_error_delta = tx_error_delta.saturating_add(1);
+                        if peer.can_initiate {
+                            let queue = pending_frames.entry(peer.endpoint).or_default();
+                            if queue.len() < 64 {
+                                queue.push_back(encoded.clone());
+                            } else {
+                                tx_error_delta = tx_error_delta.saturating_add(1);
+                            }
                         }
                         continue;
                     }
@@ -932,6 +1046,109 @@ fn parse_endpoint_id(value: &str) -> Result<EndpointId, DaemonError> {
     Ok(EndpointId::from_bytes(bytes))
 }
 
+/// Binds a reusable UDP socket for LAN discovery broadcasts.
+fn bind_discovery_socket() -> Option<UdpSocket> {
+    let socket = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)).ok()?;
+    socket.set_reuse_address(true).ok()?;
+    #[cfg(unix)]
+    socket.set_reuse_port(true).ok()?;
+    socket.set_nonblocking(true).ok()?;
+    let address = SocketAddr::from(([0, 0, 0, 0], DISCOVERY_PORT));
+    socket.bind(&address.into()).ok()?;
+    let discovery: UdpSocket = socket.into();
+    let _broadcast = discovery.set_broadcast(true);
+    Some(discovery)
+}
+
+/// Derives the privacy-preserving discovery tag for a local peer identifier.
+fn discovery_peer_tag(peer_id: &str) -> Result<[u8; 48], DaemonError> {
+    if peer_id.is_empty() || peer_id.len() > MAX_DISCOVERY_ID_BYTES {
+        return Err(DaemonError::InvalidConfig(String::from(
+            "messaging discovery identity is invalid",
+        )));
+    }
+    let mut material = Vec::with_capacity(35_usize.saturating_add(peer_id.len()));
+    material.extend_from_slice(b"quantlinks.discovery.peer.v1\n");
+    material.extend_from_slice(peer_id.as_bytes());
+    net_crypto::hash::sha384(&material)
+        .map_err(|_| DaemonError::Operation(String::from("discovery peer tag hash failed")))
+}
+
+/// Encodes one UDP LAN discovery announcement.
+fn encode_discovery_announce(
+    endpoint: EndpointId,
+    udp_port: u16,
+    peer_id: &str,
+) -> Result<Vec<u8>, DaemonError> {
+    let tag = discovery_peer_tag(peer_id)?;
+    let mut out = Vec::with_capacity(4 + 1 + 16 + 2 + tag.len());
+    out.extend_from_slice(DISCOVERY_MAGIC);
+    out.push(DISCOVERY_VERSION);
+    out.extend_from_slice(endpoint.as_bytes());
+    out.extend_from_slice(&udp_port.to_be_bytes());
+    out.extend_from_slice(&tag);
+    Ok(out)
+}
+
+/// Decodes one UDP LAN discovery announcement.
+fn decode_discovery_announce(bytes: &[u8]) -> Option<(EndpointId, u16, [u8; 48])> {
+    if bytes.len() != 4 + 1 + 16 + 2 + 48 || bytes.get(..4)? != DISCOVERY_MAGIC {
+        return None;
+    }
+    if bytes.get(4).copied()? != DISCOVERY_VERSION {
+        return None;
+    }
+    let endpoint_bytes: [u8; 16] = bytes.get(5..21)?.try_into().ok()?;
+    let endpoint = EndpointId::from_bytes(endpoint_bytes);
+    let port = u16::from_be_bytes([*bytes.get(21)?, *bytes.get(22)?]);
+    let tag: [u8; 48] = bytes.get(23..71)?.try_into().ok()?;
+    Some((endpoint, port, tag))
+}
+
+/// Returns whether a joined discovery tag matches a local contact.
+fn contact_matches_peer(
+    contacts: &Arc<Mutex<ContactStore>>,
+    tag: &[u8; 48],
+    endpoint: &EndpointId,
+) -> bool {
+    let endpoint_hex = endpoint.to_string();
+    let guard = contacts.lock().unwrap_or_else(|poison| poison.into_inner());
+    guard.contacts().iter().any(|contact| {
+        if contact.blocked {
+            return false;
+        }
+        let peer_tag = discovery_peer_tag(&contact.peer).ok();
+        let endpoint_tag = discovery_peer_tag(&endpoint_hex).ok();
+        peer_tag.as_ref() == Some(tag) || endpoint_tag.as_ref() == Some(tag)
+    })
+}
+
+/// Adds or updates one discovered peer while keeping the bounded peer set.
+fn upsert_discovered_peer(peers: &mut Vec<UdpPeer>, candidate: UdpPeer) {
+    if let Some(existing) = peers
+        .iter_mut()
+        .find(|peer| peer.endpoint == candidate.endpoint && peer.addr == candidate.addr)
+    {
+        existing.can_initiate |= candidate.can_initiate;
+        return;
+    }
+    if let Some(existing) = peers
+        .iter_mut()
+        .find(|peer| peer.endpoint == candidate.endpoint && !peer.configured)
+    {
+        existing.addr = candidate.addr;
+        existing.can_initiate |= candidate.can_initiate;
+        return;
+    }
+    if peers.iter().any(|peer| peer.endpoint == candidate.endpoint) {
+        return;
+    }
+    if peers.len() >= MAX_DISCOVERED_PEERS {
+        return;
+    }
+    peers.push(candidate);
+}
+
 /// Encodes one messaging frame into the compact binary UDP/radio wire format.
 ///
 /// # Errors
@@ -1156,6 +1373,56 @@ mod tests {
             ..frame
         };
         assert!(encode_frame_wire(&bad_envelope).is_err());
+    }
+
+    #[test]
+    fn discovery_announcements_roundtrip_and_gate_initiation_on_contacts() {
+        let peer_key = identity_from_seed(&[71_u8; 32]).unwrap();
+        let endpoint = EndpointId::from_public_key(peer_key.public_key().as_bytes()).unwrap();
+        let encoded = encode_discovery_announce(endpoint, 9_443, "peer-b").unwrap();
+        let (decoded_endpoint, port, tag) = decode_discovery_announce(&encoded).unwrap();
+        assert_eq!(decoded_endpoint, endpoint);
+        assert_eq!(port, 9_443);
+        assert_eq!(tag, discovery_peer_tag("peer-b").unwrap());
+        assert!(decode_discovery_announce(b"bad").is_none());
+        assert!(decode_discovery_announce(&encoded[..encoded.len() - 1]).is_none());
+
+        let contacts = Arc::new(Mutex::new(ContactStore::default()));
+        assert!(!contact_matches_peer(&contacts, &tag, &endpoint));
+        {
+            let mut guard = contacts.lock().unwrap();
+            let _added = guard.upsert("peer-b", "B", "", 1).unwrap();
+        }
+        assert!(contact_matches_peer(&contacts, &tag, &endpoint));
+        assert!(!contact_matches_peer(
+            &contacts,
+            &discovery_peer_tag("other-peer").unwrap(),
+            &endpoint
+        ));
+        {
+            let mut guard = contacts.lock().unwrap();
+            guard.set_blocked("peer-b", true).unwrap();
+        }
+        assert!(!contact_matches_peer(&contacts, &tag, &endpoint));
+
+        let mut peers = vec![UdpPeer {
+            addr: "127.0.0.1:9001".parse().unwrap(),
+            endpoint,
+            can_initiate: false,
+            configured: false,
+        }];
+        upsert_discovered_peer(
+            &mut peers,
+            UdpPeer {
+                addr: "127.0.0.1:9002".parse().unwrap(),
+                endpoint,
+                can_initiate: true,
+                configured: false,
+            },
+        );
+        assert!(peers[0].can_initiate);
+        assert_eq!(peers[0].addr.port(), 9002);
+        assert_eq!(peers.len(), 1);
     }
 
     #[test]

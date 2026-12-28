@@ -330,6 +330,45 @@ fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
 }
 
 #[test]
+fn lan_discovery_connects_contacts_without_static_udp_peers() {
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
+    let alpha_dir = temp_dir("discovery-a");
+    let beta_dir = temp_dir("discovery-b");
+    let alpha = start_daemon(&alpha_dir, "alpha", None, 81);
+    let beta = start_daemon(&beta_dir, "beta", None, 82);
+    let (alpha_server, alpha_ep) = bind_local(&alpha, &alpha_dir, "alpha");
+    let (beta_server, beta_ep) = bind_local(&beta, &beta_dir, "beta");
+    let _alpha_contact = alpha
+        .state()
+        .upsert_contact("beta", "Beta", "", 0)
+        .expect("alpha contact");
+    let _beta_contact = beta
+        .state()
+        .upsert_contact("alpha", "Alpha", "", 0)
+        .expect("beta contact");
+
+    let body = "hello via automatic LAN discovery";
+    let _sent = send_via_ipc(&alpha_server, &alpha, &alpha_ep, "beta", body);
+    let received = wait_for_inbox(&beta_server, &beta, &beta_ep, body);
+    assert_eq!(received.source, "alpha");
+    let diagnostics = beta
+        .state()
+        .diagnostics_snapshot()
+        .expect("diagnostics snapshot");
+    assert!(
+        !diagnostics.mesh_link_sessions.is_empty(),
+        "discovered contact should establish an authenticated mesh-link session"
+    );
+
+    drop(alpha_server);
+    drop(beta_server);
+    drop(alpha);
+    drop(beta);
+    drop(std::fs::remove_dir_all(&alpha_dir));
+    drop(std::fs::remove_dir_all(&beta_dir));
+}
+
+#[test]
 fn endpoint_addressed_messages_deliver_between_duplicate_display_ids() {
     let _guard = UDP_PORT_LOCK.lock().unwrap();
     let first_dir = temp_dir("sameid-a");

@@ -137,8 +137,11 @@ combinations instead of silently degrading:
   desktop Messages surface, and `netctl`; inbound E0 peers are learned so
   replies automatically use E0 parcels. A background `[messaging]` transport
   worker automatically sends queued frames over UDP (`udp_bind`/`udp_peers`
-  with endpoint-pinned `udp_peer_ids` sessions) and bridges enabled RNode/KISS
-  radio modems (`bridge_radio`), so no external frame mover is required.
+  with endpoint-pinned `udp_peer_ids` sessions), discovers broadband contacts
+  on the local network via periodic LAN UDP announcements on port 9477 with
+  authenticated mesh-link handshakes (disabled on field/deep-space presets),
+  and bridges enabled RNode/KISS radio modems (`bridge_radio`), so no external
+  frame mover is required.
 - Wire budgets for E0 per-message and E3 per-flow costs are committed in
   `crates/net-envelope/budgets/baseline.json` and checked by
   `check-wire-budgets` in CI.

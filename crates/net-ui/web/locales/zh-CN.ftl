@@ -24,6 +24,7 @@ locale-ar = العربية
 locale-es = Español
 locale-pseudo = 伪语言环境
 locale-changed = 语言已更改。
+notice-dismiss = 关闭消息
 help-link-aria = 打开 { $control } 的帮助
 loading = 正在加载…
 refresh = 刷新
