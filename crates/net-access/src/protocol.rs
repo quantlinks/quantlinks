@@ -1060,11 +1060,49 @@ impl AccessService {
             .authority
             .grant_for(&connection.session_id, &connection.binding, now)?;
         let capability = read_capability(kind);
-        let resources = self
+        let mut resources: Vec<ResourceSnapshot> = self
             .resource_list(kind)
             .into_iter()
             .filter(|resource| grant.allows(capability, kind, &resource.id))
             .collect();
+        if kind == ResourceKind::Service {
+            for service in self.services.values() {
+                if let Ok(id) = crate::stream::service_resource_id(&service.service_id)
+                    && grant.allows(capability, kind, &id)
+                {
+                    resources.push(ResourceSnapshot {
+                        id,
+                        kind,
+                        revision: crate::ResourceRevision::default(),
+                        desired: BTreeMap::from([
+                            ("service_id".into(), serde_json::json!(service.service_id)),
+                            ("mode".into(), serde_json::json!(service.mode)),
+                        ]),
+                        observed: BTreeMap::from([(
+                            "owner".into(),
+                            serde_json::json!(service.owner),
+                        )]),
+                    });
+                }
+            }
+        } else if kind == ResourceKind::Mailbox {
+            for mailbox in self.service_keys.keys() {
+                if let Ok(id) = ResourceId::new(mailbox.clone())
+                    && grant.allows(capability, kind, &id)
+                {
+                    resources.push(ResourceSnapshot {
+                        id,
+                        kind,
+                        revision: crate::ResourceRevision::default(),
+                        desired: BTreeMap::new(),
+                        observed: BTreeMap::from([(
+                            "protection".into(),
+                            serde_json::json!("service-terminated"),
+                        )]),
+                    });
+                }
+            }
+        }
         Ok(Response::Resources {
             resources,
             sequence: self.resource_sequence(),

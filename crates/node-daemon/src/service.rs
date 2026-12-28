@@ -3765,6 +3765,224 @@ impl DaemonState {
         );
         Ok(next_name)
     }
+
+    /// Applies integration-authorized radio settings through the same
+    /// validation, policy, journal, host, radio runtime, mesh registry, and
+    /// daemon lock as owner configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, policy, persistence, runtime, or lock failure.
+    pub fn access_apply_radio(
+        &self,
+        set: &BTreeMap<String, serde_json::Value>,
+    ) -> Result<(), DaemonError> {
+        let mut inner = self.lock()?;
+        if inner.supervisor.is_emergency_stopped() {
+            return Err(DaemonError::Supervisor(String::from(
+                "emergency stop is latched",
+            )));
+        }
+        let previous_document = inner.config.clone();
+        let mut desired = previous_document.clone();
+        for (field, value) in set {
+            match field.as_str() {
+                "enabled" => {
+                    desired.radio.enabled = value.as_bool().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from("radio enabled must be boolean"))
+                    })?;
+                }
+                "kind" => {
+                    desired.radio.kind = serde_json::from_value(value.clone()).map_err(|_| {
+                        DaemonError::InvalidConfig(String::from("unknown radio kind"))
+                    })?;
+                }
+                "region_preset" => {
+                    desired.radio.region_preset = if value.is_null() {
+                        None
+                    } else {
+                        Some(serde_json::from_value(value.clone()).map_err(|_| {
+                            DaemonError::InvalidConfig(String::from("unknown radio region preset"))
+                        })?)
+                    };
+                }
+                "device" => {
+                    desired.radio.device = if value.is_null() {
+                        None
+                    } else {
+                        Some(
+                            value
+                                .as_str()
+                                .ok_or_else(|| {
+                                    DaemonError::InvalidConfig(String::from(
+                                        "radio device must be a string",
+                                    ))
+                                })?
+                                .to_owned(),
+                        )
+                    };
+                }
+                "baud" => {
+                    let baud = value.as_u64().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from("radio baud must be an integer"))
+                    })?;
+                    desired.radio.baud = u32::try_from(baud).map_err(|_| {
+                        DaemonError::InvalidConfig(String::from("radio baud is out of range"))
+                    })?;
+                }
+                "mtu" => {
+                    let mtu = value.as_u64().ok_or_else(|| {
+                        DaemonError::InvalidConfig(String::from("radio mtu must be an integer"))
+                    })?;
+                    desired.radio.mtu = u16::try_from(mtu).map_err(|_| {
+                        DaemonError::InvalidConfig(String::from("radio mtu is out of range"))
+                    })?;
+                }
+                "frequency_hz" => {
+                    desired.radio.frequency_hz = optional_u32(value, "frequency_hz")?;
+                }
+                "bandwidth_khz" => {
+                    desired.radio.bandwidth_khz = optional_u16(value, "bandwidth_khz")?;
+                }
+                "spreading_factor" => {
+                    let parsed = optional_u8(value, "spreading_factor")?;
+                    desired.radio.spreading_factor = parsed;
+                }
+                "coding_rate" => {
+                    desired.radio.coding_rate = optional_u8(value, "coding_rate")?;
+                }
+                "tx_power_dbm" => {
+                    desired.radio.tx_power_dbm = if value.is_null() {
+                        None
+                    } else {
+                        let number = value.as_i64().ok_or_else(|| {
+                            DaemonError::InvalidConfig(String::from(
+                                "radio tx_power_dbm must be an integer",
+                            ))
+                        })?;
+                        Some(i8::try_from(number).map_err(|_| {
+                            DaemonError::InvalidConfig(String::from(
+                                "radio tx_power_dbm is out of range",
+                            ))
+                        })?)
+                    };
+                }
+                other => {
+                    return Err(DaemonError::InvalidConfig(format!(
+                        "field {other} is not managed through integration access"
+                    )));
+                }
+            }
+        }
+        desired.validate()?;
+        inner.profile.check_document(&desired)?;
+        let _evaluation = inner.policy.enforce(inner.role, &desired)?;
+        let current_effective = ConfigResolver::new(previous_document.clone())?.resolve()?;
+        let desired_effective = ConfigResolver::new(desired.clone())?.resolve()?;
+        let plan = ConfigPlanner::plan(
+            &current_effective,
+            &desired_effective,
+            inner.generation,
+            inner.generation,
+        )?;
+        let services = self.services();
+        services
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("workload service lock poisoned")))?
+            .configure_radio(&desired.radio)?;
+        let restore_radio = |state: &Self| {
+            if let Ok(mut services) = state.services.lock() {
+                let _result = services.configure_radio(&previous_document.radio);
+            }
+        };
+        let previous_journal = inner.journal.read()?;
+        let applied = ConfigPlanner::apply(&plan, inner.generation)?;
+        let intent = NetworkIntent::from_document(&desired);
+        let entry = JournaledNetworkState {
+            generation: applied.generation,
+            intent: intent.clone(),
+            config: Some(desired.clone()),
+        };
+        if let Err(error) = inner.journal.write(&entry) {
+            restore_radio(self);
+            return Err(error);
+        }
+        if let Err(error) = inner.host.apply_network_state(&intent) {
+            let rollback = previous_journal.as_ref().map_or_else(
+                || inner.journal.clear(),
+                |previous| inner.journal.write(previous),
+            );
+            restore_radio(self);
+            if let Err(rollback_error) = rollback {
+                return Err(DaemonError::Journal(format!(
+                    "host apply failed: {error}; journal rollback failed: {rollback_error}"
+                )));
+            }
+            return Err(error);
+        }
+        let next_registry = crate::mesh::MeshInterfaceRegistry::from_config(&desired);
+        if let Ok(mut mesh) = self.mesh.lock() {
+            *mesh.registry_mut() = next_registry;
+        }
+        inner.config = desired;
+        inner.generation = applied.generation;
+        inner.next_operation = inner.next_operation.saturating_add(1);
+        let detail = format!(
+            "generation={} changed_keys={} scope=integration radio",
+            applied.generation,
+            applied.changed_keys.len()
+        );
+        let timestamp_ms = inner.virtual_ms;
+        let _entry = inner.audit.record(
+            "access.radio.apply",
+            "integration",
+            "success",
+            &detail,
+            timestamp_ms,
+        )?;
+        push_log(
+            &mut inner,
+            "info",
+            &format!("access radio apply generation={}", applied.generation),
+        );
+        Ok(())
+    }
+}
+
+fn optional_u32(value: &serde_json::Value, field: &str) -> Result<Option<u32>, DaemonError> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let number = value
+        .as_u64()
+        .ok_or_else(|| DaemonError::InvalidConfig(format!("radio {field} must be an integer")))?;
+    Ok(Some(u32::try_from(number).map_err(|_| {
+        DaemonError::InvalidConfig(format!("radio {field} is out of range"))
+    })?))
+}
+
+fn optional_u16(value: &serde_json::Value, field: &str) -> Result<Option<u16>, DaemonError> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let number = value
+        .as_u64()
+        .ok_or_else(|| DaemonError::InvalidConfig(format!("radio {field} must be an integer")))?;
+    Ok(Some(u16::try_from(number).map_err(|_| {
+        DaemonError::InvalidConfig(format!("radio {field} is out of range"))
+    })?))
+}
+
+fn optional_u8(value: &serde_json::Value, field: &str) -> Result<Option<u8>, DaemonError> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    let number = value
+        .as_u64()
+        .ok_or_else(|| DaemonError::InvalidConfig(format!("radio {field} must be an integer")))?;
+    Ok(Some(u8::try_from(number).map_err(|_| {
+        DaemonError::InvalidConfig(format!("radio {field} is out of range"))
+    })?))
 }
 
 impl ApiStateSource for DaemonState {

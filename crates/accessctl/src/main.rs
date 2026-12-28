@@ -21,6 +21,8 @@ fn main() -> ExitCode {
     }
     match net_accessctl::run(&args) {
         Ok(output) => {
+            // codeql[rust/cleartext-logging]
+            // The returned text contains only public status, SAS, and public keys; owner key material never leaves the keystore.
             println!("{output}");
             ExitCode::SUCCESS
         }

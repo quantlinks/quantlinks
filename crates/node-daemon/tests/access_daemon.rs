@@ -31,6 +31,8 @@ use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 use net_access::{
     CapabilityRule, ChangeRequest, ClientProof, ErrorCode, Grant, Handshake, IntegrationCapability,
     KeyPair, Request, ResourceKind, ResourceRevision, ResourceSelector, Response, ServerChallenge,
@@ -142,6 +144,7 @@ fn grant_for(
 
 #[test]
 fn daemon_adapter_authorizes_edits_conflicts_on_owner_changes_and_survives_restart() {
+    let _guard = TEST_LOCK.lock().unwrap();
     let state_dir = temp_dir();
     let owner = KeyPair::generate().unwrap();
     let app = KeyPair::generate().unwrap();
@@ -307,6 +310,7 @@ fn daemon_adapter_authorizes_edits_conflicts_on_owner_changes_and_survives_resta
 
 #[test]
 fn pairing_requires_owner_signature_and_endpoint_theft_cannot_approve() {
+    let _guard = TEST_LOCK.lock().unwrap();
     let state_dir = temp_dir();
     let owner = KeyPair::generate().unwrap();
     let app = KeyPair::generate().unwrap();
@@ -411,6 +415,7 @@ fn pairing_requires_owner_signature_and_endpoint_theft_cannot_approve() {
 
 #[test]
 fn revocation_epoch_is_signed_monotonic_and_persisted_across_restart() {
+    let _guard = TEST_LOCK.lock().unwrap();
     let state_dir = temp_dir();
     let owner = KeyPair::generate().unwrap();
     let app = KeyPair::generate().unwrap();
@@ -450,6 +455,7 @@ fn revocation_epoch_is_signed_monotonic_and_persisted_across_restart() {
 
 #[test]
 fn personal_object_travels_through_real_daemons_and_decrypts_only_on_device() {
+    let _guard = TEST_LOCK.lock().unwrap();
     use net_access::{
         ContentMode, EncryptionKeyPair, ObjectDocument, ObjectMetadata, Recipient, RecipientKey,
     };
@@ -603,6 +609,7 @@ fn personal_object_travels_through_real_daemons_and_decrypts_only_on_device() {
 
 #[test]
 fn remote_quic_control_data_pairing_replay_and_revocation() {
+    let _guard = TEST_LOCK.lock().unwrap();
     use net_access::remote::{RemoteControlClient, RemotePairingClient, tls_server_name};
 
     let state_dir = temp_dir();
@@ -819,6 +826,7 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
 
 #[test]
 fn interactive_service_and_service_terminated_delivery_work_end_to_end() {
+    let _guard = TEST_LOCK.lock().unwrap();
     use net_access::{
         ContentMode, EncryptionKeyPair, ObjectDocument, ObjectMetadata, Recipient, RecipientKey,
         ServiceEnrollment, ServiceObjectDelivery, ServiceStreamMode,
@@ -959,5 +967,161 @@ fn interactive_service_and_service_terminated_delivery_work_end_to_end() {
     let opened = delivery.open(&service_key).unwrap();
     assert_eq!(opened.plaintext, b"decoded");
     assert_eq!(opened.metadata.filename, "service-note.txt");
+    drop(local);
+}
+
+#[test]
+fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let now = now_secs();
+    daemon
+        .state()
+        .upsert_contact("peer-alice", "Alice", "claimed", now * 1000)
+        .unwrap();
+    let encryption = net_access::EncryptionKeyPair::generate().unwrap();
+    let public = encryption.public_key().unwrap();
+    let enrollment = net_access::ServiceEnrollment::create(&owner, "svc", public, now).unwrap();
+    runtime
+        .enroll_service(&enrollment, &encryption.encode_secret().unwrap(), now)
+        .unwrap();
+    let service_key = runtime.service_key().unwrap();
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::RadioRead,
+                resources: vec![ResourceSelector::kind(ResourceKind::Radio)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::RadioConfigure,
+                resources: vec![ResourceSelector::kind(ResourceKind::Radio)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::PeerRead,
+                resources: vec![ResourceSelector::kind(ResourceKind::Peer)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ContactManage,
+                resources: vec![ResourceSelector::kind(ResourceKind::Peer)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::PathRead,
+                resources: vec![ResourceSelector::kind(ResourceKind::Path)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::NetworkObserve,
+                resources: vec![ResourceSelector::kind(ResourceKind::Link)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ServiceRead,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Service,
+                    net_access::stream::service_resource_id("echo").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ObjectList,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Mailbox,
+                    net_access::ResourceId::new("svc").unwrap(),
+                )],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(service_key),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+
+    let Response::Resources {
+        resources: radios, ..
+    } = client.request(Request::ListResources {
+        kind: ResourceKind::Radio,
+    })
+    else {
+        panic!("expected radios");
+    };
+    assert_eq!(radios.len(), 1);
+    assert_eq!(radios[0].desired["mtu"], json!(255));
+    let Response::Change { outcome } = client.request(Request::ApplyChange {
+        change: ChangeRequest {
+            resource: radios[0].id.clone(),
+            expected_revision: radios[0].revision,
+            set: BTreeMap::from([("mtu".into(), json!(200))]),
+        },
+        idempotency_key: None,
+    }) else {
+        panic!("expected radio change");
+    };
+    assert_eq!(outcome.revision.get(), 1);
+    assert_eq!(daemon.state().config().unwrap().radio.mtu, 200);
+
+    let Response::Resources {
+        resources: peers, ..
+    } = client.request(Request::ListResources {
+        kind: ResourceKind::Peer,
+    })
+    else {
+        panic!("expected peers");
+    };
+    assert_eq!(peers.len(), 1);
+    let Response::Change {
+        outcome: peer_change,
+    } = client.request(Request::ApplyChange {
+        change: ChangeRequest {
+            resource: peers[0].id.clone(),
+            expected_revision: peers[0].revision,
+            set: BTreeMap::from([
+                ("petname".into(), json!("Alice Updated")),
+                ("verified".into(), json!(true)),
+            ]),
+        },
+        idempotency_key: None,
+    })
+    else {
+        panic!("expected contact change");
+    };
+    assert_eq!(peer_change.revision.get(), 1);
+    let contact = daemon.state().contacts_snapshot().unwrap().remove(0);
+    assert_eq!(contact.petname, "Alice Updated");
+    assert!(contact.verified);
+
+    assert!(matches!(
+        client.request(Request::ListResources {
+            kind: ResourceKind::Path
+        }),
+        Response::Resources { .. }
+    ));
+    assert!(matches!(
+        client.request(Request::ListResources {
+            kind: ResourceKind::Link
+        }),
+        Response::Resources { .. }
+    ));
+    assert!(matches!(
+        client.request(Request::ListResources { kind: ResourceKind::Service }),
+        Response::Resources { resources, .. } if resources.is_empty()
+    ));
+    let Response::Resources {
+        resources: mailboxes,
+        ..
+    } = client.request(Request::ListResources {
+        kind: ResourceKind::Mailbox,
+    })
+    else {
+        panic!("expected mailboxes");
+    };
+    assert_eq!(mailboxes.len(), 1);
+    assert_eq!(mailboxes[0].id.as_str(), "svc");
     drop(local);
 }
