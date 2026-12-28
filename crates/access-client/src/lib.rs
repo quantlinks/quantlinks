@@ -35,11 +35,13 @@ use std::path::{Path, PathBuf};
 
 use net_access::remote::{RemoteControlClient, RemotePairingClient};
 use net_access::{
-    AccessError, ChangeOutcome, ChangeRequest, ClientProof, EncryptionKeyPair, Grant, Handshake,
-    ObjectDocument, ObjectId, OpenedObject, PairingClientRequest, PairingClientResponse,
-    PairingInvitation, PairingRequest, PendingPairing, Request, ResourceId, ResourceKind,
-    ResourceRevision, ResourceSnapshot, Response, ServerChallenge, TransferTicket, Welcome,
+    AccessError, ChangeOutcome, ChangeRequest, EncryptionKeyPair, Grant, ObjectDocument, ObjectId,
+    OpenedObject, PairingClientRequest, PairingClientResponse, PairingInvitation, PairingRequest,
+    PendingPairing, Request, ResourceId, ResourceKind, ResourceRevision, ResourceSnapshot,
+    Response, TransferTicket,
 };
+#[cfg(unix)]
+use net_access::{ClientProof, Handshake, ServerChallenge, Welcome};
 use net_local_ipc::{LocalConnection, LocalEndpoint};
 use serde_json::Value;
 

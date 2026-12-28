@@ -3,6 +3,7 @@
 //! Public client SDK end-to-end: local pairing, scoped resource access, ranged
 //! object download, local device decryption, and atomic save.
 
+#![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
     clippy::clone_on_ref_ptr,
