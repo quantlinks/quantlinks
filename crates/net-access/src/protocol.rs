@@ -248,21 +248,30 @@ pub struct AccessService {
     resources: ResourceStore,
     objects: ObjectStore,
     ticket_replay: crate::transfer::TicketReplayCache,
+    boot_epoch: [u8; 24],
 }
 
 impl AccessService {
     /// Creates a service pinned to the owner authority key. The server key
     /// signs grants, challenges, and transfer tickets.
-    #[must_use]
-    pub fn new(server: KeyPair, resources: ResourceStore, objects: ObjectStore) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when secure randomness for the boot generation fails.
+    pub fn new(
+        server: KeyPair,
+        resources: ResourceStore,
+        objects: ObjectStore,
+    ) -> Result<Self, AccessError> {
         let owner = server.public_key();
-        Self {
+        Ok(Self {
             authority: SessionAuthority::new(owner),
             server,
             resources,
             objects,
             ticket_replay: crate::transfer::TicketReplayCache::default(),
-        }
+            boot_epoch: net_crypto::random_array::<24>()?,
+        })
     }
 
     /// Exports durable public state for atomic storage.
@@ -309,6 +318,7 @@ impl AccessService {
             resources,
             objects,
             ticket_replay: crate::transfer::TicketReplayCache::default(),
+            boot_epoch: net_crypto::random_array::<24>()?,
         })
     }
 
@@ -622,6 +632,7 @@ impl AccessService {
             .grant_for(&connection.session_id, &connection.binding, now)?;
         let ticket = TransferTicket::issue(
             &self.server,
+            self.boot_epoch,
             grant.id()?,
             connection_subject(&self.authority, connection, now)?,
             object_id.clone(),
@@ -635,12 +646,29 @@ impl AccessService {
         Ok(Response::Ticket { ticket })
     }
 
-    pub(crate) fn consume_ticket(
+    /// Returns the random generation identifying this process's transfer
+    /// tickets. It changes on every construction and restore.
+    #[must_use]
+    pub const fn boot_epoch(&self) -> [u8; 24] {
+        self.boot_epoch
+    }
+
+    /// Verifies and consumes a data ticket against live authority. Data
+    /// transports call this after proving the device key named by the ticket.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, expiry, restart generation, replay, revocation, or
+    /// capability failure.
+    pub fn consume_ticket(
         &mut self,
         ticket: &TransferTicket,
         now: u64,
     ) -> Result<crate::VerifiedTicket, AccessError> {
         let verified = ticket.verify(&self.server.public_key(), now)?;
+        if verified.server_epoch != self.boot_epoch {
+            return Err(AccessError::Expired);
+        }
         if verified.purpose != TransferPurpose::Read {
             return Err(AccessError::Denied);
         }

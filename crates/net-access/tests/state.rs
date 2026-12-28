@@ -91,7 +91,7 @@ fn restart_restores_grants_revocations_resources_and_objects() {
     let second = Grant::issue(&owner, app.public_key(), rules, now, now + 1000).unwrap();
     let first_id = first.id().unwrap();
     let second_id = second.id().unwrap();
-    let mut service = AccessService::new(owner.duplicate().unwrap(), resources, objects);
+    let mut service = AccessService::new(owner.duplicate().unwrap(), resources, objects).unwrap();
     service.register_grant(first, now).unwrap();
     service.register_grant(second, now).unwrap();
     service.revoke_grant(&first_id).unwrap();
@@ -115,7 +115,8 @@ fn tampered_state_fails_authentication() {
         owner.duplicate().unwrap(),
         ResourceStore::default(),
         ObjectStore::default(),
-    );
+    )
+    .unwrap();
     let state = StateFile::new(path());
     state.save(&service, &owner).unwrap();
     let text = std::fs::read_to_string(state.path()).unwrap();
@@ -124,4 +125,77 @@ fn tampered_state_fails_authentication() {
     std::fs::write(state.path(), tampered).unwrap();
     assert!(state.load(owner.duplicate().unwrap(), now).is_err());
     drop(std::fs::remove_file(state.path()));
+}
+
+#[test]
+fn tickets_from_an_earlier_process_generation_are_rejected() {
+    let now = 100;
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let object = ObjectDocument::seal(
+        &KeyPair::generate().unwrap(),
+        Recipient {
+            mode: ContentMode::PersonalEndpoint,
+            mailbox: "alice".into(),
+        },
+        &[RecipientKey {
+            key_id: EncryptionKeyPair::generate().unwrap().key_id().to_owned(),
+            key: EncryptionKeyPair::generate().unwrap().public_key().unwrap(),
+        }],
+        ObjectMetadata {
+            filename: "file.bin".into(),
+            media_type: "application/octet-stream".into(),
+            length: 3,
+        },
+        b"abc",
+        now,
+        now + 1000,
+    )
+    .unwrap();
+    let grant = Grant::issue(
+        &owner,
+        app.public_key(),
+        vec![CapabilityRule {
+            capability: IntegrationCapability::ObjectTransfer,
+            resources: vec![ResourceSelector::one(
+                ResourceKind::Object,
+                net_access::transfer::object_resource_id(&object.id).unwrap(),
+            )],
+        }],
+        now,
+        now + 1000,
+    )
+    .unwrap();
+    let grant_id = grant.id().unwrap();
+    let mut first = AccessService::new(
+        owner.duplicate().unwrap(),
+        ResourceStore::default(),
+        ObjectStore::default(),
+    )
+    .unwrap();
+    first.register_grant(grant.clone(), now).unwrap();
+    let mut objects = ObjectStore::default();
+    objects.put(object.clone(), now).unwrap();
+    let mut second = AccessService::new(
+        owner.duplicate().unwrap(),
+        ResourceStore::default(),
+        objects,
+    )
+    .unwrap();
+    second.register_grant(grant, now).unwrap();
+    let ticket = net_access::TransferTicket::issue(
+        &owner,
+        first.boot_epoch(),
+        grant_id,
+        app.public_key(),
+        object.id,
+        "alice".into(),
+        0,
+        1,
+        net_access::TransferPurpose::Read,
+        now,
+        60,
+    )
+    .unwrap();
+    assert!(second.consume_ticket(&ticket, now + 1).is_err());
 }

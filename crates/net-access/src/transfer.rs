@@ -167,6 +167,9 @@ pub enum TransferPurpose {
 pub struct TransferTicket {
     /// Single-use random ticket identifier.
     pub ticket_id: [u8; 24],
+    /// Daemon boot generation that issued this ticket. Tickets from an earlier
+    /// process are rejected even if their signature and lifetime are still valid.
+    pub server_epoch: [u8; 24],
     /// Grant authorizing the transfer.
     pub grant_id: GrantId,
     /// Device or application public key that must authenticate the data channel.
@@ -192,6 +195,8 @@ pub struct TransferTicket {
 pub struct VerifiedTicket {
     /// Ticket identifier returned for single-use tracking by the data service.
     pub ticket_id: [u8; 24],
+    /// Boot generation bound into the signed ticket.
+    pub server_epoch: [u8; 24],
     /// Authenticated device key.
     pub subject: PublicKey,
     /// Authorized grant.
@@ -221,6 +226,7 @@ impl TransferTicket {
     )]
     pub fn issue(
         server: &KeyPair,
+        server_epoch: [u8; 24],
         grant_id: GrantId,
         subject: PublicKey,
         object_id: ObjectId,
@@ -246,6 +252,7 @@ impl TransferTicket {
         }
         let mut ticket = Self {
             ticket_id: net_crypto::random_array::<24>()?,
+            server_epoch,
             grant_id,
             subject,
             object_id,
@@ -279,6 +286,7 @@ impl TransferTicket {
         verify_signature(server, &ticket_bytes(self)?, &self.signature)?;
         Ok(VerifiedTicket {
             ticket_id: self.ticket_id,
+            server_epoch: self.server_epoch,
             subject: self.subject.clone(),
             grant_id: self.grant_id.clone(),
             object_id: self.object_id.clone(),
@@ -293,6 +301,7 @@ impl TransferTicket {
 fn ticket_bytes(ticket: &TransferTicket) -> Result<Vec<u8>, AccessError> {
     let unsigned = (
         ticket.ticket_id,
+        ticket.server_epoch,
         &ticket.grant_id,
         &ticket.subject,
         &ticket.object_id,

@@ -125,7 +125,8 @@ impl Fixture {
             .unwrap();
         let mut objects = ObjectStore::default();
         objects.put(self.object.clone(), 110).unwrap();
-        let mut service = AccessService::new(self.owner.duplicate().unwrap(), resources, objects);
+        let mut service =
+            AccessService::new(self.owner.duplicate().unwrap(), resources, objects).unwrap();
         service.register_grant(self.grant.clone(), 110).unwrap();
         service
     }

@@ -66,6 +66,7 @@ fn tickets_are_signed_bounded_and_single_use() {
     let object = stored_object(100);
     let ticket = TransferTicket::issue(
         &server,
+        [5_u8; 24],
         grant_id(),
         device.public_key(),
         object.id,
@@ -95,6 +96,7 @@ fn ticket_range_overflow_and_excessive_lifetime_are_rejected() {
     assert!(
         TransferTicket::issue(
             &server,
+            [5_u8; 24],
             grant_id(),
             device.public_key(),
             object.id.clone(),
@@ -110,6 +112,7 @@ fn ticket_range_overflow_and_excessive_lifetime_are_rejected() {
     assert!(
         TransferTicket::issue(
             &server,
+            [5_u8; 24],
             grant_id(),
             device.public_key(),
             object.id,

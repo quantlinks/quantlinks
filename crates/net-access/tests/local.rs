@@ -110,7 +110,7 @@ fn paired_client_downloads_and_decrypts_a_range_from_local_service() {
         .unwrap();
     let mut objects = ObjectStore::default();
     objects.put(object, now).unwrap();
-    let mut service = AccessService::new(owner.duplicate().unwrap(), resources, objects);
+    let mut service = AccessService::new(owner.duplicate().unwrap(), resources, objects).unwrap();
     service.register_grant(grant, now).unwrap();
     let shared = Arc::new(Mutex::new(service));
     let endpoint = paths();
