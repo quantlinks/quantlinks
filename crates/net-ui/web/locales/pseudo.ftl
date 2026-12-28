@@ -24,6 +24,7 @@ locale-ar = ⟦العربية⟧
 locale-es = ⟦Ëşṕåñöļ⟧
 locale-pseudo = ⟦Ṕşëüđö-ļöçåļë⟧
 locale-changed = ⟦Ļåñĝüåĝë çħåñĝëđ.⟧
+notice-dismiss = ⟦Dïşmïşş ɱëşşåĝë⟧
 help-link-aria = ⟦Öṕëñ ħëļṕ ƒöŕ⟧ { $control }
 loading = ⟦Ļöåđïñĝ…⟧
 refresh = ⟦Ŕëƒŕëşħ⟧

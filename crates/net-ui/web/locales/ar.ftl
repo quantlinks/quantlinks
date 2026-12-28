@@ -24,6 +24,7 @@ locale-ar = العربية
 locale-es = Español
 locale-pseudo = لغة زائفة
 locale-changed = تم تغيير اللغة.
+notice-dismiss = إغلاق الرسالة
 help-link-aria = افتح المساعدة لـ { $control }
 loading = جارٍ التحميل…
 refresh = تحديث

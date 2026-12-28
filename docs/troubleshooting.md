@@ -113,15 +113,18 @@ strings fail before any OS command runs.
   file. The installed desktop app and packaged services launch from the
   platform app entry/service manager; the development launcher mentioned in
   [CONTRIBUTING.md](https://github.com/quantlinks/quantlinks/blob/main/CONTRIBUTING.md) is only for contributor builds.
-- **Messages show as queued but do not move:** check the Overview dashboard
-  port/NAT/reachability diagnostics first. Queued messages are drained by
-  the `[messaging]` transport worker, which is disabled when `udp_bind` is
-  unset and no radio bridge is available. Set `udp_bind`/`udp_peers` with matching
-  `udp_peer_ids` (and matching `[radio]`/`bridge_radio` if using a modem),
-  restart `netd`, then
-  check the `frame-transport` subsystem and `daemon_messaging_*` metrics on
-  Diagnostics or run `netctl logs`. Files shared from chat appear as
-  `p2p://share` links once read and can be previewed from the attachment card.
+- **Messages show as queued but do not move, or presence stays unknown:**
+  check the Overview dashboard port/NAT/reachability diagnostics first.
+  Broadband nodes automatically broadcast authenticated LAN discovery on UDP
+  9477; allow UDP 9477 and the node's UDP messaging port (or set a fixed
+  `messaging.udp_bind`) through the host firewall, and make sure the contact
+  matches the other node's peer identifier or mesh endpoint. For routed
+  networks set `messaging.udp_peers` with matching `udp_peer_ids` (and matching
+  `[radio]`/`bridge_radio` if using a modem), restart `netd`, then check the
+  `frame-transport` subsystem (`lan_discovery=true`, `udp_peers=...`) and
+  `daemon_messaging_*` metrics on Diagnostics or run `netctl logs`. Files shared
+  from chat appear as `p2p://share` links once read and can be previewed from
+  the attachment card.
 - **Settings forms come from `docs/config-schema.json`;** if the UI build
   reports a missing schema or stale generated content, run
   `cargo run --locked -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write`

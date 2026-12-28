@@ -431,6 +431,28 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#network-draft-toml")).toHaveValue(/\[messaging\]\s+udp_bind = "0\.0\.0\.0:9443"/);
   });
 
+  test("info notices can be dismissed and time out automatically", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.locator("#refresh-status").click();
+    await expect.poll(async () => stripIsolation(await page.locator("#notice-region").innerText())).toContain("Status refreshed");
+    await expect(page.locator("#notice-dismiss")).toBeVisible();
+    await page.locator("#notice-dismiss").click();
+    await expect(page.locator("#notice-region")).toHaveClass(/empty/);
+    await page.locator("#refresh-status").click();
+    await expect.poll(async () => stripIsolation(await page.locator("#notice-region").innerText())).toContain("Status refreshed");
+    await expect(page.locator("#notice-region")).toHaveClass(/empty/, { timeout: 9_000 });
+  });
+
+  test("error banners can be dismissed", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
+    await page.locator("#contact-add-button").click();
+    await expect.poll(async () => stripIsolation(await page.locator("#error-region").innerText())).toContain("not a p2p contact link");
+    await expect(page.locator("#error-dismiss")).toBeVisible();
+    await page.locator("#error-dismiss").click();
+    await expect(page.locator("#error-region")).toHaveClass(/empty/);
+  });
+
   test("overview refreshes status", async ({ page }) => {
     await openApp(page);
     expect(await surfaceText(page)).toContain("3 active peers");

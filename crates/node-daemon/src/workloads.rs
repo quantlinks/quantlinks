@@ -1260,6 +1260,12 @@ impl WorkloadServices {
         self.messaging.set_local_endpoint(endpoint);
     }
 
+    /// Returns the active local messaging identity for LAN discovery.
+    #[must_use]
+    pub fn messaging_local_id(&self) -> String {
+        self.messaging.local_id().to_string()
+    }
+
     /// Sends one message through the live messaging runtime.
     ///
     /// # Errors

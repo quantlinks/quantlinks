@@ -180,6 +180,65 @@ async function acknowledgeOpenConversations(ctx: ViewContext): Promise<void> {
   if (results.some(Boolean) && currentRoute().route === "messages") render();
 }
 
+const NOTICE_TIMEOUT_MS = 5_000;
+let noticeTimer: number | null = null;
+let scheduledNotice = "";
+
+function clearNoticeTimer(): void {
+  if (noticeTimer !== null) {
+    window.clearTimeout(noticeTimer);
+    noticeTimer = null;
+  }
+}
+
+function scheduleNoticeAutoDismiss(): void {
+  if (state.notice === scheduledNotice && noticeTimer !== null) return;
+  clearNoticeTimer();
+  scheduledNotice = state.notice;
+  if (state.notice.length === 0) return;
+  const text = state.notice;
+  noticeTimer = window.setTimeout(() => {
+    noticeTimer = null;
+    if (state.notice !== text) return;
+    state.notice = "";
+    scheduledNotice = "";
+    const region = document.getElementById("notice-region");
+    if (region instanceof HTMLElement) {
+      region.className = "notice empty";
+      region.replaceChildren();
+    }
+  }, NOTICE_TIMEOUT_MS);
+}
+
+function dismissalButton(target: "notice" | "error"): HTMLButtonElement {
+  const button = el(
+    "button",
+    {
+      type: "button",
+      class: "notification-dismiss",
+      id: `${target}-dismiss`,
+      ariaLabel: i18n.t("notice-dismiss"),
+      title: i18n.t("notice-dismiss"),
+    },
+    ["×"],
+  );
+  button.addEventListener("click", () => {
+    if (target === "notice") {
+      state.notice = "";
+      clearNoticeTimer();
+      scheduledNotice = "";
+    } else {
+      state.error = "";
+    }
+    const region = document.getElementById(`${target}-region`);
+    if (region instanceof HTMLElement) {
+      region.className = target === "notice" ? "notice empty" : "error-banner empty";
+      region.replaceChildren();
+    }
+  });
+  return button;
+}
+
 function render(): void {
   persistLaunchToken();
   const scrollState = new Map<string, { top: number; left: number }>();
@@ -342,13 +401,14 @@ function render(): void {
     class: state.notice ? "notice" : "notice empty",
     role: "status",
     ariaLive: "polite",
-  }, [state.notice]);
+  }, state.notice ? [el("span", { class: "notification-text" }, [state.notice]), dismissalButton("notice")] : []);
   const error = el("div", {
     id: "error-region",
     class: state.error ? "error-banner" : "error-banner empty",
     role: "alert",
     ariaLive: "assertive",
-  }, [state.error]);
+  }, state.error ? [el("span", { class: "notification-text" }, [state.error]), dismissalButton("error")] : []);
+  scheduleNoticeAutoDismiss();
 
   const main = el("main", { id: "main-content", class: "app-main", tabIndex: -1 });
   if (!loaded) {

@@ -298,9 +298,14 @@ envelope. For a self-contained local example, see the
 The daemon chooses E0 store-and-forward parcels for constrained/5 kbps links or
 field/deep-space presets and E1–E3 direct streams for broadband links, learns
 E0 peers from inbound frames, and relays messages across envelope boundaries.
-Queued messages are drained by the background transport worker when
-`[messaging]` is configured. To exchange messages automatically between two
-hosts:
+Queued messages are drained by the background transport worker. On a local
+network, broadband desktop nodes automatically exchange authenticated UDP
+discovery announcements on port 9477 and connect to contacts whose peer
+identifier or saved mesh endpoint matches the announcement; the link handshake
+authenticates the peer's endpoint key before any frames are accepted. Allow UDP
+9477 and the node's UDP messaging port through the host firewall. To exchange
+messages automatically between hosts across routed networks (or without LAN
+discovery), configure explicit peers:
 
 ```toml
 [messaging]
@@ -312,7 +317,12 @@ poll_interval_ms = 20
 max_frames_per_poll = 256
 ```
 
-`[messaging]` changes require a `netd` restart. With `bridge_radio = true` and
+`[messaging]` changes require a `netd` restart. Presence shows **Online** once
+the peer has a live path or authenticated mesh-link session and **Unknown**
+while discovery or handshake is still in progress. Transient notices such as
+status refreshes dismiss automatically after a few seconds and can also be
+closed with the dismiss button; error banners stay until dismissed or replaced.
+With `bridge_radio = true` and
 an enabled RNode/KISS `[radio]` modem, queued E0 frames are written to the
 modem and received frames are ingested automatically. Check the
 `frame-transport` diagnostics subsystem and `daemon_messaging_*` metrics on

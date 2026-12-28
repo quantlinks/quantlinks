@@ -1337,6 +1337,27 @@ body {
   color: var(--danger);
 }
 
+.notice,
+.error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.notification-dismiss {
+  flex: 0 0 auto;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  min-inline-size: 1.75rem;
+  min-block-size: 1.75rem;
+  cursor: pointer;
+}
+
 .notice.empty,
 .error-banner.empty {
   display: none;

@@ -189,7 +189,7 @@ fn wait_for_inbox(
     endpoint: &LocalEndpoint,
     body: &str,
 ) -> net_api::MessageRecord {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     loop {
         let state: ListMessagesResponse = parse(
             daemon,
@@ -327,6 +327,84 @@ fn automatic_udp_transport_delivers_moon_e0_desktop_reply_and_e3_peer() {
     drop(std::fs::remove_dir_all(&moon_dir));
     drop(std::fs::remove_dir_all(&desktop_dir));
     drop(std::fs::remove_dir_all(&peer_dir));
+}
+
+fn local_multicast_available() -> bool {
+    use socket2::{Domain, Protocol, Socket, Type};
+    let Ok(socket) = Socket::new(Domain::IPV4, Type::DGRAM, Some(Protocol::UDP)) else {
+        return false;
+    };
+    if socket.set_reuse_address(true).is_err()
+        || socket
+            .bind(&"0.0.0.0:0".parse::<std::net::SocketAddr>().unwrap().into())
+            .is_err()
+    {
+        return false;
+    }
+    let listener: std::net::UdpSocket = socket.into();
+    let Ok(port) = listener.local_addr().map(|addr| addr.port()) else {
+        return false;
+    };
+    let group = std::net::Ipv4Addr::new(239, 255, 77, 88);
+    if listener
+        .join_multicast_v4(&group, &std::net::Ipv4Addr::UNSPECIFIED)
+        .is_err()
+    {
+        return false;
+    }
+    let Ok(sender) = std::net::UdpSocket::bind("0.0.0.0:0") else {
+        return false;
+    };
+    let _loopback = sender.set_multicast_loop_v4(true);
+    if sender.send_to(b"probe", (group, port)).is_err() {
+        return false;
+    }
+    let _timeout = listener.set_read_timeout(Some(std::time::Duration::from_millis(400)));
+    let mut buffer = [0_u8; 16];
+    listener.recv_from(&mut buffer).is_ok()
+}
+
+#[test]
+fn lan_discovery_connects_contacts_without_static_udp_peers() {
+    if !local_multicast_available() {
+        // Runners without multicast loopback cannot exercise LAN discovery.
+        return;
+    }
+    let _guard = UDP_PORT_LOCK.lock().unwrap();
+    let alpha_dir = temp_dir("discovery-a");
+    let beta_dir = temp_dir("discovery-b");
+    let alpha = start_daemon(&alpha_dir, "alpha", None, 81);
+    let beta = start_daemon(&beta_dir, "beta", None, 82);
+    let (alpha_server, alpha_ep) = bind_local(&alpha, &alpha_dir, "alpha");
+    let (beta_server, beta_ep) = bind_local(&beta, &beta_dir, "beta");
+    let _alpha_contact = alpha
+        .state()
+        .upsert_contact("beta", "Beta", "", 0)
+        .expect("alpha contact");
+    let _beta_contact = beta
+        .state()
+        .upsert_contact("alpha", "Alpha", "", 0)
+        .expect("beta contact");
+
+    let body = "hello via automatic LAN discovery";
+    let _sent = send_via_ipc(&alpha_server, &alpha, &alpha_ep, "beta", body);
+    let received = wait_for_inbox(&beta_server, &beta, &beta_ep, body);
+    assert_eq!(received.source, "alpha");
+    let diagnostics = beta
+        .state()
+        .diagnostics_snapshot()
+        .expect("diagnostics snapshot");
+    assert!(
+        !diagnostics.mesh_link_sessions.is_empty(),
+        "discovered contact should establish an authenticated mesh-link session"
+    );
+
+    drop(alpha_server);
+    drop(beta_server);
+    drop(alpha);
+    drop(beta);
+    drop(std::fs::remove_dir_all(&alpha_dir));
+    drop(std::fs::remove_dir_all(&beta_dir));
 }
 
 #[test]

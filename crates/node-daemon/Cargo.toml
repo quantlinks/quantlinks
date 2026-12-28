@@ -79,6 +79,7 @@ net-ui = { package = "quantlinks-net-ui", path = "../net-ui", version = "1.4.1" 
 net-update = { package = "quantlinks-net-update", path = "../net-update", version = "1.4.1" }
 net-vpn = { package = "quantlinks-net-vpn", path = "../net-vpn", version = "1.4.1" }
 serde = { version = "1.0.230", features = ["derive"] }
+socket2 = "0.6.7"
 serde_json = "1.0.157"
 tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "rt-multi-thread", "net", "time"] }
 tokio-stream = { version = "0.1.18", features = ["sync"] }
