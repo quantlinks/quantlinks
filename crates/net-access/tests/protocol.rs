@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Framed connection, authorization, secret, and ticket protocol tests.
 
+#![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
     clippy::std_instead_of_alloc,
