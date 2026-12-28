@@ -1045,6 +1045,76 @@ fn refresh_tray_connection(app: &tauri::AppHandle, tray_state: &Mutex<TrayConnec
     }
 }
 
+fn owner_access_binary() -> PathBuf {
+    if let Some(path) = std::env::var_os("QUANTLINKS_ACCESS_BIN") {
+        return PathBuf::from(path);
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let name = if cfg!(windows) {
+            "quantlinks-access.exe"
+        } else {
+            "quantlinks-access"
+        };
+        let sibling = dir.join(name);
+        if sibling.exists() {
+            return sibling;
+        }
+    }
+    PathBuf::from("quantlinks-access")
+}
+
+fn run_owner_cli(
+    state_dir: &Path,
+    args: &[String],
+    passphrase: Option<&str>,
+) -> Result<String, String> {
+    let mut command = Command::new(owner_access_binary());
+    command
+        .arg("--state-dir")
+        .arg(state_dir)
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let passphrase_path = if let Some(passphrase) = passphrase {
+        let nonce = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0);
+        let path = state_dir.join(format!(".owner-request-{}-{nonce}.txt", std::process::id()));
+        let mut options = std::fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&path)
+            .map_err(|error| format!("cannot create owner passphrase request: {error}"))?;
+        file.write_all(passphrase.as_bytes())
+            .map_err(|error| format!("cannot write owner passphrase request: {error}"))?;
+        drop(file);
+        command.arg("--passphrase-file").arg(&path);
+        Some(path)
+    } else {
+        None
+    };
+    let output = command
+        .output()
+        .map_err(|error| format!("cannot run quantlinks-access owner CLI: {error}"));
+    if let Some(path) = passphrase_path {
+        drop(std::fs::remove_file(path));
+    }
+    let output = output?;
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
 #[tauri::command]
 fn owner_access_call(
     state: tauri::State<'_, Arc<ShellBackend>>,
@@ -1058,16 +1128,26 @@ fn owner_access_call(
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| format!("missing owner access parameter {key}"))
     };
-    let result = match method.as_str() {
-        "status" => net_accessctl::status(state_dir),
-        "pending" => net_accessctl::pending(state_dir),
-        "services" => net_accessctl::services(state_dir),
-        "invitations" => net_accessctl::invitations(state_dir),
-        "deny" => net_accessctl::deny(state_dir, text("pendingId")?),
-        "remote-status" => net_accessctl::remote_status(state_dir),
-        "remote-disable" => net_accessctl::remote_disable(state_dir),
-        "remote-enable" => net_accessctl::remote_enable(state_dir, text("listen")?),
+    let mut args: Vec<String> = Vec::new();
+    let mut passphrase: Option<&str> = None;
+    match method.as_str() {
+        "status" => args.push(String::from("status")),
+        "pending" => args.push(String::from("pending")),
+        "services" => args.push(String::from("services")),
+        "invitations" => args.push(String::from("invitations")),
+        "deny" => {
+            args.push(String::from("deny"));
+            args.push(text("pendingId")?.to_owned());
+        }
+        "remote-status" => args.push(String::from("remote-status")),
+        "remote-disable" => args.push(String::from("remote-disable")),
+        "remote-enable" => {
+            args.push(String::from("remote-enable"));
+            args.push(text("listen")?.to_owned());
+        }
         "approve" => {
+            args.push(String::from("approve"));
+            args.push(text("pendingId")?.to_owned());
             let grants = params
                 .get("grants")
                 .and_then(serde_json::Value::as_array)
@@ -1080,38 +1160,46 @@ fn owner_access_call(
                         .ok_or_else(|| String::from("invalid grant specification"))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let days = params
-                .get("days")
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or(30);
-            net_accessctl::approve_with_passphrase(
-                state_dir,
-                text("passphrase")?,
-                text("pendingId")?,
-                &grants,
-                days,
-            )
+            for grant in grants {
+                args.push(String::from("--grant"));
+                args.push(grant);
+            }
+            args.push(String::from("--days"));
+            args.push(
+                params
+                    .get("days")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(30)
+                    .to_string(),
+            );
+            passphrase = Some(text("passphrase")?);
         }
         "revoke" => {
-            net_accessctl::revoke_with_passphrase(state_dir, text("passphrase")?, text("grantId")?)
+            args.push(String::from("revoke"));
+            args.push(text("grantId")?.to_owned());
+            passphrase = Some(text("passphrase")?);
         }
-        "invite" => net_accessctl::invite_with_passphrase(
-            state_dir,
-            text("passphrase")?,
-            text("endpoint")?,
-            params
-                .get("seconds")
-                .and_then(serde_json::Value::as_u64)
-                .unwrap_or(3600),
-        ),
-        "enroll-service" => net_accessctl::enroll_service_with_passphrase(
-            state_dir,
-            text("passphrase")?,
-            text("mailbox")?,
-        ),
-        _ => Err(net_accessctl::CliError::from("unknown owner access method")),
-    };
-    result.map_err(|error| error.to_string())
+        "invite" => {
+            args.push(String::from("invite"));
+            args.push(text("endpoint")?.to_owned());
+            args.push(String::from("--seconds"));
+            args.push(
+                params
+                    .get("seconds")
+                    .and_then(serde_json::Value::as_u64)
+                    .unwrap_or(3600)
+                    .to_string(),
+            );
+            passphrase = Some(text("passphrase")?);
+        }
+        "enroll-service" => {
+            args.push(String::from("enroll-service"));
+            args.push(text("mailbox")?.to_owned());
+            passphrase = Some(text("passphrase")?);
+        }
+        _ => return Err(String::from("unknown owner access method")),
+    }
+    run_owner_cli(state_dir, &args, passphrase)
 }
 
 #[tauri::command]
