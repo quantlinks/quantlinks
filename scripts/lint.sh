@@ -244,7 +244,7 @@ run_platform_lints() {
   sysroot="$(rustc --print sysroot)"
   for target in x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
     if [[ -d "$sysroot/lib/rustlib/$target/lib" ]]; then
-      for package in quantlinks-net-local-ipc quantlinks-net-air-iface; do
+      for package in quantlinks-net-local-ipc quantlinks-net-access-platform quantlinks-net-air-iface; do
         echo "platform-lints: clippy $package for $target"
         cargo clippy --locked -p "$package" --all-targets --all-features --target "$target" -- -D warnings
       done
@@ -318,6 +318,7 @@ rust_affected_flags() {
       quantlinks-net-vpn) has_unsafe_crates=true ;;
       quantlinks-net-air-iface) has_air_iface=true; has_platform=true; has_unsafe_crates=true ;;
       quantlinks-net-local-ipc) has_platform=true ;;
+      quantlinks-net-access-platform) has_platform=true; has_unsafe_crates=true ;;
       quantlinks-net-envelope) has_envelope=true ;;
       quantlinks-net-air) has_air=true ;;
     esac

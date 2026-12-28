@@ -93,6 +93,8 @@ pub struct DaemonConfig {
     state_dir: Option<PathBuf>,
     /// Optional live signed-update control plane configuration.
     update_control: Option<UpdateControlConfig>,
+    /// Optional owner authority public key enabling integration access.
+    access_owner: Option<net_access::PublicKey>,
 }
 
 impl fmt::Debug for DaemonConfig {
@@ -142,6 +144,7 @@ impl DaemonConfig {
             signing_seed: None,
             state_dir: None,
             update_control: None,
+            access_owner: None,
         }
     }
 
@@ -236,6 +239,14 @@ impl DaemonConfig {
         self.update_control = Some(update_control);
         self
     }
+
+    /// Enables third-party integration access pinned to this owner authority
+    /// public key. The daemon still never receives the owner private key.
+    #[must_use]
+    pub fn with_access_owner(mut self, owner: net_access::PublicKey) -> Self {
+        self.access_owner = Some(owner);
+        self
+    }
 }
 
 /// Running daemon with assembled authority and API service.
@@ -256,6 +267,8 @@ pub struct Daemon {
     shutdown: Arc<ShutdownController>,
     /// Held single-instance lock, if configured.
     _instance_lock: Option<InstanceLock>,
+    /// Optional third-party integration access runtime.
+    access: Option<Arc<crate::access::AccessRuntime>>,
 }
 
 impl fmt::Debug for Daemon {
@@ -284,6 +297,8 @@ impl Daemon {
     )]
     pub fn start(config: DaemonConfig) -> Result<Self, DaemonError> {
         let pending_update_control = config.update_control;
+        let access_state_dir = config.state_dir.clone();
+        let access_owner = config.access_owner;
         let lock = match config.instance_lock_path {
             Some(path) => Some(InstanceLock::acquire(path)?),
             None => None,
@@ -373,6 +388,21 @@ impl Daemon {
         };
         let authority = SessionAuthority::new(time, RevocationState::new());
         let api = Arc::new(NodeApi::new(state.clone(), authority));
+        let access = if let Some(state_dir) = access_state_dir {
+            let owner = match access_owner {
+                Some(owner) => Some(owner),
+                None => crate::access::read_owner_public(&state_dir).ok().flatten(),
+            };
+            match owner {
+                Some(owner) => Some(
+                    crate::access::AccessRuntime::open(&state_dir, state.clone(), owner)
+                        .map_err(|error| DaemonError::Operation(format!("access: {error}")))?,
+                ),
+                None => None,
+            }
+        } else {
+            None
+        };
         Ok(Self {
             role: config.role,
             state,
@@ -382,6 +412,7 @@ impl Daemon {
             web,
             shutdown: Arc::new(ShutdownController::new()),
             _instance_lock: lock,
+            access,
         })
     }
 
@@ -395,6 +426,13 @@ impl Daemon {
     #[must_use]
     pub const fn state(&self) -> &DaemonState {
         &self.state
+    }
+
+    /// Returns the integration access runtime when owner authority has been
+    /// provisioned for this daemon.
+    #[must_use]
+    pub fn access_runtime(&self) -> Option<&Arc<crate::access::AccessRuntime>> {
+        self.access.as_ref()
     }
 
     /// Binds the loopback HTTP/3 site gateway workload on `port`.

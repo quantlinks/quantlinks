@@ -1060,11 +1060,6 @@ impl ConfigDocument {
                     "network.interfaces contains duplicate interface names".into(),
                 ));
             }
-            if interface.enabled {
-                return Err(ConfigError::InvalidValue(
-                    "enabled network.interfaces entries are not supported; the legacy [radio] modem is the only attached mesh interface".into(),
-                ));
-            }
             if interface.mtu == 0 || interface.mtu > 4_096 {
                 return Err(ConfigError::InvalidValue(
                     "network.interfaces mtu must be 1-4096".into(),

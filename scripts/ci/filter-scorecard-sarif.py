@@ -61,7 +61,11 @@ def filter_sarif(document: dict, ignored: set[str]) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("sarif_file", help="SARIF file to filter in place")
+    parser.add_argument("sarif_file", help="SARIF file to filter")
+    parser.add_argument(
+        "--output",
+        help="write the filtered SARIF here instead of replacing the input",
+    )
     parser.add_argument(
         "--ignore",
         action="append",
@@ -86,8 +90,15 @@ def main() -> int:
     except ValueError as error:
         print(f"scorecard-sarif: {error}", file=sys.stderr)
         return 1
-    path.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
-    print(f"scorecard-sarif: filtered {removed} ignored entries from {path}")
+    output_path = pathlib.Path(args.output) if args.output else path
+    try:
+        output_path.write_text(
+            json.dumps(document, indent=2) + "\n", encoding="utf-8"
+        )
+    except OSError as error:
+        print(f"scorecard-sarif: cannot write {output_path}: {error}", file=sys.stderr)
+        return 1
+    print(f"scorecard-sarif: filtered {removed} ignored entries from {path} into {output_path}")
     return 0
 
 

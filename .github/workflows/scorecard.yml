@@ -31,16 +31,16 @@ jobs:
           results_format: sarif
           publish_results: false
       - name: Filter checks tracked outside Scorecard
-        run: python3 scripts/ci/filter-scorecard-sarif.py results.sarif
+        run: python3 scripts/ci/filter-scorecard-sarif.py results.sarif --output "$RUNNER_TEMP/filtered.sarif"
       - name: Upload SARIF artifact
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: scorecard-sarif
-          path: results.sarif
+          path: ${{ runner.temp }}/filtered.sarif
           retention-days: 7
       - name: Upload to code scanning
         if: always()
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
-          sarif_file: results.sarif
+          sarif_file: ${{ runner.temp }}/filtered.sarif

@@ -1,0 +1,625 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Owner authority CLI implementation. The owner private key stays in the
+//! passphrase-protected keystore; only signed public records cross the local
+//! administration endpoint.
+
+#![deny(missing_docs)]
+#![allow(
+    clippy::arbitrary_source_item_ordering,
+    clippy::exhaustive_enums,
+    clippy::exhaustive_structs,
+    clippy::multiple_crate_versions,
+    clippy::arithmetic_side_effects,
+    clippy::integer_division_remainder_used,
+    clippy::indexing_slicing,
+    clippy::missing_errors_doc,
+    clippy::missing_docs_in_private_items,
+    clippy::too_many_lines,
+    clippy::missing_const_for_fn,
+    clippy::shadow_unrelated,
+    clippy::shadow_reuse,
+    clippy::option_if_let_else,
+    clippy::must_use_candidate,
+    clippy::used_underscore_binding,
+    clippy::needless_pass_by_value,
+    clippy::std_instead_of_alloc,
+    clippy::std_instead_of_core,
+    clippy::large_enum_variant,
+    reason = "client/CLI facade mirrors protocol fields and groups by API surface; parsing bounds are checked explicitly; safety lints remain enabled"
+)]
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use net_access::{
+    AccessError, AdminRequest, AdminResponse, CapabilityRule, GrantId, IntegrationCapability,
+    KeyPair, PairingInvitation, PublicKey, ResourceId, ResourceKind, ResourceSelector,
+    RevocationEpoch,
+};
+use net_keystore::{FileOsStore, KeyClass, KeyStore, SecretBytes, UnlockPolicy};
+use net_local_ipc::{LocalConnection, LocalEndpoint};
+
+const OWNER_KEY_ID: &str = "owner-authority";
+const OWNER_SERVICE: &str = "quantlinks-owner-access";
+
+/// CLI failure.
+#[derive(Debug)]
+pub struct CliError(String);
+
+impl core::fmt::Display for CliError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for CliError {}
+
+impl From<String> for CliError {
+    fn from(message: String) -> Self {
+        Self(message)
+    }
+}
+
+impl From<&str> for CliError {
+    fn from(message: &str) -> Self {
+        Self(message.to_owned())
+    }
+}
+
+impl From<AccessError> for CliError {
+    fn from(error: AccessError) -> Self {
+        Self(error.to_string())
+    }
+}
+
+impl From<net_keystore::KeystoreError> for CliError {
+    fn from(error: net_keystore::KeystoreError) -> Self {
+        Self(error.to_string())
+    }
+}
+
+impl From<serde_json::Error> for CliError {
+    fn from(error: serde_json::Error) -> Self {
+        Self(error.to_string())
+    }
+}
+
+impl From<net_local_ipc::LocalIpcError> for CliError {
+    fn from(error: net_local_ipc::LocalIpcError) -> Self {
+        Self(error.to_string())
+    }
+}
+
+fn now_secs() -> u64 {
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "owner CLI records wall-clock issue and expiry times"
+    )]
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
+fn now_ms() -> u64 {
+    now_secs().saturating_mul(1_000)
+}
+
+fn read_passphrase(path: &Path) -> Result<SecretBytes, CliError> {
+    let text = fs::read_to_string(path).map_err(|error| CliError(error.to_string()))?;
+    let trimmed = text.trim_end_matches(['\r', '\n']);
+    if trimmed.len() < 8 {
+        return Err(CliError::from("passphrase must be at least 8 bytes"));
+    }
+    Ok(SecretBytes::new(trimmed.as_bytes().to_vec()))
+}
+
+fn open_store(state_dir: &Path) -> Result<KeyStore<FileOsStore>, CliError> {
+    let root = state_dir.join("access").join("owner-keystore");
+    let backend = FileOsStore::new(root, OWNER_SERVICE)?;
+    Ok(KeyStore::open(backend, UnlockPolicy::default())?)
+}
+
+fn decode_hex(text: &str) -> Result<Vec<u8>, CliError> {
+    if !text.len().is_multiple_of(2) {
+        return Err(CliError::from("odd-length hex value"));
+    }
+    let mut output = Vec::with_capacity(text.len() / 2);
+    let bytes = text.as_bytes();
+    let mut index = 0;
+    while index < bytes.len() {
+        let pair = core::str::from_utf8(&bytes[index..index + 2])
+            .map_err(|_| CliError::from("invalid hex value"))?;
+        output.push(u8::from_str_radix(pair, 16).map_err(|_| CliError::from("invalid hex value"))?);
+        index += 2;
+    }
+    Ok(output)
+}
+
+fn unlock_owner(
+    state_dir: &Path,
+    passphrase_file: &Path,
+) -> Result<(KeyPair, PublicKey), CliError> {
+    let mut store = open_store(state_dir)?;
+    let passphrase = read_passphrase(passphrase_file)?;
+    let metadata = store.unlock_key(OWNER_KEY_ID, Some(&passphrase), now_ms())?;
+    if metadata.class != KeyClass::OwnerAuthority {
+        return Err(CliError::from("owner key has the wrong purpose"));
+    }
+    let public = PublicKey::new(decode_hex(&metadata.public_key_hex)?)?;
+    let signing = store.signing_keypair(OWNER_KEY_ID, now_ms())?;
+    let secret = net_crypto::SigningKey::from_bytes(signing.secret_key().as_bytes())
+        .map_err(|error| CliError(error.to_string()))?;
+    let verifying = net_crypto::VerifyingKey::from_bytes(signing.public_key().as_bytes())
+        .map_err(|error| CliError(error.to_string()))?;
+    let pair = KeyPair::from_signing_keypair(net_crypto::SignatureKeyPair::new(secret, verifying));
+    Ok((pair, public))
+}
+
+/// Initializes a passphrase-protected owner authority key and writes only its
+/// public commitment into the daemon state directory.
+///
+/// # Errors
+///
+/// Returns keystore, I/O, or encoding failure.
+pub fn init(state_dir: &Path, passphrase_file: &Path) -> Result<String, CliError> {
+    let mut store = open_store(state_dir)?;
+    let passphrase = read_passphrase(passphrase_file)?;
+    let exists = store
+        .list_keys()
+        .iter()
+        .any(|metadata| metadata.key_id == OWNER_KEY_ID);
+    if !exists {
+        store.create_purpose_key(
+            OWNER_KEY_ID,
+            KeyClass::OwnerAuthority,
+            Some(&passphrase),
+            now_ms(),
+        )?;
+    }
+    let (_, public) = unlock_owner(state_dir, passphrase_file)?;
+    let access_dir = state_dir.join("access");
+    fs::create_dir_all(&access_dir).map_err(|error| CliError(error.to_string()))?;
+    let path = access_dir.join("owner.pub");
+    if path.exists() {
+        let existing: PublicKey =
+            serde_json::from_slice(&fs::read(&path).map_err(|error| CliError(error.to_string()))?)?;
+        if existing != public {
+            return Err(CliError::from(
+                "state directory already belongs to another owner key",
+            ));
+        }
+    } else {
+        fs::write(&path, serde_json::to_vec(&public)?)
+            .map_err(|error| CliError(error.to_string()))?;
+    }
+    Ok(format!(
+        "owner authority initialized: {}",
+        public.identifier()
+    ))
+}
+
+fn admin_call(state_dir: &Path, request: &AdminRequest) -> Result<AdminResponse, CliError> {
+    let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-admin");
+    let mut connection = LocalConnection::connect(&endpoint)?;
+    connection.write_json_line(request)?;
+    Ok(connection.read_json_line()?)
+}
+
+fn accepted(response: AdminResponse) -> Result<String, CliError> {
+    match response {
+        AdminResponse::Accepted { detail } => Ok(detail),
+        AdminResponse::Error { message, .. } => Err(CliError(message)),
+        other => Ok(serde_json::to_string_pretty(&other)?),
+    }
+}
+
+/// Prints daemon access status.
+///
+/// # Errors
+///
+/// Returns local IPC or response failure.
+pub fn status(state_dir: &Path) -> Result<String, CliError> {
+    match admin_call(state_dir, &AdminRequest::Info)? {
+        AdminResponse::Info {
+            owner,
+            service,
+            revocation_epoch,
+            local_control,
+            ..
+        } => Ok(format!(
+            "owner={}\nservice={}\nrevocation_epoch={revocation_epoch}\nlocal_control={local_control}",
+            owner.identifier(),
+            service.identifier()
+        )),
+        other => Err(CliError::from(format!("unexpected response: {other:?}"))),
+    }
+}
+
+/// Lists pending pairing requests.
+///
+/// # Errors
+///
+/// Returns local IPC or response failure.
+pub fn pending(state_dir: &Path) -> Result<String, CliError> {
+    match admin_call(state_dir, &AdminRequest::ListPending)? {
+        AdminResponse::Pending { pending } => Ok(serde_json::to_string_pretty(&pending)?),
+        other => Err(CliError::from(format!("unexpected response: {other:?}"))),
+    }
+}
+
+/// Parses capability names accepted by the CLI.
+fn parse_capability(text: &str) -> Result<IntegrationCapability, CliError> {
+    Ok(match text {
+        "network.observe" | "network-observe" => IntegrationCapability::NetworkObserve,
+        "interfaces.read" | "interfaces-read" => IntegrationCapability::InterfaceRead,
+        "interfaces.configure" | "interfaces-configure" => {
+            IntegrationCapability::InterfaceConfigure
+        }
+        "radios.read" | "radios-read" => IntegrationCapability::RadioRead,
+        "radios.configure" | "radios-configure" => IntegrationCapability::RadioConfigure,
+        "peers.read" | "peers-read" => IntegrationCapability::PeerRead,
+        "contacts.manage" | "contacts-manage" => IntegrationCapability::ContactManage,
+        "paths.read" | "paths-read" => IntegrationCapability::PathRead,
+        "services.read" | "services-read" => IntegrationCapability::ServiceRead,
+        "services.register" | "services-register" => IntegrationCapability::ServiceRegister,
+        "objects.list" | "objects-list" => IntegrationCapability::ObjectList,
+        "objects.read" | "objects-read" | "objects.transfer" | "objects-transfer" => {
+            IntegrationCapability::ObjectTransfer
+        }
+        "objects.send" | "objects-send" => IntegrationCapability::ObjectSend,
+        _ => return Err(CliError::from("unknown capability")),
+    })
+}
+
+fn parse_kind(text: &str) -> Result<ResourceKind, CliError> {
+    Ok(match text {
+        "node" => ResourceKind::Node,
+        "radio" => ResourceKind::Radio,
+        "interface" => ResourceKind::Interface,
+        "link" => ResourceKind::Link,
+        "peer" => ResourceKind::Peer,
+        "path" => ResourceKind::Path,
+        "service" => ResourceKind::Service,
+        "mailbox" => ResourceKind::Mailbox,
+        "object" => ResourceKind::Object,
+        _ => return Err(CliError::from("unknown resource kind")),
+    })
+}
+
+/// Parses `capability:kind[:resource]` into a validated rule.
+fn parse_rule(text: &str) -> Result<CapabilityRule, CliError> {
+    let mut parts = text.splitn(3, ':');
+    let capability = parse_capability(
+        parts
+            .next()
+            .ok_or_else(|| CliError::from("grant requires capability:kind[:resource]"))?,
+    )?;
+    let kind = parse_kind(
+        parts
+            .next()
+            .ok_or_else(|| CliError::from("grant requires kind"))?,
+    )?;
+    let selector = match parts.next() {
+        Some(resource) if !resource.is_empty() => {
+            ResourceSelector::one(kind, ResourceId::new(resource)?)
+        }
+        _ => ResourceSelector::kind(kind),
+    };
+    let rule = CapabilityRule {
+        capability,
+        resources: vec![selector],
+    };
+    rule.validate()?;
+    Ok(rule)
+}
+
+/// Approves one pending pairing request with newly signed owner authority.
+///
+/// # Errors
+///
+/// Returns validation, keystore, signing, or local IPC failure.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "approval mirrors the exact owner-facing pairing decision inputs"
+)]
+pub fn approve(
+    state_dir: &Path,
+    passphrase_file: &Path,
+    pending_hex: &str,
+    grant_specs: &[String],
+    lifetime_days: u64,
+) -> Result<String, CliError> {
+    let id_bytes = decode_hex(pending_hex)?;
+    let id: [u8; 24] = id_bytes
+        .try_into()
+        .map_err(|_| CliError::from("pending id must be 24 bytes of hex"))?;
+    if grant_specs.is_empty() {
+        return Err(CliError::from("approval requires at least one --grant"));
+    }
+    let rules = grant_specs
+        .iter()
+        .map(|spec| parse_rule(spec))
+        .collect::<Result<Vec<_>, _>>()?;
+    let info = admin_call(state_dir, &AdminRequest::Info)?;
+    let (service, owner_expected) = match info {
+        AdminResponse::Info { service, owner, .. } => (service, owner),
+        other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
+    };
+    let (owner, owner_public) = unlock_owner(state_dir, passphrase_file)?;
+    if owner_public != owner_expected {
+        return Err(CliError::from("owner key does not match this daemon"));
+    }
+    let pending = match admin_call(state_dir, &AdminRequest::ListPending)? {
+        AdminResponse::Pending { pending } => pending,
+        other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
+    };
+    let request = pending
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| CliError::from("pending pairing request not found"))?;
+    let display = format!(
+        "label={} sas={} client={}",
+        request.label,
+        request.ceremony.authenticating_string,
+        request.ceremony.transcript.client.identifier()
+    );
+    let now = now_secs();
+    let lifetime = lifetime_days
+        .checked_mul(24 * 60 * 60)
+        .ok_or_else(|| CliError::from("lifetime overflow"))?;
+    if lifetime == 0 {
+        return Err(CliError::from("lifetime must be non-zero"));
+    }
+    let approval = request.ceremony.approve_bound(
+        &owner,
+        service,
+        id,
+        rules,
+        now,
+        now.saturating_add(lifetime),
+    )?;
+    let detail = accepted(admin_call(
+        state_dir,
+        &AdminRequest::SubmitApproval { id, approval },
+    )?)?;
+    Ok(format!("{display}\n{detail}"))
+}
+
+/// Denies a pending request.
+///
+/// # Errors
+///
+/// Returns validation or local IPC failure.
+pub fn deny(state_dir: &Path, pending_hex: &str) -> Result<String, CliError> {
+    let id_bytes = decode_hex(pending_hex)?;
+    let id: [u8; 24] = id_bytes
+        .try_into()
+        .map_err(|_| CliError::from("pending id must be 24 bytes of hex"))?;
+    accepted(admin_call(state_dir, &AdminRequest::DenyPairing { id })?)
+}
+
+/// Revokes one grant by publishing the next owner-signed revocation epoch.
+///
+/// # Errors
+///
+/// Returns keystore, signing, or local IPC failure.
+pub fn revoke(
+    state_dir: &Path,
+    passphrase_file: &Path,
+    grant_id: &str,
+) -> Result<String, CliError> {
+    let (owner, _) = unlock_owner(state_dir, passphrase_file)?;
+    let snapshot = match admin_call(state_dir, &AdminRequest::Snapshot)? {
+        AdminResponse::Snapshot { snapshot } => snapshot,
+        other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
+    };
+    let target = GrantId::from_stored(grant_id)?;
+    if !snapshot
+        .grants
+        .iter()
+        .any(|grant| grant.id().ok().as_ref() == Some(&target))
+    {
+        return Err(CliError::from("grant is not registered on this daemon"));
+    }
+    let mut revoked = snapshot.revoked;
+    revoked.push(target);
+    revoked.sort_by(|left, right| left.as_str().cmp(right.as_str()));
+    revoked.dedup();
+    let record = RevocationEpoch::create(
+        &owner,
+        snapshot.revocation_epoch.saturating_add(1),
+        revoked,
+        now_secs(),
+    )?;
+    accepted(admin_call(
+        state_dir,
+        &AdminRequest::SubmitRevocation { record },
+    )?)
+}
+
+/// Creates and registers an owner-signed remote pairing invitation.
+///
+/// # Errors
+///
+/// Returns keystore, signing, or local IPC failure.
+pub fn invite(
+    state_dir: &Path,
+    passphrase_file: &Path,
+    endpoint: &str,
+    lifetime_secs: u64,
+) -> Result<String, CliError> {
+    let (owner, _) = unlock_owner(state_dir, passphrase_file)?;
+    let (service, certificate) = match admin_call(state_dir, &AdminRequest::Info)? {
+        AdminResponse::Info {
+            service,
+            remote_certificate,
+            ..
+        } => (service, remote_certificate),
+        other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
+    };
+    let invitation = PairingInvitation::issue_remote(
+        &owner,
+        service,
+        certificate,
+        endpoint,
+        now_secs(),
+        lifetime_secs,
+    )?;
+    accepted(admin_call(
+        state_dir,
+        &AdminRequest::RegisterInvitation {
+            invitation: invitation.clone(),
+        },
+    )?)?;
+    Ok(serde_json::to_string_pretty(&invitation)?)
+}
+
+/// Lists active invitations without secrets.
+///
+/// # Errors
+///
+/// Returns local IPC failure.
+pub fn invitations(state_dir: &Path) -> Result<String, CliError> {
+    match admin_call(state_dir, &AdminRequest::ListInvitations)? {
+        AdminResponse::Invitations { invitations } => {
+            Ok(serde_json::to_string_pretty(&invitations)?)
+        }
+        other => Err(CliError::from(format!("unexpected response: {other:?}"))),
+    }
+}
+
+/// Runs a parsed CLI command.
+///
+/// # Errors
+///
+/// Returns argument, keystore, signing, or local IPC failure.
+pub fn run(args: &[String]) -> Result<String, CliError> {
+    let Some(command) = args.first().map(String::as_str) else {
+        return Err(CliError::from(usage()));
+    };
+    let mut state_dir: Option<PathBuf> = None;
+    let mut passphrase: Option<PathBuf> = None;
+    let mut grants = Vec::new();
+    let mut lifetime_days = 30_u64;
+    let mut lifetime_secs = 3600_u64;
+    let mut positional = Vec::new();
+    let mut index = 1;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--state-dir" => {
+                index += 1;
+                state_dir =
+                    Some(PathBuf::from(args.get(index).ok_or_else(|| {
+                        CliError::from("--state-dir needs a value")
+                    })?));
+            }
+            "--passphrase-file" => {
+                index += 1;
+                passphrase =
+                    Some(PathBuf::from(args.get(index).ok_or_else(|| {
+                        CliError::from("--passphrase-file needs a value")
+                    })?));
+            }
+            "--grant" => {
+                index += 1;
+                grants.push(
+                    args.get(index)
+                        .ok_or_else(|| CliError::from("--grant needs a value"))?
+                        .clone(),
+                );
+            }
+            "--days" => {
+                index += 1;
+                lifetime_days = args
+                    .get(index)
+                    .ok_or_else(|| CliError::from("--days needs a value"))?
+                    .parse()
+                    .map_err(|_| CliError::from("--days must be an integer"))?;
+            }
+            "--seconds" => {
+                index += 1;
+                lifetime_secs = args
+                    .get(index)
+                    .ok_or_else(|| CliError::from("--seconds needs a value"))?
+                    .parse()
+                    .map_err(|_| CliError::from("--seconds must be an integer"))?;
+            }
+            value if value.starts_with("--") => {
+                return Err(CliError::from(format!("unknown option {value}")));
+            }
+            value => positional.push(value.to_owned()),
+        }
+        index += 1;
+    }
+    let state_dir = state_dir.ok_or_else(|| CliError::from("--state-dir is required"))?;
+    match command {
+        "init" => init(
+            &state_dir,
+            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+        ),
+        "status" => status(&state_dir),
+        "pending" => pending(&state_dir),
+        "invitations" => invitations(&state_dir),
+        "remote-enable" => {
+            let listen = positional
+                .first()
+                .ok_or_else(|| CliError::from("remote-enable requires a listen address"))?
+                .clone();
+            accepted(admin_call(
+                &state_dir,
+                &AdminRequest::EnableRemote { listen },
+            )?)
+        }
+        "remote-disable" => accepted(admin_call(&state_dir, &AdminRequest::DisableRemote)?),
+        "remote-status" => {
+            let response = admin_call(&state_dir, &AdminRequest::RemoteStatus)?;
+            match response {
+                AdminResponse::RemoteStatus { enabled, listen } => Ok(format!(
+                    "enabled={enabled} listen={}",
+                    listen.unwrap_or_default()
+                )),
+                other => Err(CliError::from(format!("unexpected response: {other:?}"))),
+            }
+        }
+        "approve" => approve(
+            &state_dir,
+            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+            positional
+                .first()
+                .ok_or_else(|| CliError::from("approve requires a pending id"))?,
+            &grants,
+            lifetime_days,
+        ),
+        "deny" => deny(
+            &state_dir,
+            positional
+                .first()
+                .ok_or_else(|| CliError::from("deny requires a pending id"))?,
+        ),
+        "revoke" => revoke(
+            &state_dir,
+            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+            positional
+                .first()
+                .ok_or_else(|| CliError::from("revoke requires a grant id"))?,
+        ),
+        "invite" => invite(
+            &state_dir,
+            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+            positional
+                .first()
+                .ok_or_else(|| CliError::from("invite requires an endpoint"))?,
+            lifetime_secs,
+        ),
+        _ => Err(CliError::from(usage())),
+    }
+}
+
+/// Returns command help.
+#[must_use]
+pub fn usage() -> String {
+    String::from(
+        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
+    )
+}

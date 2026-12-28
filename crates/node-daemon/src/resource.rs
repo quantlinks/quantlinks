@@ -464,6 +464,19 @@ impl ResourceRuntime {
         Some(payload)
     }
 
+    /// Drains all completed incoming payloads in completion order.
+    pub fn take_completed_payloads(&mut self) -> Vec<Vec<u8>> {
+        let mut output = Vec::new();
+        while let Some(id) = self.completed_payload_order.pop_front() {
+            if let Some(payload) = self.completed_payloads.remove(&id) {
+                self.completed_payload_bytes =
+                    self.completed_payload_bytes.saturating_sub(payload.len());
+                output.push(payload);
+            }
+        }
+        output
+    }
+
     /// Stores a bounded recent completed payload for local consumption.
     fn store_completed_payload(&mut self, id: String, content: Vec<u8>) {
         if content.len() > MAX_COMPLETED_PAYLOAD_BYTES {

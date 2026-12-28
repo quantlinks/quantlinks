@@ -48,6 +48,13 @@ pub enum KeyClass {
     Node,
     /// User identity key; explicit unlock, bounded session, idle re-lock.
     UserIdentity,
+    /// Owner authority key for third-party integration grants and
+    /// revocations. It is never the node identity or management key.
+    OwnerAuthority,
+    /// Device content encryption key used for personal endpoint objects.
+    ContentDevice,
+    /// Third-party application access signing key.
+    ApplicationAccess,
 }
 
 impl KeyClass {
@@ -57,7 +64,16 @@ impl KeyClass {
         match self {
             Self::Node => "node",
             Self::UserIdentity => "user_identity",
+            Self::OwnerAuthority => "owner_authority",
+            Self::ContentDevice => "content_device",
+            Self::ApplicationAccess => "application_access",
         }
+    }
+
+    /// Returns whether keys of this class require explicit passphrase unlock.
+    #[must_use]
+    pub const fn requires_passphrase(self) -> bool {
+        matches!(self, Self::UserIdentity | Self::OwnerAuthority)
     }
 }
 
@@ -353,6 +369,54 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
         self.create_key(key_id, KeyClass::UserIdentity, Some(passphrase), now_ms)
     }
 
+    /// Creates a purpose-specific key with either explicit passphrase unlock
+    /// or unattended platform-keystore unlock according to its class.
+    ///
+    /// # Errors
+    ///
+    /// Returns id, duplicate, passphrase, backend, or cryptographic errors.
+    pub fn create_purpose_key(
+        &mut self,
+        key_id: &str,
+        class: KeyClass,
+        passphrase: Option<&SecretBytes>,
+        now_ms: u64,
+    ) -> Result<KeyMetadata, KeystoreError> {
+        if class.requires_passphrase() {
+            let passphrase_bytes = passphrase.ok_or(KeystoreError::InvalidConfig(
+                "key class requires a passphrase",
+            ))?;
+            if passphrase_bytes.len() < MIN_PASSPHRASE_LEN {
+                return Err(KeystoreError::InvalidConfig(
+                    "passphrase must be at least 8 bytes",
+                ));
+            }
+        }
+        self.create_key(key_id, class, passphrase, now_ms)
+    }
+
+    /// Unlocks any key class using the unlock method required by its purpose.
+    ///
+    /// # Errors
+    ///
+    /// Returns key/class/passphrase/backend/decryption errors.
+    pub fn unlock_key(
+        &mut self,
+        key_id: &str,
+        passphrase: Option<&SecretBytes>,
+        now_ms: u64,
+    ) -> Result<KeyMetadata, KeystoreError> {
+        let record = self.record(key_id)?.clone();
+        if record.class.requires_passphrase() {
+            let passphrase_bytes = passphrase.ok_or(KeystoreError::InvalidConfig(
+                "key class requires a passphrase",
+            ))?;
+            self.unlock_passphrase_key(key_id, passphrase_bytes, now_ms)
+        } else {
+            self.unlock_platform_key(key_id, now_ms)
+        }
+    }
+
     /// Shared key creation path.
     fn create_key(
         &mut self,
@@ -380,15 +444,14 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             .map_err(|_| KeystoreError::Crypto("random salt generation failed"))?;
         let params = Argon2Params::default();
         let wrapped_seed = seal_secret(&dek[..], &seed_aad(key_id, class), &seed[..])?;
-        let stored_secret = match class {
-            KeyClass::Node => Zeroizing::new(dek[..].to_vec()),
-            KeyClass::UserIdentity => {
-                let passphrase_bytes = passphrase.ok_or(KeystoreError::InvalidConfig(
-                    "user key requires a passphrase",
-                ))?;
-                let kek = derive_kek(passphrase_bytes, &salt, params)?;
-                seal_secret(&kek[..], &dek_aad(key_id, class), &dek[..]).map(Zeroizing::new)?
-            }
+        let stored_secret = if class.requires_passphrase() {
+            let passphrase_bytes = passphrase.ok_or(KeystoreError::InvalidConfig(
+                "key class requires a passphrase",
+            ))?;
+            let kek = derive_kek(passphrase_bytes, &salt, params)?;
+            seal_secret(&kek[..], &dek_aad(key_id, class), &dek[..]).map(Zeroizing::new)?
+        } else {
+            Zeroizing::new(dek[..].to_vec())
         };
         self.backend.store_secret(key_id, &stored_secret)?;
         let record = KeyRecord {
@@ -431,10 +494,26 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
                 "unlock_node_key requires a node key",
             ));
         }
+        self.unlock_platform_key(key_id, now_ms)
+    }
+
+    /// Unlocks a platform-protected key by opening its seed with the DEK held
+    /// in the platform backend.
+    fn unlock_platform_key(
+        &mut self,
+        key_id: &str,
+        now_ms: u64,
+    ) -> Result<KeyMetadata, KeystoreError> {
+        let record = self.record(key_id)?.clone();
+        if record.class.requires_passphrase() {
+            return Err(KeystoreError::InvalidConfig(
+                "passphrase-protected key requires unlock_key with a passphrase",
+            ));
+        }
         let dek = Zeroizing::new(self.backend.load_secret(key_id)?);
         let seed = open_secret(
             &dek[..],
-            &seed_aad(key_id, KeyClass::Node),
+            &seed_aad(key_id, record.class),
             &record.wrapped_seed,
         )?;
         let keypair = identity_from_seed(&seed[..])
@@ -476,17 +555,30 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
                 "unlock_user_key requires a user identity key",
             ));
         }
+        self.unlock_passphrase_key(key_id, passphrase, now_ms)
+    }
+
+    /// Unlocks a passphrase-protected key by deriving its KEK and opening the
+    /// wrapped DEK and seed.
+    fn unlock_passphrase_key(
+        &mut self,
+        key_id: &str,
+        passphrase: &SecretBytes,
+        now_ms: u64,
+    ) -> Result<KeyMetadata, KeystoreError> {
+        let record = self.record(key_id)?.clone();
+        if !record.class.requires_passphrase() {
+            return Err(KeystoreError::InvalidConfig(
+                "platform-protected key does not accept a passphrase",
+            ));
+        }
         let kek = derive_kek(passphrase, &record.salt, record.params)?;
         let wrapped_dek = self.backend.load_secret(key_id)?;
-        let dek = open_secret(
-            &kek[..],
-            &dek_aad(key_id, KeyClass::UserIdentity),
-            &wrapped_dek,
-        )
-        .map_err(|_| KeystoreError::AuthenticationFailed)?;
+        let dek = open_secret(&kek[..], &dek_aad(key_id, record.class), &wrapped_dek)
+            .map_err(|_| KeystoreError::AuthenticationFailed)?;
         let seed = open_secret(
             &dek[..],
-            &seed_aad(key_id, KeyClass::UserIdentity),
+            &seed_aad(key_id, record.class),
             &record.wrapped_seed,
         )
         .map_err(|_| KeystoreError::AuthenticationFailed)?;
@@ -651,33 +743,33 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
         let wrapped_seed =
             seal_secret(&new_dek[..], &seed_aad(key_id, record.class), &new_seed[..])?;
         let previous_secret = Zeroizing::new(self.backend.load_secret(key_id)?);
-        let stored_secret = match record.class {
-            KeyClass::Node => Zeroizing::new(new_dek[..].to_vec()),
-            KeyClass::UserIdentity => {
-                let session_kek = kek.ok_or(KeystoreError::Locked)?;
-                seal_secret(
-                    &session_kek[..],
-                    &dek_aad(key_id, record.class),
-                    &new_dek[..],
-                )
-                .map(Zeroizing::new)?
-            }
+        let stored_secret = if record.class.requires_passphrase() {
+            let session_kek = kek.ok_or(KeystoreError::Locked)?;
+            seal_secret(
+                &session_kek[..],
+                &dek_aad(key_id, record.class),
+                &new_dek[..],
+            )
+            .map(Zeroizing::new)?
+        } else {
+            Zeroizing::new(new_dek[..].to_vec())
         };
         let new_epoch = record.rotation_epoch.saturating_add(1);
-        let expires_at_ms = match record.class {
-            KeyClass::Node => match self.policy.node_session_ttl_ms {
+        let expires_at_ms = if record.class.requires_passphrase() {
+            Some(
+                now_ms
+                    .checked_add(self.policy.user_session_ttl_ms)
+                    .ok_or(KeystoreError::InvalidConfig("session time overflow"))?,
+            )
+        } else {
+            match self.policy.node_session_ttl_ms {
                 Some(ttl) => Some(
                     now_ms
                         .checked_add(ttl)
                         .ok_or(KeystoreError::InvalidConfig("session time overflow"))?,
                 ),
                 None => None,
-            },
-            KeyClass::UserIdentity => Some(
-                now_ms
-                    .checked_add(self.policy.user_session_ttl_ms)
-                    .ok_or(KeystoreError::InvalidConfig("session time overflow"))?,
-            ),
+            }
         };
         self.backend.store_secret(key_id, &stored_secret)?;
         if let Some(entry) = self.records.get_mut(key_id) {

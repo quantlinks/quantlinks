@@ -2625,6 +2625,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "memoffset"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "488016bfae457b036d996092f6cb448677611ce4449e970ceaf42695203f218a"
+dependencies = [
+ "autocfg",
+]
+
+[[package]]
 name = "mime"
 version = "0.3.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2715,6 +2724,7 @@ dependencies = [
  "cfg-if",
  "cfg_aliases",
  "libc",
+ "memoffset",
 ]
 
 [[package]]
@@ -3217,6 +3227,54 @@ dependencies = [
 ]
 
 [[package]]
+name = "quantlinks-access-client"
+version = "1.4.1"
+dependencies = [
+ "quantlinks-net-access",
+ "quantlinks-net-crypto",
+ "quantlinks-net-local-ipc",
+ "quantlinks-node-daemon",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "quantlinks-accessctl"
+version = "1.4.1"
+dependencies = [
+ "quantlinks-net-access",
+ "quantlinks-net-config",
+ "quantlinks-net-crypto",
+ "quantlinks-net-keystore",
+ "quantlinks-net-local-ipc",
+ "quantlinks-node-daemon",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "quantlinks-net-access"
+version = "1.4.1"
+dependencies = [
+ "noq",
+ "quantlinks-net-access-platform",
+ "quantlinks-net-crypto",
+ "serde",
+ "serde_json",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
+name = "quantlinks-net-access-platform"
+version = "1.4.1"
+dependencies = [
+ "interprocess",
+ "nix",
+ "widestring",
+]
+
+[[package]]
 name = "quantlinks-net-air"
 version = "1.4.1"
 dependencies = [
@@ -3667,6 +3725,7 @@ name = "quantlinks-node-daemon"
 version = "1.4.1"
 dependencies = [
  "noq",
+ "quantlinks-net-access",
  "quantlinks-net-air",
  "quantlinks-net-air-iface",
  "quantlinks-net-api",
