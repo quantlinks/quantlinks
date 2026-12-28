@@ -30,6 +30,8 @@ pub mod content;
 pub mod error;
 pub mod grant;
 pub mod key;
+#[cfg(unix)]
+pub mod local;
 pub mod pairing;
 pub mod protocol;
 pub mod resource;

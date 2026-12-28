@@ -285,6 +285,10 @@ impl AccessService {
         &mut self.objects
     }
 
+    pub(crate) fn objects_ref(&self) -> &ObjectStore {
+        &self.objects
+    }
+
     fn challenge(
         &self,
         hello: &ClientHello,
@@ -566,12 +570,27 @@ impl AccessService {
         Ok(Response::Ticket { ticket })
     }
 
-    fn consume_ticket(
+    pub(crate) fn consume_ticket(
         &mut self,
         ticket: &TransferTicket,
         now: u64,
     ) -> Result<crate::VerifiedTicket, AccessError> {
         let verified = ticket.verify(&self.server.public_key(), now)?;
+        if verified.purpose != TransferPurpose::Read {
+            return Err(AccessError::Denied);
+        }
+        let resource = crate::transfer::object_resource_id(&verified.object_id)?;
+        let grant = self.authority.authorize_grant(
+            &verified.grant_id,
+            &verified.subject,
+            IntegrationCapability::ObjectTransfer,
+            ResourceKind::Object,
+            &resource,
+            now,
+        )?;
+        if grant.body.subject != verified.subject {
+            return Err(AccessError::Authentication);
+        }
         self.ticket_replay.consume(&verified, now)?;
         Ok(verified)
     }

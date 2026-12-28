@@ -17,6 +17,7 @@ outside it, while authorization and content rules live here.
   protection. A relay without a recipient key cannot decrypt personal objects.
 - `transfer`: encrypted object mailboxes and short-lived, signed, single-use
   transfer tickets bound to the receiving device key.
+- `local` (Unix): user-only control and data listeners, separate data authentication over a one-time ticket, and ranged sealed-object download.
 - `protocol`: bounded length-prefixed control framing, mutual challenge/proof
   authentication, and capability-checked requests. Bulk data is not carried by
   this protocol.

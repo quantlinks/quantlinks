@@ -84,8 +84,9 @@ verifies the final object, and adopts it atomically.
 ## Current integration status
 
 The crate provides the tested authorization, resource, content, mailbox,
-ticket, and framed protocol primitives. Connecting resource operations to the
-daemon's interface and radio reconcilers, persisting grants and objects,
-providing owner approval UI, and adding the platform socket-pair and QUIC data
-carriers are daemon integration work. Those pieces must not bypass the policy
+ticket, and framed protocol primitives, plus Unix control/data listeners with
+an end-to-end encrypted ranged download test. Connecting resource operations
+to the daemon's interface and radio reconcilers, persisting grants and objects,
+providing owner approval UI, adding the remaining owner CLI and platform
+handle-passing adapters, and adding remote QUIC carriers are integration work. Those pieces must not bypass the policy
 and object checks here.

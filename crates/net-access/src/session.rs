@@ -249,6 +249,41 @@ impl SessionAuthority {
         Ok(&record.grant)
     }
 
+    /// Revalidates a durable grant for a data-channel operation without a
+    /// control session. Revocation and expiry are checked against current
+    /// state, not against the time the ticket was issued.
+    ///
+    /// # Errors
+    ///
+    /// Returns a revocation, expiry, subject, or capability denial error.
+    pub fn authorize_grant(
+        &self,
+        grant_id: &GrantId,
+        subject: &PublicKey,
+        capability: IntegrationCapability,
+        kind: ResourceKind,
+        resource: &ResourceId,
+        now: u64,
+    ) -> Result<&Grant, AccessError> {
+        let record = self
+            .grants
+            .get(grant_id.as_str())
+            .ok_or(AccessError::Authentication)?;
+        if record.revoked {
+            return Err(AccessError::Revoked);
+        }
+        if record.grant.body.subject != *subject {
+            return Err(AccessError::Authentication);
+        }
+        if now >= record.grant.body.expires_at {
+            return Err(AccessError::Expired);
+        }
+        if !record.grant.allows(capability, kind, resource) {
+            return Err(AccessError::Denied);
+        }
+        Ok(&record.grant)
+    }
+
     /// Closes one session without affecting its durable grant.
     pub fn close_session(&mut self, session_id: &SessionId) {
         self.sessions.remove(session_id.as_str());
