@@ -32,5 +32,8 @@ net-access-platform = { package = "quantlinks-net-access-platform", path = "../n
 [target.'cfg(windows)'.dependencies]
 net-access-platform = { package = "quantlinks-net-access-platform", path = "../net-access-platform", version = "1.4.1" }
 
+[dev-dependencies]
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs"] }
+
 [lints]
 workspace = true

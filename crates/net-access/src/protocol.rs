@@ -2063,15 +2063,33 @@ pub fn write_frame<T: Serialize, W: Write>(writer: &mut W, value: &T) -> Result<
 ///
 /// Returns an I/O, encoding, length, or trailing-data error.
 pub fn read_frame<T: for<'de> Deserialize<'de>, R: Read>(reader: &mut R) -> Result<T, AccessError> {
-    let mut length_bytes = [0_u8; 4];
-    reader.read_exact(&mut length_bytes)?;
-    let length = usize::try_from(u32::from_be_bytes(length_bytes))
-        .map_err(|_| AccessError::Invalid("control frame length is invalid".into()))?;
-    if length == 0 || length > MAX_CONTROL_FRAME {
+    read_frame_within(reader, MAX_CONTROL_FRAME)
+}
+
+/// Checks a declared frame length before anything is allocated.
+pub fn frame_length(prefix: [u8; 4], limit: usize) -> Result<usize, AccessError> {
+    let length = usize::try_from(u32::from_be_bytes(prefix)).unwrap_or(usize::MAX);
+    if length == 0 || length > limit.min(MAX_CONTROL_FRAME) {
         return Err(AccessError::Invalid("control frame exceeds limit".into()));
     }
-    let mut encoded = vec![0_u8; length];
-    reader.read_exact(&mut encoded)?;
+    Ok(length)
+}
+
+/// Reads one frame of at most `limit` bytes, allocating as bytes arrive.
+pub fn read_frame_within<T: for<'de> Deserialize<'de>, R: Read>(
+    reader: &mut R,
+    limit: usize,
+) -> Result<T, AccessError> {
+    let mut prefix = [0_u8; 4];
+    reader.read_exact(&mut prefix)?;
+    let length = frame_length(prefix, limit)?;
+    let mut encoded = Vec::with_capacity(length.min(16 * 1024));
+    reader
+        .take(u64::try_from(length).unwrap_or(u64::MAX))
+        .read_to_end(&mut encoded)?;
+    if encoded.len() != length {
+        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+    }
     serde_json::from_slice(&encoded).map_err(AccessError::from)
 }
 
@@ -2188,6 +2206,12 @@ impl ServerConnection {
             .as_mut()
             .ok_or(AccessError::Authentication)?;
         lock_service(&self.service)?.dispatch(connection, request, now)
+    }
+
+    pub(crate) fn expire_sessions(&self, now: u64) {
+        if let Ok(mut service) = lock_service(&self.service) {
+            service.authority.expire_sessions(now);
+        }
     }
 
     /// Consumes a verified read ticket at the data service boundary.

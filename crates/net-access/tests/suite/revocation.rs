@@ -262,10 +262,7 @@ fn epoch_authorization_matrix() {
     }
 }
 
-#[cfg(unix)]
 mod live {
-    use std::os::unix::net::UnixStream;
-
     use net_access::channel::{read_transfer, serve_control, serve_data, unix_now, write_transfer};
 
     use super::*;
@@ -279,8 +276,7 @@ mod live {
     }
 
     fn pair() -> (Channel, Channel) {
-        let (a, b) = UnixStream::pair().unwrap();
-        (Channel::unix(a).unwrap(), Channel::unix(b).unwrap())
+        local_pair()
     }
 
     fn dial(service: &Shared, grant: &Grant, app: &KeyPair) -> Result<ControlSession, AccessError> {

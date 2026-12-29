@@ -31,9 +31,9 @@ transport derives its channel binding from authenticated connection data; the
 binding never travels in a request.
 
 Local and remote carriers must expose the same protocol and authorization.
-Remote listeners are not part of this crate and must be disabled by default,
-require explicit owner configuration, reject zero-RTT for authorization, and
-apply admission limits before parse or signature work.
+The remote listener is disabled by default, requires explicit owner
+configuration, rejects zero-RTT for authorization, and applies admission limits
+before parsing or signature work (see Transport admission and binding).
 
 ## Resources and observations
 
@@ -359,6 +359,58 @@ requirements ends the stream.
 secret, over a `live-media` stream. The sender drops a frame before sealing
 when credit does not arrive in time.
 
+## Transport admission and binding
+
+Control, data, and pairing travel on `quantlinks/access-control/2`,
+`quantlinks/access-data/2`, and `quantlinks/access-pairing/2`. Older ALPNs are
+refused. Each QUIC connection carries exactly one bidirectional stream. On a
+data connection the client first sends one zero byte. The client's TLS
+configuration trusts only the pinned certificate under the name
+`quantlinks-access`.
+
+Every proof sent over QUIC covers the 48-byte TLS exporter for label
+`EXPORTER-quantlinks-access-v1` and context `quantlinks.integration.v1`. A QUIC
+channel without an exporter is refused. A remote applicant signs its pairing
+request the same way. The server sends no session tickets, stores no sessions,
+and accepts no early data. Migration, multipath, NAT traversal, datagrams, and
+observed-address reports are off.
+
+The listener answers every new connection with a stateless retry before it
+spends any handshake state. A source is one IPv4 address or one IPv6 /64.
+
+These are the default limits for remote and local listeners:
+
+- Connections: 192 remote (64 per source), 128 local.
+- Reserved for control: 48 remote (16 per source), 32 local.
+- Pairing connections: 8 remote.
+- Unfinished handshakes: 32 (12 per remote source). A quarter of them is kept
+  for control.
+- Handshake rate: 128 per second remote (48 per source), 256 local.
+- Signature operations before authentication: four at a time and 512 per
+  second remote, 1024 local. Each rate allows a burst of two seconds.
+- Whole handshake deadline: 10 seconds from the first proven packet.
+- Frames before authentication: 128 KiB. Polls on a pairing connection: 1 KiB.
+  Bytes are allocated as they arrive.
+- QUIC buffers: 1 MiB per connection in each direction, 32 KiB of handshake
+  data, and at most 2 MiB queued before admission.
+
+A connection refused by these limits closes. Clients treat an explicit refusal
+as a transport failure and may retry later. An idle control connection closes
+when its 300-second session ends, and any disconnect removes the session.
+
+The remote listener starts off. The daemon stores the owner's signed
+`SetRemote` command and verifies its signature and node binding again at every
+start. Only the address in that command is restored. An address that failed to
+bind when requested is forgotten. One that is unavailable at a later start
+leaves the listener off, keeps the command, and is recorded in the audit log.
+
+Locally, Unix hands each data channel over as an unnamed socket pair through
+`SCM_RIGHTS`. Windows announces a fresh single-instance pipe and a one-time
+token on the control pipe. Every pipe has the DACL `D:P(A;;FA;;;SY)(A;;FA;;;OW)`
+and rejects remote clients. The server accepts a data pipe connection only from
+the process that holds the control pipe, and the client checks that the same
+server process answers.
+
 ## Current integration status
 
 The integration path is implemented end to end for files, recorded media
@@ -379,11 +431,12 @@ ranges, resources, pairing, and revocation:
   daemon's service key.
 - Production local transfers pass a socket pair through Unix descriptor
   passing; Windows creates one unique user-scoped named pipe per transfer with
-  a one-time token. There is no fixed discoverable data endpoint.
+  a one-time token, bound to the client process. There is no fixed
+  discoverable data endpoint.
 - Remote control, data, and pairing use separate mutually authenticated QUIC
   ALPNs, pinned certificates, connection-exporter-bound proofs, no zero-RTT,
-  and per-address/total admission limits. The listener is off until an
-  owner-signed command enables an address.
+  and per-address and total admission limits. The listener is off until an
+  owner-signed command enables an address, and that choice survives restart.
 - Encrypted objects travel between directly linked nodes as described above.
   Personal endpoints remain ciphertext at relays; devices decrypt locally.
 - `quantlinks-access-client` exposes the typed client SDK and verifies/opens

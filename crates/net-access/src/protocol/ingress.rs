@@ -118,17 +118,48 @@ impl AccessService {
                 OwnerCommand::SetRelay { policy } => service.store_relay_policy(&policy)?,
                 OwnerCommand::SetRemote { listen } => {
                     // The host runtime acts on this once the sequence commits.
-                    if let Some(listen) = listen {
+                    if let Some(listen) = &listen {
                         listen.parse::<std::net::SocketAddr>().map_err(|_| {
                             AccessError::Invalid("remote listen address is invalid".into())
                         })?;
                     }
+                    service.put_setting("remote", &listen.map(|_| command))?;
                 }
             }
             Ok(body.sequence)
         });
         self.sync_relay();
         applied
+    }
+
+    /// Number of live control sessions.
+    #[must_use]
+    pub fn session_count(&self) -> usize {
+        self.authority.session_count()
+    }
+
+    /// Address the owner last enabled for the remote listener. The stored
+    /// command must still carry the owner's signature for this node.
+    #[must_use]
+    pub fn remote_setting(&self) -> Option<std::net::SocketAddr> {
+        let command: SignedCommand = self.setting::<Option<SignedCommand>>("remote")?;
+        let claimed = command.inspect().ok()?;
+        let applied_at = claimed.expires_at.checked_sub(1)?;
+        let body = command
+            .verify(&self.owner, &self.server.public_key(), applied_at)
+            .ok()?;
+        match body.action {
+            OwnerCommand::SetRemote {
+                listen: Some(listen),
+            } if body.sequence <= self.setting::<u64>("command-sequence") => listen.parse().ok(),
+            _ => None,
+        }
+    }
+
+    /// Forgets the stored listener setting, for instance when it could not
+    /// be honored. Only a new signed command can enable it again.
+    pub fn forget_remote_setting(&mut self) -> Result<(), AccessError> {
+        self.transact(|service| service.put_setting("remote", &None::<SignedCommand>))
     }
 
     /// Whether an arriving object belongs to a mailbox hosted by this node.

@@ -186,7 +186,11 @@ impl ServerConnection {
     }
 
     /// Parks a watch request outside the service lock.
-    pub(crate) fn await_epoch(&self, request: &crate::Request) -> Result<(), AccessError> {
+    pub(crate) fn await_epoch(
+        &self,
+        request: &crate::Request,
+        abandoned: impl Fn() -> bool,
+    ) -> Result<(), AccessError> {
         if let crate::Request::WatchEpoch { after, wait_millis } = request
             && self
                 .connection
@@ -195,7 +199,15 @@ impl ServerConnection {
         {
             let signal = lock_service(&self.service)?.epoch_signal();
             let limit = (*wait_millis).min(super::MAX_EPOCH_WAIT_MILLIS);
-            signal.wait(*after, Duration::from_millis(limit));
+            let (current, changed) = &*signal.0;
+            let started = crate::channel::monotonic_now();
+            while let Ok(current) = current.lock() {
+                let left = Duration::from_millis(limit).saturating_sub(started.elapsed());
+                if *current != *after || left.is_zero() || abandoned() {
+                    break;
+                }
+                drop(changed.wait_timeout(current, left.min(Duration::from_millis(100))));
+            }
         }
         Ok(())
     }

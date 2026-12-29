@@ -3259,6 +3259,7 @@ dependencies = [
  "noq",
  "quantlinks-net-access-platform",
  "quantlinks-net-crypto",
+ "rcgen",
  "redb",
  "serde",
  "serde_json",
@@ -3270,9 +3271,8 @@ dependencies = [
 name = "quantlinks-net-access-platform"
 version = "1.4.1"
 dependencies = [
- "interprocess",
  "nix",
- "widestring",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
