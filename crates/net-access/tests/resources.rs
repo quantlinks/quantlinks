@@ -97,7 +97,7 @@ fn secrets_are_not_visible_in_snapshots_or_events() {
     let (mut resources, first, _) = store();
     assert_eq!(
         resources
-            .set_secret(&first, "credential", b"not-for-events".to_vec())
+            .store_write_only(&first, "credential", b"not-for-events".to_vec())
             .unwrap(),
         14
     );

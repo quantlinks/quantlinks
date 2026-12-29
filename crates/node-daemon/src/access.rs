@@ -564,7 +564,7 @@ impl ResourceProvider for DaemonResourceProvider {
         Ok(outcome)
     }
 
-    fn set_secret(
+    fn store_write_only(
         &mut self,
         id: &ResourceId,
         field: &str,
@@ -578,7 +578,7 @@ impl ResourceProvider for DaemonResourceProvider {
         if inner.store.snapshot(id).is_none() {
             return Err(AccessError::Invalid("unknown resource".into()));
         }
-        let length = inner.store.set_secret(id, field, value.clone())?;
+        let length = inner.store.store_write_only(id, field, value.clone())?;
         inner
             .secrets
             .insert((id.as_str().to_owned(), field.to_owned()), value);
