@@ -20,8 +20,6 @@ const OBJECT_DOMAIN: &[u8] = b"quantlinks.integration.object.v2\0";
 const RECORD_DOMAIN: &[u8] = b"quantlinks.integration.record.v2\0";
 /// Domain separator for wrapped content keys.
 const WRAP_DOMAIN: &[u8] = b"quantlinks.integration.wrap.v2\0";
-/// Domain separator for device directories.
-const DIRECTORY_DOMAIN: &[u8] = b"quantlinks.integration.directory.v1\0";
 /// Largest object accepted by this implementation.
 pub const MAX_OBJECT_BYTES: usize = 64 * 1024 * 1024;
 /// Plaintext bytes in one encrypted chunk.
@@ -73,6 +71,12 @@ impl EncryptionKey {
         Ok(crate::key::hex(&net_crypto::hash::sha384(&self.0)?[..16]))
     }
 
+    /// Borrows the encoded encapsulation key.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
     fn key(&self) -> Result<KemPublicKey, AccessError> {
         Ok(KemPublicKey::from_bytes(&self.0)?)
     }
@@ -94,6 +98,18 @@ impl core::fmt::Debug for EncryptionKeyPair {
 }
 
 impl EncryptionKeyPair {
+    /// Wraps an ML-KEM key pair released by keystore custody.
+    pub fn from_kem_keypair(pair: &KemKeyPair) -> Result<Self, AccessError> {
+        let inner = KemKeyPair::new(
+            KemSecretKey::from_bytes(pair.secret_key().as_bytes())?,
+            KemPublicKey::from_bytes(pair.public_key().as_bytes())?,
+        );
+        Ok(Self {
+            key_id: EncryptionKey::new(inner.public_key().as_bytes().to_vec())?.key_id()?,
+            inner,
+        })
+    }
+
     pub(crate) fn duplicate(&self) -> Result<Self, AccessError> {
         Self::decode_secret(&Zeroizing::new(self.encode_secret()?))
     }
@@ -156,178 +172,7 @@ impl EncryptionKeyPair {
     }
 }
 
-/// One enrolled device in a personal identity's directory.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DeviceEntry {
-    /// Device identifier chosen by the identity owner.
-    pub device_id: String,
-    /// Encryption public key used to wrap content keys.
-    pub encryption_key: EncryptionKey,
-}
-
-/// Signed body of a device directory.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DeviceDirectoryBody {
-    /// Personal identity signing key.
-    pub identity: PublicKey,
-    /// Monotonic directory version. Senders must not use a lower version.
-    pub version: u64,
-    /// Devices eligible for newly wrapped content.
-    pub devices: Vec<DeviceEntry>,
-}
-
-/// A personal identity's signed device directory.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DeviceDirectory {
-    /// Signed entries.
-    pub body: DeviceDirectoryBody,
-    /// Signature by the personal identity key.
-    pub signature: SignatureBytes,
-}
-
-impl DeviceDirectory {
-    /// Creates and signs a directory. Removing a device prevents it from
-    /// receiving newly wrapped content but cannot erase content already held.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for duplicate or invalid device entries or signing.
-    pub fn create(
-        identity: &KeyPair,
-        version: u64,
-        devices: Vec<DeviceEntry>,
-    ) -> Result<Self, AccessError> {
-        validate_directory_entries(&devices)?;
-        let body = DeviceDirectoryBody {
-            identity: identity.public_key(),
-            version,
-            devices,
-        };
-        let signature = identity.sign(&directory_bytes(&body)?)?;
-        Ok(Self { body, signature })
-    }
-
-    /// Returns recipient keys for sealing new objects to every enrolled device.
-    ///
-    /// # Errors
-    ///
-    /// Returns signature, entry validation, or key-identifier failure.
-    pub fn recipient_keys(&self) -> Result<Vec<RecipientKey>, AccessError> {
-        self.verify()?;
-        self.body
-            .devices
-            .iter()
-            .map(|device| {
-                Ok(RecipientKey {
-                    key_id: device.encryption_key.key_id()?,
-                    key: device.encryption_key.clone(),
-                })
-            })
-            .collect()
-    }
-
-    /// Creates a newer signed directory with one device added.
-    ///
-    /// # Errors
-    ///
-    /// Returns authentication when the signing key is not this directory's
-    /// identity, conflict for a non-increasing version, or validation failure.
-    pub fn with_added_device(
-        &self,
-        identity: &KeyPair,
-        version: u64,
-        entry: DeviceEntry,
-    ) -> Result<Self, AccessError> {
-        self.verify()?;
-        if identity.public_key() != self.body.identity {
-            return Err(AccessError::Authentication);
-        }
-        if version <= self.body.version {
-            return Err(AccessError::Conflict);
-        }
-        let mut devices = self.body.devices.clone();
-        devices.push(entry);
-        Self::create(identity, version, devices)
-    }
-
-    /// Creates a newer signed directory with one device removed. Removing a
-    /// device prevents future wraps only; previously wrapped content remains
-    /// readable by that device.
-    ///
-    /// # Errors
-    ///
-    /// Returns authentication for a wrong identity, conflict for a
-    /// non-increasing version or missing device, or validation failure when
-    /// the last device would be removed.
-    pub fn with_removed_device(
-        &self,
-        identity: &KeyPair,
-        version: u64,
-        device_id: &str,
-    ) -> Result<Self, AccessError> {
-        self.verify()?;
-        if identity.public_key() != self.body.identity {
-            return Err(AccessError::Authentication);
-        }
-        if version <= self.body.version {
-            return Err(AccessError::Conflict);
-        }
-        let before = self.body.devices.len();
-        let devices: Vec<DeviceEntry> = self
-            .body
-            .devices
-            .iter()
-            .filter(|device| device.device_id != device_id)
-            .cloned()
-            .collect();
-        if devices.len() == before {
-            return Err(AccessError::Invalid("unknown device identifier".into()));
-        }
-        Self::create(identity, version, devices)
-    }
-
-    /// Verifies the directory signature and device entries.
-    ///
-    /// # Errors
-    ///
-    /// Returns an authentication or validation error.
-    pub fn verify(&self) -> Result<(), AccessError> {
-        validate_directory_entries(&self.body.devices)?;
-        verify_signature(
-            &self.body.identity,
-            &directory_bytes(&self.body)?,
-            &self.signature,
-        )
-    }
-}
-
-fn validate_directory_entries(devices: &[DeviceEntry]) -> Result<(), AccessError> {
-    if devices.is_empty() || devices.len() > 64 {
-        return Err(AccessError::Invalid(
-            "a device directory must contain 1..=64 devices".into(),
-        ));
-    }
-    for (index, device) in devices.iter().enumerate() {
-        if device.device_id.is_empty()
-            || device.device_id.len() > 128
-            || device.device_id.chars().any(char::is_control)
-        {
-            return Err(AccessError::Invalid("invalid device identifier".into()));
-        }
-        let prior_devices = devices.get(..index).unwrap_or(&[]);
-        if prior_devices
-            .iter()
-            .any(|prior| prior.device_id == device.device_id)
-        {
-            return Err(AccessError::Invalid("duplicate device identifier".into()));
-        }
-    }
-    Ok(())
-}
-
-fn directory_bytes(body: &DeviceDirectoryBody) -> Result<Vec<u8>, AccessError> {
-    domain_json(DIRECTORY_DOMAIN, body)
-}
+pub use crate::identity::{DeviceDirectory, DeviceDirectoryBody, DeviceEntry};
 
 /// Object container format version.
 pub const OBJECT_VERSION: u16 = 2;
@@ -1427,8 +1272,4 @@ fn record_aad(
 
 fn wrap_aad(recipient: &Recipient, key_id: &str) -> Result<Vec<u8>, AccessError> {
     domain_bytes(WRAP_DOMAIN, &(recipient, key_id))
-}
-
-fn domain_json<T: Serialize>(domain: &[u8], value: &T) -> Result<Vec<u8>, AccessError> {
-    domain_bytes(domain, value)
 }

@@ -1,0 +1,185 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_TOKEN, openApp } from "./helpers";
+
+interface Call {
+  method: string;
+  params: Record<string, unknown>;
+}
+
+function make(device_id: string, this_device: boolean, node = false) {
+  return {
+    device_id,
+    node,
+    fingerprint: this_device ? "1111-2222-3333-4444" : "aaaa-bbbb-cccc-dddd",
+    this_device,
+  };
+}
+
+/** Stands in for the desktop shell. Control API calls reach the test server. */
+async function shell(page: Page, owner: (call: Call) => unknown): Promise<Call[]> {
+  const calls: Call[] = [];
+  await page.exposeFunction("fakeOwner", (method: string, params: Record<string, unknown>) => {
+    const call = { method, params };
+    calls.push(call);
+    try {
+      return { ok: true, text: JSON.stringify(owner(call)) };
+    } catch (error) {
+      return { ok: false, text: error instanceof Error ? error.message : String(error) };
+    }
+  });
+  await page.addInitScript((token) => {
+    // oxlint-disable-next-line unicorn/consistent-function-scoping -- init scripts cannot import helpers
+    const record = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {});
+    Reflect.set(window, "__TAURI_INTERNALS__", {
+      invoke: async (command: string, args: { method?: string; params?: unknown } = {}) => {
+        if (command === "owner_access_call") {
+          const fake: unknown = Reflect.get(window, "fakeOwner");
+          if (typeof fake !== "function") throw new Error("missing fake");
+          const replied: unknown = await Reflect.apply(fake, window, [args.method, args.params]);
+          const reply = record(replied);
+          if (reply["ok"] !== true) throw new Error(String(reply["text"]));
+          return reply["text"];
+        }
+        if (command !== "net_api_call") return null;
+        const response = await fetch(`/api/${args.method ?? ""}`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          body: JSON.stringify(args.params),
+        });
+        const envelope = record(await response.json());
+        if (envelope["ok"] !== true) throw new Error(String(envelope["error"]));
+        return envelope["result"];
+      },
+    });
+  }, E2E_TOKEN);
+  return calls;
+}
+
+function desktop(page: Page): Promise<Call[]> {
+  const id = "ab".repeat(48);
+  let version = 0;
+  let devices: Array<ReturnType<typeof make>> = [];
+  let mine: unknown = null;
+  const view = (extra: Record<string, unknown> = {}): unknown =>
+    version === 0
+      ? { identity: null, this_device: mine }
+      : {
+          identity: id,
+          version,
+          expires_at: 1_900_000_000,
+          stale: false,
+          host: { endpoint: "00ff", mailbox: `id-${id.slice(0, 24)}` },
+          devices,
+          notice: null,
+          ...extra,
+        };
+  return shell(page, ({ method, params }) => {
+    const name = typeof params["request"] === "string" ? params["request"] : "";
+    const node = name === "cabin";
+    switch (method) {
+      case "identity-show":
+        return view();
+      case "identity-init":
+        if (params["passphrase"] !== "long passphrase") throw new Error("passphrase must be at least 8 bytes");
+        version = 1;
+        devices = [make(String(params["deviceId"]), true)];
+        return view();
+      case "device-request":
+        mine = { ...make(String(params["deviceId"]), false), request: { joining: true } };
+        return mine;
+      case "device-inspect":
+        return make(name, false, node);
+      case "device-enroll":
+        version += 1;
+        devices.push(make(name, false, node));
+        return view();
+      case "device-remove":
+        version += 1;
+        devices = devices.filter((entry) => entry.device_id !== params["deviceId"]);
+        return view({ notice: "removed" });
+      case "device-recover":
+        version += 1;
+        devices = [make("laptop", true)];
+        return view({ notice: "recovered" });
+      case "identity-publish":
+        return view({ published: "published" });
+      default:
+        throw new Error("unknown owner access method");
+    }
+  });
+}
+
+test("browser sessions have no identity controls", async ({ page }) => {
+  await openApp(page, { route: "settings" });
+  await expect(page.locator("#owner-access-passphrase")).toBeAttached();
+  await expect(page.locator("#identity-panel")).toHaveCount(0);
+});
+
+test("owner creates, extends, trims, recovers, and publishes an identity", async ({ page }) => {
+  const calls = await desktop(page);
+  await openApp(page, { route: "settings" });
+  const panel = page.locator("#identity-panel");
+  const status = panel.locator("#identity-status");
+  const devices = panel.locator("#identity-devices li");
+
+  await panel.getByLabel("Name for this device").fill("laptop");
+  await panel.getByRole("button", { name: "Create identity" }).click();
+  await expect(status).toContainText("at least 8 bytes");
+  await panel.getByLabel("Identity passphrase").fill("long passphrase");
+  await panel.getByRole("button", { name: "Create identity" }).click();
+  await expect(panel).toContainText("ab".repeat(48));
+  await expect(devices).toHaveCount(1);
+  await expect(devices.getByRole("button")).toBeDisabled();
+
+  const add = panel.getByRole("button", { name: "Add device" });
+  await panel.locator("#identity-new-request").fill("phone");
+  await panel.getByRole("button", { name: "Review request" }).click();
+  await expect(panel.locator("#identity-review-result")).toContainText("aaaa-bbbb-cccc-dddd");
+  await expect(add).toBeDisabled();
+  await panel.getByLabel(/fingerprint matches/).check();
+  await add.click();
+  await expect(devices).toHaveCount(2);
+  await expect(status).toContainText("local until you publish");
+  expect(calls.at(-1)?.params).toMatchObject({ fingerprint: "aaaa-bbbb-cccc-dddd", allowNode: false });
+
+  await panel.locator("#identity-new-request").fill("cabin");
+  await panel.getByRole("button", { name: "Review request" }).click();
+  await panel.getByLabel(/fingerprint matches/).check();
+  await expect(add).toBeDisabled();
+  await panel.getByLabel(/Allow this node/).check();
+  await add.click();
+  await expect(devices.nth(2)).toContainText("Node");
+
+  await panel.getByRole("button", { name: "Remove device: phone" }).click();
+  await expect(devices).toHaveCount(2);
+  await expect(status).toContainText("can still read");
+
+  await panel.getByText("Recover access").click();
+  const recover = panel.getByRole("button", { name: "Replace all devices" });
+  await expect(recover).toBeDisabled();
+  await panel.getByLabel("I understand these consequences").check();
+  await recover.click();
+  await expect(devices).toHaveCount(1);
+  await expect(panel.locator("dl")).toContainText("5");
+
+  await panel.getByLabel(/Owner passphrase/).fill("owner passphrase");
+  await panel.getByRole("button", { name: "Publish directory" }).click();
+  await expect(status).toHaveText("Directory published.");
+  expect(calls.at(-1)).toEqual({
+    method: "identity-publish",
+    params: { passphrase: "long passphrase", ownerPassphrase: "owner passphrase" },
+  });
+});
+
+test("a second device shows its join request and fingerprint", async ({ page }) => {
+  await desktop(page);
+  await openApp(page, { route: "settings" });
+  const panel = page.locator("#identity-panel");
+  await panel.getByLabel("Identity passphrase").fill("long passphrase");
+  await panel.getByLabel("Name for this device").fill("phone");
+  await panel.getByRole("button", { name: "Create a join request" }).click();
+  await expect(panel.locator("#identity-my-request")).toHaveValue('{"joining":true}');
+  await expect(panel).toContainText("aaaa-bbbb-cccc-dddd");
+});

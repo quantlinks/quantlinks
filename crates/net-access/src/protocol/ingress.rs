@@ -28,7 +28,7 @@ pub(super) struct Routes {
     pub(super) limit: Option<RouteLimit>,
     progress: BTreeMap<(String, Vec<u8>), DeliveryStatus>,
     links: Vec<PeerLink>,
-    endpoint: Option<String>,
+    pub(super) endpoint: Option<String>,
 }
 
 /// A queued or completed delivery in an owner report.

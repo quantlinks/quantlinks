@@ -96,6 +96,8 @@ pub enum AdminRequest {
     Settings,
     /// Reads cross-node delivery state.
     DeliveryReport,
+    /// Lists hosted and learned device directories.
+    ListDirectories,
 }
 
 /// Responses from the owner administration endpoint.
@@ -163,6 +165,11 @@ pub enum AdminResponse {
     DeliveryReport {
         /// Report.
         report: crate::protocol::DeliveryReport,
+    },
+    /// Known device directories.
+    Directories {
+        /// Hosted directories first.
+        directories: Vec<crate::protocol::DirectoryEntry>,
     },
     /// Request rejected with a stable public category.
     Error {

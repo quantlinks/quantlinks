@@ -39,6 +39,47 @@ struct Entry {
 struct Contents {
     version: u16,
     entries: BTreeMap<String, Entry>,
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    directories: bool,
+}
+
+impl Contents {
+    fn empty() -> Self {
+        Self {
+            version: 1,
+            ..Self::default()
+        }
+    }
+}
+
+const DIRECTORY_FILE: &str = "directories.json";
+
+fn read_sealed<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>, AccessError> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(storage(error)),
+    };
+    if !metadata.is_file() || metadata.len() > MAX_STATE_BYTES {
+        return Err(storage("unexpected state file"));
+    }
+    let sealed: Sealed =
+        serde_json::from_slice(&fs::read(path).map_err(storage)?).map_err(storage)?;
+    if checksum(sealed.body.as_bytes())? != sealed.checksum {
+        return Err(storage("checksum mismatch"));
+    }
+    serde_json::from_str(&sealed.body)
+        .map(Some)
+        .map_err(storage)
+}
+
+fn write_sealed<T: Serialize>(path: &Path, value: &T) -> Result<(), AccessError> {
+    let body = serde_json::to_string(value).map_err(storage)?;
+    let sealed = Sealed {
+        checksum: checksum(body.as_bytes())?,
+        body,
+    };
+    replace_file(path, &serde_json::to_vec(&sealed).map_err(storage)?)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -118,21 +159,9 @@ impl Hub {
     }
 
     fn read(&self) -> Result<Option<Contents>, AccessError> {
-        let path = self.directory.join(STATE_FILE);
-        let metadata = match fs::symlink_metadata(&path) {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(storage(error)),
+        let Some(contents) = read_sealed::<Contents>(&self.directory.join(STATE_FILE))? else {
+            return Ok(None);
         };
-        if !metadata.is_file() || metadata.len() > MAX_STATE_BYTES {
-            return Err(storage("unexpected state file"));
-        }
-        let bytes = fs::read(&path).map_err(storage)?;
-        let sealed: Sealed = serde_json::from_slice(&bytes).map_err(storage)?;
-        if checksum(sealed.body.as_bytes())? != sealed.checksum {
-            return Err(storage("checksum mismatch"));
-        }
-        let contents: Contents = serde_json::from_str(&sealed.body).map_err(storage)?;
         if contents.version != 1 {
             return Err(storage("unsupported version"));
         }
@@ -153,15 +182,7 @@ impl Hub {
 
 impl Locked<'_> {
     fn write(&self, contents: &Contents) -> Result<(), AccessError> {
-        let body = serde_json::to_string(contents).map_err(storage)?;
-        let sealed = Sealed {
-            checksum: checksum(body.as_bytes())?,
-            body,
-        };
-        replace_file(
-            &self.hub.directory.join(STATE_FILE),
-            &serde_json::to_vec(&sealed).map_err(storage)?,
-        )
+        write_sealed(&self.hub.directory.join(STATE_FILE), contents)
     }
 }
 
@@ -232,10 +253,7 @@ impl AccessClientState {
         let owner = grant.body.issuer.identifier();
         let service = server_of(grant).identifier();
         let locked = self.hub.lock()?;
-        let mut contents = self.hub.read()?.unwrap_or(Contents {
-            version: 1,
-            entries: BTreeMap::new(),
-        });
+        let mut contents = self.hub.read()?.unwrap_or_else(Contents::empty);
         let key = entry_key(&owner, &service);
         if contents.entries.contains_key(&key) {
             return Ok(());
@@ -517,5 +535,44 @@ impl EpochGuard for GrantGuard {
 
     fn check(&self) -> Result<(), AccessError> {
         hold(&self.live)?.failure.clone().map_or(Ok(()), Err)
+    }
+}
+
+impl RevocationTracker {
+    pub(crate) fn state(&self) -> AccessClientState {
+        AccessClientState {
+            hub: Arc::clone(&self.0.tracker.hub),
+        }
+    }
+
+    pub(crate) fn scope(&self) -> &str {
+        &self.0.key
+    }
+}
+
+impl AccessClientState {
+    /// Locks, re-reads, and durably updates remembered directories. Once
+    /// written they cannot silently disappear.
+    pub(crate) fn update_directories<T>(
+        &self,
+        change: impl FnOnce(&mut crate::DirectoryMemory) -> Result<(T, bool), AccessError>,
+    ) -> Result<T, AccessError> {
+        let locked = self.hub.lock()?;
+        let mut contents = self.hub.read()?.unwrap_or_else(Contents::empty);
+        let path = self.hub.directory.join(DIRECTORY_FILE);
+        let mut memory = match read_sealed(&path)? {
+            Some(memory) => memory,
+            None if contents.directories => return Err(storage("directory memory is missing")),
+            None => crate::DirectoryMemory::default(),
+        };
+        let (value, changed) = change(&mut memory)?;
+        if changed {
+            write_sealed(&path, &memory)?;
+            if !contents.directories {
+                contents.directories = true;
+                locked.write(&contents)?;
+            }
+        }
+        Ok(value)
     }
 }

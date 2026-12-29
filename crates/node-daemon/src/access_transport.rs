@@ -55,6 +55,11 @@ fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminRes
                 settings: service.settings(),
             })
         })),
+        AdminRequest::ListDirectories => reply(runtime.with_service(|service| {
+            Ok(AdminResponse::Directories {
+                directories: service.directory_report(),
+            })
+        })),
         AdminRequest::DeliveryReport => reply(runtime.with_service(|service| {
             Ok(AdminResponse::DeliveryReport {
                 report: service.delivery_report(),
@@ -194,7 +199,7 @@ fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminRes
             },
             Err(error) => AdminResponse::Error {
                 code: error_code(&error),
-                message: String::from("device directory was rejected"),
+                message: format!("device directory was rejected: {error}"),
             },
         },
         AdminRequest::ListInvitations => match runtime.list_invitations(now) {

@@ -32,14 +32,12 @@
 )]
 
 use std::fs;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use net_access::{
-    AccessError, AdminRequest, AdminResponse, CapabilityRule, DeviceDirectory, DeviceEntry,
-    EncryptionKeyPair, GrantId, IntegrationCapability, KeyPair, OperationApproval,
-    PairingInvitation, PublicKey, ResourceId, ResourceKind, ResourceSelector, RevocationEpoch,
-    ServiceEnrollment,
+    AccessError, AdminRequest, AdminResponse, CapabilityRule, DeviceDirectory, EncryptionKeyPair,
+    GrantId, IntegrationCapability, KeyPair, OperationApproval, PairingInvitation, PublicKey,
+    ResourceId, ResourceKind, ResourceSelector, RevocationEpoch, ServiceEnrollment,
 };
 use net_keystore::{FileOsStore, KeyClass, KeyStore, SecretBytes, UnlockPolicy};
 use net_local_ipc::{LocalConnection, LocalEndpoint};
@@ -95,7 +93,11 @@ impl From<net_local_ipc::LocalIpcError> for CliError {
     }
 }
 
+mod args;
 mod commands;
+mod identity;
+mod offline;
+pub use identity::device_key;
 
 fn now_secs() -> u64 {
     #[allow(
@@ -167,13 +169,17 @@ fn unlock_owner_with_passphrase(
         return Err(CliError::from("owner key has the wrong purpose"));
     }
     let public = PublicKey::new(decode_hex(&metadata.public_key_hex)?)?;
-    let signing = store.signing_keypair(OWNER_KEY_ID, now_ms())?;
+    Ok((signing_key(&mut store, OWNER_KEY_ID)?, public))
+}
+
+fn signing_key(store: &mut KeyStore<FileOsStore>, id: &str) -> Result<KeyPair, CliError> {
+    let signing = store.signing_keypair(id, now_ms())?;
     let secret = net_crypto::SigningKey::from_bytes(signing.secret_key().as_bytes())
         .map_err(|error| CliError(error.to_string()))?;
     let verifying = net_crypto::VerifyingKey::from_bytes(signing.public_key().as_bytes())
         .map_err(|error| CliError(error.to_string()))?;
     let pair = KeyPair::from_signing_keypair(net_crypto::SignatureKeyPair::new(secret, verifying));
-    Ok((pair, public))
+    Ok(pair)
 }
 
 /// Initializes a passphrase-protected owner authority key and writes only its
@@ -228,6 +234,9 @@ fn emit_public(text: &str) {
 }
 
 fn admin_call(state_dir: &Path, request: &AdminRequest) -> Result<AdminResponse, CliError> {
+    if let Some(answer) = offline::intercept(request) {
+        return answer;
+    }
     let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-admin");
     let mut connection = LocalConnection::connect(&endpoint)?;
     connection.write_json_line(request)?;
@@ -298,51 +307,6 @@ fn enroll_service_secret(
     Ok(text)
 }
 
-/// Generates (or loads) an identity root key and device content key, creates a
-/// signed personal device directory, and prints it for trusted distribution.
-///
-/// # Errors
-///
-/// Returns key, file, or signing failure.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "device setup names identity, device outputs, mailbox, and version explicitly"
-)]
-pub fn directory_create(
-    identity_key_file: &Path,
-    device_key_file: &Path,
-    device_id: &str,
-    version: u64,
-) -> Result<String, CliError> {
-    let identity = if identity_key_file.exists() {
-        KeyPair::decode_secret(&fs::read(identity_key_file).map_err(|e| CliError(e.to_string()))?)?
-    } else {
-        let key = KeyPair::generate()?;
-        write_key_file(identity_key_file, &key.encode_secret()?)?;
-        key
-    };
-    let device = if device_key_file.exists() {
-        EncryptionKeyPair::decode_secret(
-            &fs::read(device_key_file).map_err(|e| CliError(e.to_string()))?,
-        )?
-    } else {
-        let key = EncryptionKeyPair::generate()?;
-        write_key_file(device_key_file, &key.encode_secret()?)?;
-        key
-    };
-    let directory = DeviceDirectory::create(
-        &identity,
-        version,
-        vec![DeviceEntry {
-            device_id: device_id.to_owned(),
-            encryption_key: device.public_key()?,
-        }],
-    )?;
-    let text = serde_json::to_string_pretty(&directory)?;
-    emit_public(&text);
-    Ok(text)
-}
-
 /// Publishes a signed directory file to the daemon. Supplying the owner
 /// passphrase also signs the identity binding the daemon requires the first
 /// time a mailbox is used.
@@ -379,22 +343,6 @@ pub fn publish_directory(
             binding,
         },
     )?)
-}
-
-fn write_key_file(path: &Path, bytes: &[u8]) -> Result<(), CliError> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| CliError(e.to_string()))?;
-    }
-    let mut options = fs::OpenOptions::new();
-    options.create_new(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
-    }
-    let mut file = options.open(path).map_err(|e| CliError(e.to_string()))?;
-    file.write_all(bytes).map_err(|e| CliError(e.to_string()))?;
-    file.sync_all().map_err(|e| CliError(e.to_string()))
 }
 
 /// Lists enrolled node-held service mailboxes and public encryption keys.
@@ -889,6 +837,25 @@ pub fn approve_operation(
 ///
 /// Returns argument, keystore, signing, or local IPC failure.
 pub fn run(args: &[String]) -> Result<String, CliError> {
+    // Accept a leading `--state-dir DIR` from callers that prefix it.
+    if let [flag, dir, command, rest @ ..] = args
+        && flag == "--state-dir"
+    {
+        let ordered: Vec<String> = core::iter::once(command)
+            .chain(rest)
+            .chain([flag, dir])
+            .cloned()
+            .collect();
+        return run(&ordered);
+    }
+    if let [command, rest @ ..] = args {
+        if identity::handles(command) {
+            return identity::run(command, rest);
+        }
+        if let Some(result) = offline::run(command, rest) {
+            return result;
+        }
+    }
     let Some(command) = args.first().map(String::as_str) else {
         return Err(CliError::from(usage()));
     };
@@ -974,26 +941,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
                     .first()
                     .ok_or_else(|| CliError::from("approve-operation requires an id"))?,
             )?);
-            Ok(String::new())
-        }
-        "directory-create" => {
-            directory_create(
-                positional.first().map(Path::new).ok_or_else(|| {
-                    CliError::from("directory-create requires an identity key file")
-                })?,
-                positional
-                    .get(1)
-                    .map(Path::new)
-                    .ok_or_else(|| CliError::from("directory-create requires a device key file"))?,
-                positional
-                    .get(2)
-                    .ok_or_else(|| CliError::from("directory-create requires a device id"))?,
-                positional
-                    .get(3)
-                    .ok_or_else(|| CliError::from("directory-create requires a version"))?
-                    .parse()
-                    .map_err(|_| CliError::from("version must be an integer"))?,
-            )?;
             Ok(String::new())
         }
         "publish-directory" => {
@@ -1085,7 +1032,7 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 /// Returns command help.
 #[must_use]
 pub fn usage() -> String {
-    String::from(
-        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  pending-operations\n  approve-operation <id-hex> --passphrase-file FILE\n  directory-create <identity-key> <device-key> <device-id> <version>\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
-    )
+    [String::from(
+        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  pending-operations\n  approve-operation <id-hex> --passphrase-file FILE\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
+    ), identity::USAGE.into(), offline::USAGE.into()].concat()
 }

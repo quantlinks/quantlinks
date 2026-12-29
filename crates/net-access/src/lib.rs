@@ -67,13 +67,16 @@ pub mod content;
 pub mod delivery;
 pub mod epoch;
 pub mod error;
+pub mod exchange;
 pub mod grant;
+pub mod identity;
 pub mod key;
 #[cfg(unix)]
 pub mod local;
 #[cfg(windows)]
 #[path = "local_windows.rs"]
 pub mod local;
+pub mod offline;
 pub mod owner;
 pub mod pairing;
 pub mod protocol;

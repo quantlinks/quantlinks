@@ -57,19 +57,24 @@ use net_access::channel::{Channel, ControlSession};
 use net_access::local::LocalControlClient;
 use net_access::remote::{RemoteControlClient, RemotePairingClient};
 use net_access::{
-    AccessError, ChangeOutcome, ChangeRequest, ContentMode, DeviceDirectory, EncryptionKeyPair,
-    Grant, KeyPair, ObjectDocument, ObjectId, ObjectMetadata, OpenedObject, PairingClientRequest,
-    PairingClientResponse, PairingInvitation, PairingRequest, PendingPairing, PublicKey, Recipient,
-    Request, ResourceId, ResourceKind, ResourceRevision, ResourceSnapshot, Response,
-    RevocationEpoch, ServiceObjectDelivery, TransferTicket,
+    AccessError, ChangeOutcome, ChangeRequest, DeviceDirectory, EncryptionKeyPair, Grant, KeyPair,
+    ObjectDocument, ObjectId, OpenedObject, PairingClientRequest, PairingClientResponse,
+    PairingInvitation, PairingRequest, PendingPairing, PublicKey, Request, ResourceId,
+    ResourceKind, ResourceRevision, ResourceSnapshot, Response, RevocationEpoch,
+    ServiceObjectDelivery, TransferTicket,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint};
 use serde_json::Value;
 
 mod connect;
+mod directory;
 mod objects;
 mod state;
 pub use connect::{Endpoint, ReconnectingClient};
+pub(crate) use directory::DirectoryMemory;
+pub use directory::{
+    DirectoryResolver, ResolvedDirectory, SealedPersonalObject, seal_personal_object,
+};
 pub use objects::{CANCELLED, DownloadProgress, ObjectReader};
 pub use state::{AccessClientState, RevocationTracker};
 
@@ -728,191 +733,4 @@ pub fn send_object(
     object: ObjectDocument,
 ) -> Result<net_access::ObjectSummary, AccessError> {
     client.upload(&object, Some(&destination), |_| true)
-}
-
-/// A directory resolved for one mailbox and checked against the client's
-/// remembered version.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResolvedDirectory {
-    /// Verified signed directory.
-    pub directory: DeviceDirectory,
-    /// Monotonic version used for wrapping.
-    pub version: u64,
-}
-
-/// Durable client-side monotonic directory resolver. It verifies each signed
-/// directory and rejects replayed or rolled-back lower versions instead of
-/// silently wrapping content to a removed device.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct DirectoryResolver {
-    directories: BTreeMap<String, DeviceDirectory>,
-}
-
-impl DirectoryResolver {
-    /// Creates an empty resolver.
-    #[must_use]
-    pub const fn new() -> Self {
-        Self {
-            directories: BTreeMap::new(),
-        }
-    }
-
-    /// Loads persisted resolver state.
-    ///
-    /// # Errors
-    ///
-    /// Returns parsing or I/O failure.
-    pub fn load(path: &Path) -> Result<Self, AccessError> {
-        let bytes = fs::read(path).map_err(|error| AccessError::Invalid(error.to_string()))?;
-        let resolver: Self = serde_json::from_slice(&bytes)?;
-        for directory in resolver.directories.values() {
-            directory.verify()?;
-        }
-        Ok(resolver)
-    }
-
-    /// Persists resolver state atomically with user-only permissions.
-    ///
-    /// # Errors
-    ///
-    /// Returns serialization or I/O failure.
-    pub fn save(&self, path: &Path) -> Result<(), AccessError> {
-        let bytes = serde_json::to_vec(self)?;
-        let parent = path
-            .parent()
-            .ok_or_else(|| AccessError::Invalid("resolver path has no parent".into()))?;
-        fs::create_dir_all(parent).map_err(|error| AccessError::Invalid(error.to_string()))?;
-        let nonce = net_access::key::hex_bytes_for_platform(&net_crypto::random_array::<8>()?);
-        let temporary = parent.join(format!(".directory-{nonce}.tmp"));
-        let mut options = OpenOptions::new();
-        options.create_new(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            options.mode(0o600);
-        }
-        let mut file = options
-            .open(&temporary)
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-        file.write_all(&bytes)
-            .and_then(|()| file.flush())
-            .and_then(|()| file.sync_all())
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-        drop(file);
-        fs::rename(&temporary, path).map_err(|error| AccessError::Invalid(error.to_string()))
-    }
-
-    /// Resolves a mailbox directory from the server and updates the monotonic
-    /// version tracker. A lower version than already observed is rejected.
-    ///
-    /// # Errors
-    ///
-    /// Returns signature, missing-directory, rollback, or authorization failure.
-    pub fn resolve(
-        &mut self,
-        client: &mut AccessClient,
-        mailbox: &str,
-    ) -> Result<ResolvedDirectory, AccessError> {
-        let directory = client
-            .resolve_directory(mailbox)?
-            .ok_or_else(|| AccessError::Invalid("mailbox has no published directory".into()))?;
-        self.observe(mailbox, directory)
-    }
-
-    /// Verifies and records a directory without contacting the server. A
-    /// lower version than already observed fails closed as rollback; a
-    /// different directory at the same version fails as equivocation.
-    ///
-    /// # Errors
-    ///
-    /// Returns signature, rollback, or equivocation failure.
-    pub fn observe(
-        &mut self,
-        mailbox: &str,
-        directory: DeviceDirectory,
-    ) -> Result<ResolvedDirectory, AccessError> {
-        directory.verify()?;
-        let version = directory.body.version;
-        if let Some(seen) = self.directories.get(mailbox) {
-            if seen.body.identity != directory.body.identity {
-                return Err(AccessError::Authentication);
-            }
-            if version < seen.body.version {
-                return Err(AccessError::Revoked);
-            }
-            if version == seen.body.version && seen.body != directory.body {
-                // Same version is idempotent only for the same published
-                // directory; a different directory at the same version is an
-                // ambiguous rollback/equivocation and fails closed.
-                return Err(AccessError::Conflict);
-            }
-        }
-        self.directories
-            .insert(mailbox.to_owned(), directory.clone());
-        Ok(ResolvedDirectory { directory, version })
-    }
-
-    /// Returns the greatest version seen for a mailbox.
-    #[must_use]
-    pub fn greatest_version(&self, mailbox: &str) -> Option<u64> {
-        self.directories
-            .get(mailbox)
-            .map(|directory| directory.body.version)
-    }
-}
-
-impl Default for DirectoryResolver {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// A freshly sealed personal-endpoint object together with the directory
-/// version used to choose its recipient device keys.
-#[derive(Debug, Clone)]
-pub struct SealedPersonalObject {
-    /// Signed and encrypted object ready for `SendObject`.
-    pub document: ObjectDocument,
-    /// Version of the directory used for wrapping.
-    pub directory_version: u64,
-}
-
-/// Resolves a signed personal device directory and seals an object to every
-/// currently enrolled device. A stale or rolled-back directory fails closed.
-///
-/// # Errors
-///
-/// Returns resolution, stale-directory, validation, or crypto failure.
-#[allow(
-    clippy::too_many_arguments,
-    reason = "mirrors ObjectDocument::seal inputs"
-)]
-pub fn seal_personal_object(
-    client: &mut AccessClient,
-    resolver: &mut DirectoryResolver,
-    sender: &KeyPair,
-    mailbox: &str,
-    metadata: ObjectMetadata,
-    plaintext: &[u8],
-    created_at: u64,
-    expires_at: u64,
-) -> Result<SealedPersonalObject, AccessError> {
-    let resolved_directory = resolver.resolve(client, mailbox)?;
-    let keys = resolved_directory.directory.recipient_keys()?;
-    let document = ObjectDocument::seal(
-        sender,
-        Recipient {
-            mode: ContentMode::PersonalEndpoint,
-            mailbox: mailbox.to_owned(),
-        },
-        &keys,
-        metadata,
-        plaintext,
-        created_at,
-        expires_at,
-    )?;
-    Ok(SealedPersonalObject {
-        document,
-        directory_version: resolved_directory.version,
-    })
 }
