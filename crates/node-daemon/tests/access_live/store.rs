@@ -7,7 +7,7 @@ use net_access::store::{AccessStore, RedbStore, Table};
 
 use super::*;
 
-fn lan_config() -> String {
+pub(super) fn lan_config() -> String {
     let mut document = net_config::ConfigDocument::defaults();
     document
         .network

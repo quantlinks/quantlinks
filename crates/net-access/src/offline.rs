@@ -25,7 +25,7 @@ pub const fn portable(request: &AdminRequest) -> bool {
             | AdminRequest::SubmitRevocation { .. }
             | AdminRequest::RegisterGrant { .. }
             | AdminRequest::RegisterInvitation { .. }
-            | AdminRequest::SubmitOperationApproval { .. }
+            | AdminRequest::SubmitDecision { .. }
             | AdminRequest::PublishDeviceDirectory { .. }
             | AdminRequest::SubmitCommand { .. }
     )

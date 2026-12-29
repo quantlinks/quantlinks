@@ -52,3 +52,4 @@ recorded here as ADRs.
 - [0037 — Chunked access objects and transactional state](0037-access-objects-and-transactional-state.md)
 - [0038 — Access content termination and delivery](0038-access-content-termination.md)
 - [0039 — Personal identities and device directories](0039-personal-identities.md)
+- [0040 — Owner presence for sensitive operations](0040-owner-presence.md)

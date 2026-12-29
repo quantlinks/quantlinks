@@ -8,8 +8,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    AccessService, AccessSnapshot, Connection, MAX_OPERATION_RECORDS, OperationRecord,
-    PublishedDirectory,
+    AccessService, AccessSnapshot, MAX_OPERATION_RECORDS, OperationRecord, PublishedDirectory,
 };
 use crate::content::{EncryptionKeyPair, ObjectId};
 use crate::error::AccessError;
@@ -541,7 +540,6 @@ impl AccessService {
 
     pub(super) fn apply_with_intent(
         &mut self,
-        _connection: &Connection,
         change: &ChangeRequest,
         scope: Option<(GrantId, String, Vec<u8>)>,
     ) -> Result<ChangeOutcome, AccessError> {

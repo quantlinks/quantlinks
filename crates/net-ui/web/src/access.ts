@@ -310,6 +310,92 @@ function renderIdentity(i18n: I18n, client: NetApiClient): HTMLElement {
   return panel.root;
 }
 
+/** Shows the exact JSON value with invisible and direction-changing characters escaped. */
+function exact(value: unknown): string {
+  return JSON.stringify(value ?? null).replace(
+    /[\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,
+    (hidden) => `\\u${(hidden.codePointAt(0) ?? 0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+function plain(value: string): string {
+  return exact(value).slice(1, -1);
+}
+
+const code = (text: string): HTMLElement => el("code", { dir: "ltr" }, [text]);
+
+const OPERATIONS = new Set(["change", "enrollment", "grant", "invitation"]);
+
+function renderApprovals(i18n: I18n, client: NetApiClient): HTMLElement {
+  const panel = new Panel(i18n, client, "approvals", "approvals-intro");
+  const t = (key: string): string => i18n.t(key);
+  const passphrase = panel.input("approvals-passphrase", "password");
+  const items = el("ul", { class: "access-list", id: "approvals-list" });
+  const secretRow = panel.row("approvals-passphrase", passphrase);
+  panel.body.replaceChildren(secretRow, items, el("div", { class: "inline-actions" }, [panel.button("approvals-refresh", "approvals-refresh", () => load())]));
+
+  const decide = async (method: string, id: string, digest: string): Promise<string> => {
+    let result: Fields;
+    try {
+      result = await callFields(client, method, { id, digest, passphrase: passphrase.value });
+    } catch (error) {
+      await load();
+      throw error;
+    }
+    passphrase.value = "";
+    await load();
+    const stage = str(result, "stage");
+    if (stage === "applied") return t("approvals-applied");
+    if (stage === "denied") return t("approvals-denied");
+    throw new Error(t(str(result, "code") === "conflict" ? "approvals-stale" : "approvals-failed"));
+  };
+
+  const item = (review: Fields, index: number): HTMLElement => {
+    const id = str(review, "id");
+    const digest = str(review, "digest");
+    const kind = str(review, "operation");
+    const heading = `approvals-heading-${index}`;
+    const facts: Array<[string, string]> = [
+      ["approvals-resource", plain(str(review, "resource"))],
+      ["approvals-revision", String(num(review, "revision"))],
+      ["approvals-requester", plain(str(review, "requested_by"))],
+      ["approvals-grant", plain(str(review, "grant_id"))],
+      ["identity-expires", i18n.dateTime(num(review, "expires_at") * 1000)],
+      ["approvals-digest", digest.slice(0, 16)],
+    ];
+    const rows = list(review["lines"]).map((line) => el("tr", {}, [
+      el("th", { scope: "row" }, [code(plain(str(line, "field")))]),
+      el("td", {}, [code(exact(line["before"]))]),
+      el("td", {}, [code(exact(line["after"]))]),
+    ]));
+    const approve = panel.button(`approvals-approve-${index}`, "approvals-approve", () => decide("approve-operation", id, digest));
+    const deny = panel.button(`approvals-deny-${index}`, "approvals-deny", () => decide("deny-operation", id, digest));
+    // An operation this build cannot name is never offered for approval.
+    approve.disabled = !OPERATIONS.has(kind) || rows.length === 0;
+    approve.setAttribute("aria-describedby", heading);
+    deny.setAttribute("aria-describedby", heading);
+    return el("li", { class: "access-review", data: { operation: id } }, [
+      el("h3", { id: heading }, [OPERATIONS.has(kind) ? t(`approvals-op-${kind}`) : plain(kind)]),
+      panel.facts(facts),
+      el("table", { class: "data-table", ariaLabelledBy: heading }, [
+        el("thead", {}, [el("tr", {}, ["approvals-field", "approvals-before", "approvals-after"].map((key) => el("th", { scope: "col" }, [t(key)])))]),
+        el("tbody", {}, rows),
+      ]),
+      el("div", { class: "inline-actions" }, [approve, deny]),
+    ]);
+  };
+
+  const load = async (): Promise<string> => {
+    const reviews = list(await call(client, "pending-operations"));
+    secretRow.hidden = reviews.length === 0;
+    items.replaceChildren(...(reviews.length > 0 ? reviews.map(item) : [el("li", {}, [t("approvals-none")])]));
+    return "";
+  };
+  secretRow.hidden = true;
+  void panel.run(load, true);
+  return panel.root;
+}
+
 let kept: { i18n: I18n; locale: string; nodes: HTMLElement[] } | null = null;
 
 /** Desktop owner panels. They survive rerenders so typed input is kept. */
@@ -317,7 +403,7 @@ export function accessPanels(i18n: I18n, client: NetApiClient): HTMLElement[] {
   if (!isDesktopShell()) return [];
   const locale = document.documentElement.lang + i18n.intlLocale();
   if (kept?.i18n !== i18n || kept.locale !== locale) {
-    kept = { i18n, locale, nodes: [renderIdentity(i18n, client)] };
+    kept = { i18n, locale, nodes: [renderApprovals(i18n, client), renderIdentity(i18n, client)] };
   }
   return kept.nodes;
 }

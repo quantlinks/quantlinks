@@ -121,6 +121,16 @@ pub enum OwnerCommand {
         /// New policy.
         policy: IngressPolicy,
     },
+    /// Chooses which further operations go through owner review.
+    SetPresence {
+        /// New policy.
+        policy: crate::presence::PresencePolicy,
+    },
+    /// Starts or stops the remote listener.
+    SetRemote {
+        /// Socket address to listen on, or `None` to stop.
+        listen: Option<String>,
+    },
 }
 
 /// Signed contents of an [`SignedCommand`].
@@ -218,4 +228,7 @@ pub struct NodeSettings {
     pub sequence: u64,
     /// Ingress policy.
     pub ingress: IngressPolicy,
+    /// Owner presence policy.
+    #[serde(default)]
+    pub presence: crate::presence::PresencePolicy,
 }

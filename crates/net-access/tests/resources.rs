@@ -11,7 +11,7 @@
     reason = "tests use concise fixture assertions"
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use net_access::{
     AccessError, ChangeRequest, ResourceId, ResourceKind, ResourceRevision, ResourceSchema,
@@ -20,10 +20,7 @@ use net_access::{
 use serde_json::json;
 
 fn schema() -> ResourceSchema {
-    ResourceSchema {
-        managed_fields: BTreeSet::from(["mode".to_owned(), "enabled".to_owned()]),
-        secret_fields: BTreeSet::from(["credential".to_owned()]),
-    }
+    ResourceSchema::declare(&["mode", "enabled"], &[]).with_secrets(&["credential"])
 }
 
 fn store() -> (ResourceStore, ResourceId, ResourceId) {

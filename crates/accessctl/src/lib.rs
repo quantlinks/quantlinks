@@ -36,8 +36,8 @@ use std::path::{Path, PathBuf};
 
 use net_access::{
     AccessError, AdminRequest, AdminResponse, CapabilityRule, DeviceDirectory, EncryptionKeyPair,
-    GrantId, IntegrationCapability, KeyPair, OperationApproval, PairingInvitation, PublicKey,
-    ResourceId, ResourceKind, ResourceSelector, RevocationEpoch, ServiceEnrollment,
+    GrantId, IntegrationCapability, KeyPair, PairingInvitation, PublicKey, ResourceId,
+    ResourceKind, ResourceSelector, RevocationEpoch, ServiceEnrollment,
 };
 use net_keystore::{FileOsStore, KeyClass, KeyStore, SecretBytes, UnlockPolicy};
 use net_local_ipc::{LocalConnection, LocalEndpoint};
@@ -97,7 +97,9 @@ mod args;
 mod commands;
 mod identity;
 mod offline;
+mod presence;
 pub use identity::device_key;
+pub use presence::decide_operation;
 
 fn now_secs() -> u64 {
     #[allow(
@@ -323,26 +325,21 @@ pub fn publish_directory(
     let directory: DeviceDirectory =
         serde_json::from_slice(&fs::read(directory_file).map_err(|e| CliError(e.to_string()))?)?;
     directory.verify()?;
-    let binding = match passphrase_file {
+    match passphrase_file {
         Some(file) => {
             let (owner, _) = unlock_owner(state_dir, file)?;
-            Some(net_access::DirectoryBinding::create(
-                &owner,
-                mailbox,
-                directory.body.identity.clone(),
-                now_secs(),
-            )?)
+            presence::endorse(state_dir, &owner, mailbox.to_owned(), directory, true)
         }
-        None => None,
-    };
-    accepted(admin_call(
-        state_dir,
-        &AdminRequest::PublishDeviceDirectory {
-            mailbox: mailbox.to_owned(),
-            directory,
-            binding,
-        },
-    )?)
+        None => accepted(admin_call(
+            state_dir,
+            &AdminRequest::PublishDeviceDirectory {
+                mailbox: mailbox.to_owned(),
+                directory,
+                binding: None,
+                consent: None,
+            },
+        )?),
+    }
 }
 
 /// Lists enrolled node-held service mailboxes and public encryption keys.
@@ -414,6 +411,7 @@ fn parse_capability(text: &str) -> Result<IntegrationCapability, CliError> {
         "objects.send" | "objects-send" => IntegrationCapability::ObjectSend,
         "directories.resolve" | "directory-resolve" => IntegrationCapability::DirectoryResolve,
         "directories.publish" | "directory-publish" => IntegrationCapability::DirectoryPublish,
+        "access.request" | "access-request" => IntegrationCapability::AccessRequest,
         _ => return Err(CliError::from("unknown capability")),
     })
 }
@@ -736,29 +734,6 @@ pub fn invitations(state_dir: &Path) -> Result<String, CliError> {
     }
 }
 
-/// Enables the remote QUIC listener on an explicit address.
-///
-/// # Errors
-///
-/// Returns local IPC or response failure.
-pub fn remote_enable(state_dir: &Path, listen: &str) -> Result<String, CliError> {
-    accepted(admin_call(
-        state_dir,
-        &AdminRequest::EnableRemote {
-            listen: listen.to_owned(),
-        },
-    )?)
-}
-
-/// Disables the remote QUIC listener.
-///
-/// # Errors
-///
-/// Returns local IPC or response failure.
-pub fn remote_disable(state_dir: &Path) -> Result<String, CliError> {
-    accepted(admin_call(state_dir, &AdminRequest::DisableRemote)?)
-}
-
 /// Returns whether the remote listener is enabled and its bound address.
 ///
 /// # Errors
@@ -773,62 +748,6 @@ pub fn remote_status(state_dir: &Path) -> Result<String, CliError> {
         AdminResponse::Error { message, .. } => Err(CliError(message)),
         other => Err(CliError::from(format!("unexpected response: {other:?}"))),
     }
-}
-
-/// Lists pending sensitive operations awaiting owner presence.
-///
-/// # Errors
-///
-/// Returns local IPC or response failure.
-pub fn pending_operations(state_dir: &Path) -> Result<String, CliError> {
-    match admin_call(state_dir, &AdminRequest::ListPendingOperations)? {
-        AdminResponse::PendingOperations { pending } => {
-            for request in &pending {
-                request.check()?;
-            }
-            Ok(serde_json::to_string_pretty(&pending)?)
-        }
-        AdminResponse::Error { message, .. } => Err(CliError(message)),
-        other => Err(CliError::from(format!("unexpected response: {other:?}"))),
-    }
-}
-
-/// Signs and submits one pending operation approval.
-///
-/// # Errors
-///
-/// Returns keystore, signing, lookup, or local IPC failure.
-pub fn approve_operation(
-    state_dir: &Path,
-    passphrase_file: &Path,
-    id_hex: &str,
-) -> Result<String, CliError> {
-    let id_vec = decode_hex(id_hex)?;
-    let id: [u8; 24] = id_vec
-        .try_into()
-        .map_err(|_| CliError::from("operation id must be 24 bytes of hex"))?;
-    let (owner, _) = unlock_owner(state_dir, passphrase_file)?;
-    let pending = match admin_call(state_dir, &AdminRequest::ListPendingOperations)? {
-        AdminResponse::PendingOperations { pending } => pending,
-        other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
-    };
-    let request = pending
-        .into_iter()
-        .find(|entry| entry.id == id)
-        .ok_or_else(|| CliError::from("pending operation not found"))?;
-    let approval = OperationApproval::create(&owner, &request)?;
-    emit_public(&format!(
-        "approving on {} at revision {}: {}",
-        request.resource.as_str(),
-        request.expected_revision.get(),
-        serde_json::to_string(&request.change.set)?
-    ));
-    let text = accepted(admin_call(
-        state_dir,
-        &AdminRequest::SubmitOperationApproval { approval },
-    )?)?;
-    emit_public(&text);
-    Ok(text)
 }
 
 /// Runs a parsed CLI command.
@@ -852,7 +771,7 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         if identity::handles(command) {
             return identity::run(command, rest);
         }
-        if let Some(result) = offline::run(command, rest) {
+        if let Some(result) = offline::run(command, rest).or_else(|| presence::run(command, rest)) {
             return result;
         }
     }
@@ -932,17 +851,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "pending" => pending(&state_dir),
         "invitations" => invitations(&state_dir),
         "services" => services(&state_dir),
-        "pending-operations" => pending_operations(&state_dir),
-        "approve-operation" => {
-            drop(approve_operation(
-                &state_dir,
-                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
-                positional
-                    .first()
-                    .ok_or_else(|| CliError::from("approve-operation requires an id"))?,
-            )?);
-            Ok(String::new())
-        }
         "publish-directory" => {
             publish_directory(
                 &state_dir,
@@ -965,17 +873,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
             )?);
             Ok(String::new())
         }
-        "remote-enable" => {
-            let listen = positional
-                .first()
-                .ok_or_else(|| CliError::from("remote-enable requires a listen address"))?
-                .clone();
-            accepted(admin_call(
-                &state_dir,
-                &AdminRequest::EnableRemote { listen },
-            )?)
-        }
-        "remote-disable" => accepted(admin_call(&state_dir, &AdminRequest::DisableRemote)?),
         "remote-status" => {
             let response = admin_call(&state_dir, &AdminRequest::RemoteStatus)?;
             match response {
@@ -1033,6 +930,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 #[must_use]
 pub fn usage() -> String {
     [String::from(
-        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  pending-operations\n  approve-operation <id-hex> --passphrase-file FILE\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
-    ), identity::USAGE.into(), offline::USAGE.into()].concat()
+        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-status\n",
+    ), identity::USAGE.into(), offline::USAGE.into(), presence::USAGE.into()].concat()
 }

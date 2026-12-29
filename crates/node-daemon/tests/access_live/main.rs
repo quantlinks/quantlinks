@@ -68,6 +68,7 @@
 mod delivery;
 mod identities;
 mod objects;
+mod presence;
 mod revocation;
 mod store;
 
@@ -309,8 +310,8 @@ impl Node {
     }
 
     fn remote(&self) -> std::net::SocketAddr {
-        self.admin(AdminRequest::EnableRemote {
-            listen: "127.0.0.1:0".into(),
+        self.command(net_access::command::OwnerCommand::SetRemote {
+            listen: Some("127.0.0.1:0".into()),
         });
         let AdminResponse::RemoteStatus {
             listen: Some(listen),

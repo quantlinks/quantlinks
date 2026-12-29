@@ -206,6 +206,58 @@ command against that export and writes its signed requests to a bundle, which
 `admin-submit` applies on the node. Bundles accept only requests that carry a
 signature and hold no secret.
 
+## Owner approval
+
+Each managed field in a resource schema is declared `routine` or
+`owner-approval`. A field without a declaration needs approval. These fields
+always need it: `verified` and `blocked` on peers, and `region_preset`,
+`frequency_hz`, `bandwidth_khz`, `tx_power_dbm`, `spreading_factor`,
+`coding_rate`, `device`, and `kind` on radios.
+
+When a change touches such a field, a client that negotiated `approvals`
+receives an `operation` response in state `pending` instead of an applied
+change. Other clients receive `approval-required`.
+
+The owner may extend review with `quantlinks-access presence-set FILE`.
+Each key defaults to false:
+
+- `enrollment`: adding a device to a hosted directory needs approval.
+  Publishing a directory through the admin endpoint then needs a
+  `DirectoryConsent` signed for that exact directory, which the CLI adds when
+  given the owner passphrase. Removals stay immediate.
+- `grant_requests` and `invitation_requests`: clients holding the
+  `access-request` capability on node resource `node` may propose a grant or a
+  remote invitation.
+
+`propose-operation` submits a `change`, `enrollment`, `grant`, or
+`invitation`. `get-operation`, `cancel-operation`, and `list-operations`
+reach only operations requested under the caller's grant. A client may hold
+four open operations and a node 32. A decision is due within 300 seconds.
+
+A pending operation holds `id`, `service`, `grant_id`, `requested_by`,
+`resource`, `revision`, `operation`, `requested_at`, and `expires_at`. Its
+digest is the hex SHA-384 over `quantlinks.access.operation.v2`, a zero byte,
+and the compact JSON body in that order. The `type` field comes first inside
+`operation`.
+
+`pending-operations` and the desktop review panel recompute the digest and
+show each current and proposed value. `approve-operation ID --digest DIGEST`
+and `deny-operation` sign only the operation the owner reviewed, given at
+least 16 digits of its digest. Signing goes through a `PresenceProvider`. The
+default provider unlocks the passphrase keystore.
+
+A decision signs `id`, `service`, `grant_id`, `resource`, `revision`,
+`digest`, `approved`, `artifact`, and `expires_at` with the domain
+`quantlinks.access.operation-decision.v2`. `artifact` is the digest, in the
+same domain, of the accompanying grant or invitation, or of `{"type":"none"}`.
+The node checks the signature and every binding, consumes the decision, then
+checks the requester's grant and the revision again before executing. Replay,
+alteration, expiry, cancellation, revocation, and a stale revision all leave
+the resource unchanged. Pending operations live in memory and are dropped on
+restart, so a captured decision cannot be reused afterwards.
+
+`remote-enable` and `remote-disable` are owner-signed commands.
+
 ## Current integration status
 
 The integration path is implemented end to end for files, recorded media
@@ -230,7 +282,7 @@ ranges, resources, pairing, and revocation:
 - Remote control, data, and pairing use separate mutually authenticated QUIC
   ALPNs, pinned certificates, connection-exporter-bound proofs, no zero-RTT,
   and per-address/total admission limits. The listener is off until an
-  explicit owner command enables an address.
+  owner-signed command enables an address.
 - Encrypted objects travel between directly linked nodes as described above.
   Personal endpoints remain ciphertext at relays; devices decrypt locally.
 - `quantlinks-access-client` exposes the typed client SDK and verifies/opens

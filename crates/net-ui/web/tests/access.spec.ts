@@ -79,6 +79,8 @@ function desktop(page: Page): Promise<Call[]> {
     const name = typeof params["request"] === "string" ? params["request"] : "";
     const node = name === "cabin";
     switch (method) {
+      case "pending-operations":
+        return [];
       case "identity-show":
         return view();
       case "identity-init":
@@ -182,4 +184,75 @@ test("a second device shows its join request and fingerprint", async ({ page }) 
   await panel.getByRole("button", { name: "Create a join request" }).click();
   await expect(panel.locator("#identity-my-request")).toHaveValue('{"joining":true}');
   await expect(panel).toContainText("aaaa-bbbb-cccc-dddd");
+});
+
+function request(index: number, operation = "change") {
+  return {
+    id: String(index).repeat(48),
+    operation,
+    resource: "radio",
+    revision: 40 + index,
+    requested_by: "cd".repeat(48),
+    grant_id: `grant-${index}`,
+    expires_at: 1_900_000_000,
+    digest: `feed${index}${"0".repeat(91)}`,
+    approved: true,
+    lines: [
+      { field: "tx_power_dbm", before: 14, after: 20 },
+      { field: "device", before: null, after: "/dev/tty\u202eUSB" },
+    ],
+  };
+}
+
+test("owner reviews exact values and signs or denies a request", async ({ page }) => {
+  let open = [request(1), request(2), request(3), request(4, "mystery")];
+  const calls = await shell(page, ({ method, params }) => {
+    if (method === "pending-operations") return open;
+    if (method === "identity-show") return { identity: null, this_device: null };
+    if (!method.endsWith("-operation")) throw new Error("unknown owner access method");
+    if (params["passphrase"] !== "owner passphrase") throw new Error("wrong passphrase");
+    open = open.filter((entry) => entry.id !== params["id"]);
+    if (method === "deny-operation") return { stage: "denied" };
+    return params["id"] === request(3).id ? { stage: "failed", code: "conflict" } : { stage: "applied" };
+  });
+  await openApp(page, { route: "settings" });
+  const panel = page.locator("#approvals-panel");
+  const status = panel.locator("#approvals-status");
+  const items = panel.locator(".access-review");
+  await expect(items).toHaveCount(4);
+  const first = items.first();
+  await expect(first.getByRole("heading", { name: "Change to a resource" })).toBeVisible();
+  await expect(first).toContainText("41");
+  await expect(first).toContainText("cd".repeat(48));
+  await expect(first.getByRole("row", { name: "tx_power_dbm 14 20" })).toBeVisible();
+  await expect(first).toContainText('"/dev/tty\\u202eUSB"');
+  await expect(items.nth(3).getByRole("button", { name: "Sign and approve" })).toBeDisabled();
+
+  const passphrase = panel.getByLabel("Owner passphrase to sign");
+  await first.getByRole("button", { name: "Sign and approve" }).click();
+  await expect(status).toHaveText("wrong passphrase");
+  await passphrase.fill("owner passphrase");
+  await first.getByRole("button", { name: "Sign and approve" }).click();
+  await expect(status).toHaveText("Approved and applied.");
+  await expect(passphrase).toHaveValue("");
+  expect(calls.find((entry) => entry.method === "approve-operation" && entry.params["passphrase"] === "owner passphrase")?.params).toEqual({
+    id: request(1).id,
+    digest: request(1).digest,
+    passphrase: "owner passphrase",
+  });
+
+  await passphrase.fill("owner passphrase");
+  await items.first().getByRole("button", { name: "Deny request" }).click();
+  await expect(status).toHaveText("Request denied.");
+  await passphrase.fill("owner passphrase");
+  await items.first().getByRole("button", { name: "Sign and approve" }).click();
+  await expect(status).toContainText("nothing was applied");
+  await passphrase.fill("owner passphrase");
+  await items.first().getByRole("button", { name: "Deny request" }).click();
+  await expect(panel).toContainText("No requests are waiting.");
+  await expect(passphrase).toBeHidden();
+
+  open = [request(5, "grant")];
+  await panel.getByRole("button", { name: "Refresh requests" }).click();
+  await expect(panel.getByRole("heading", { name: "New access grant" })).toBeVisible();
 });

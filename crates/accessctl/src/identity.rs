@@ -8,8 +8,8 @@ use net_access::identity::{
     DeviceRequest, DirectoryHost, DirectoryTerms, MAX_DIRECTORY_LIFETIME, PRIOR_CONTENT_NOTICE,
 };
 use net_access::{
-    AccessError, AdminRequest, AdminResponse, DeviceDirectory, DeviceEntry, DirectoryBinding,
-    EncryptionKey, EncryptionKeyPair, KeyPair,
+    AccessError, AdminRequest, AdminResponse, DeviceDirectory, DeviceEntry, EncryptionKey,
+    EncryptionKeyPair, KeyPair,
 };
 use net_keystore::{FileOsStore, KeyClass, KeyStore, SecretBytes, UnlockPolicy};
 use serde_json::{Value, json};
@@ -465,6 +465,7 @@ fn publish(args: &Args) -> Result<Value, CliError> {
             .opt("owner-passphrase-file")
             .or_else(|| attach.then(|| args.opt("passphrase-file")).flatten());
         let mut current = false;
+        let mut bind = true;
         if attach && owner_pass.is_some() {
             let AdminResponse::Directories { directories } =
                 admin_call(state, &AdminRequest::ListDirectories)?
@@ -475,7 +476,10 @@ fn publish(args: &Args) -> Result<Value, CliError> {
                 .iter()
                 .find(|entry| entry.local && entry.mailbox == mailbox)
             {
-                owner_pass = None;
+                bind = false;
+                if !super::commands::settings(state)?.presence.enrollment {
+                    owner_pass = None;
+                }
                 current = entry.identity == directory.body.identity.identifier()
                     && entry.version == directory.body.version;
             }
@@ -484,26 +488,21 @@ fn publish(args: &Args) -> Result<Value, CliError> {
             published = Some(format!("directory {mailbox} is already published"));
             return finish(&home, published);
         }
-        let binding = match owner_pass {
+        published = Some(match owner_pass {
             Some(file) => {
                 let (owner, _) = super::unlock_owner(state, Path::new(file))?;
-                Some(DirectoryBinding::create(
-                    &owner,
-                    &mailbox,
-                    directory.body.identity.clone(),
-                    now_secs(),
-                )?)
+                super::presence::endorse(state, &owner, mailbox, directory, bind)?
             }
-            None => None,
-        };
-        published = Some(accepted(admin_call(
-            state,
-            &AdminRequest::PublishDeviceDirectory {
-                mailbox,
-                directory,
-                binding,
-            },
-        )?)?);
+            None => accepted(admin_call(
+                state,
+                &AdminRequest::PublishDeviceDirectory {
+                    mailbox,
+                    directory,
+                    binding: None,
+                    consent: None,
+                },
+            )?)?,
+        });
     }
     finish(&home, published)
 }

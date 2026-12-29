@@ -1448,50 +1448,36 @@ fn sensitive_radio_region_change_requires_owner_approval_and_replay_fails() {
         expected_revision: radio.revision,
         set: BTreeMap::from([("region_preset".into(), json!("eu868"))]),
     };
-    assert!(matches!(
-        client.request(Request::ApplyChange {
-            change: change.clone(),
-            idempotency_key: None
-        }),
-        Response::Error {
-            code: ErrorCode::ApprovalRequired
-        }
-    ));
-    let Response::ApprovalRequired { pending } =
-        client.request(Request::RequestOperationApproval {
-            change: change.clone(),
-        })
-    else {
+    use net_access::presence::{Artifact, Operation, OperationDecision, OperationState};
+    let Response::Operation { operation } = client.request(Request::ApplyChange {
+        change: change.clone(),
+        idempotency_key: None,
+    }) else {
         panic!("approval required")
     };
-    assert_eq!(pending.change, change);
+    let pending = operation.pending;
     let mut misleading = pending.clone();
-    misleading
-        .change
-        .set
-        .insert("region_preset".into(), json!("us915"));
-    assert!(net_access::OperationApproval::create(&owner, &misleading).is_err());
-    let approval = net_access::OperationApproval::create(&owner, &pending).unwrap();
-    runtime.approve_operation(approval.clone(), now).unwrap();
-    assert!(matches!(
-        client.request(Request::GetOperationApproval { id: pending.id }),
-        Response::OperationApproval { approval: Some(_) }
-    ));
-    assert!(matches!(
-        client.request(Request::ApplyChangeApproved {
-            change: change.clone(),
-            idempotency_key: None,
-            approval: approval.clone(),
-        }),
-        Response::Change { .. }
-    ));
-    assert!(matches!(
-        client.request(Request::ApplyChangeApproved {
-            change,
-            idempotency_key: None,
-            approval,
-        }),
-        Response::Error { .. }
-    ));
+    let Operation::Change { change: shown, .. } = &mut misleading.body.operation else {
+        panic!("change")
+    };
+    assert_eq!(*shown, change);
+    shown.set.insert("region_preset".into(), json!("us915"));
+    assert!(misleading.check().is_err());
+    let decision = OperationDecision::sign_raw(
+        &owner,
+        &pending,
+        true,
+        Artifact::None,
+        pending.body.expires_at,
+    )
+    .unwrap();
+    runtime.decide_operation(decision.clone(), now).unwrap();
+    let Response::Operation { operation } = client.request(Request::GetOperation {
+        id: pending.body.id,
+    }) else {
+        panic!("status")
+    };
+    assert!(matches!(operation.status, OperationState::Applied { .. }));
+    assert!(runtime.decide_operation(decision, now).is_err());
     drop(local);
 }

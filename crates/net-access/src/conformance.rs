@@ -214,6 +214,25 @@ fn evaluate(kind: &str, input: &Value) -> Option<Result<Value, AccessError>> {
                 crate::exchange::ExchangeMessage::decode(text(input, "json")?.as_bytes())?;
             Ok(json!({"canonical": serde_json::to_string(&message)?}))
         })(),
+        "field-policy" => (|| {
+            let schema: crate::ResourceSchema = typed(input, "schema")?;
+            let change: crate::ChangeRequest = typed(input, "change")?;
+            Ok(json!({"approval": schema.needs_approval(typed(input, "kind")?, &change)?}))
+        })(),
+        "operation-review" => (|| {
+            let pending: crate::presence::PendingOperation = typed(input, "pending")?;
+            Ok(json!({"review": pending.review()?}))
+        })(),
+        "operation-decision" => (|| {
+            let decision: crate::presence::OperationDecision = typed(input, "decision")?;
+            decision.verify(
+                &PublicKey::new(bytes(input, "owner")?)?,
+                &PublicKey::new(bytes(input, "service")?)?,
+                &typed(input, "pending")?,
+                number(input, "now")?,
+            )?;
+            Ok(json!({"approved": decision.body.approved}))
+        })(),
         _ => return None,
     })
 }
@@ -295,6 +314,17 @@ pub fn fuzz(data: &[u8]) {
     }
     parse::<crate::offline::AdminBundle>(data);
     parse::<crate::offline::AdminExport>(data);
+    parse::<crate::presence::Proposal>(data);
+    parse::<crate::presence::OperationDecision>(data);
+    parse::<crate::presence::PresencePolicy>(data);
+    if let Ok(pending) = serde_json::from_slice::<crate::presence::PendingOperation>(data) {
+        drop(pending.review());
+    }
+    if let Ok((schema, change)) =
+        serde_json::from_slice::<(crate::ResourceSchema, crate::ChangeRequest)>(data)
+    {
+        drop(schema.needs_approval(crate::ResourceKind::Radio, &change));
+    }
     parse::<crate::ObjectBody>(data);
     parse::<crate::protocol::ChangeIntent>(data);
     parse::<crate::protocol::OutboxEntry>(data);

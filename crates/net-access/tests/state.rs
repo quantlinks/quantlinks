@@ -12,7 +12,7 @@
     reason = "tests use concise fixture setup and assertions"
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use net_access::{
     AccessService, CapabilityRule, ContentMode, EncryptionKeyPair, Grant, IntegrationCapability,
@@ -45,10 +45,7 @@ fn restart_restores_grants_revocations_resources_and_objects() {
         .register(
             ResourceKind::Interface,
             iface.clone(),
-            ResourceSchema {
-                managed_fields: BTreeSet::from(["enabled".to_owned()]),
-                secret_fields: BTreeSet::new(),
-            },
+            ResourceSchema::declare(&["enabled"], &[]),
             BTreeMap::new(),
             BTreeMap::new(),
         )

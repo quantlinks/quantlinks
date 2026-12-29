@@ -201,12 +201,8 @@ fn epoch_authorization_matrix() {
         Request::OpenService {
             service_id: "s".into(),
         },
-        Request::RequestOperationApproval {
-            change: enable(&service),
-        },
-        Request::GetOperationApproval {
-            id: victim_binding_id(),
-        },
+        Request::GetOperation { id: "00".into() },
+        Request::ListOperations,
         Request::ResolveDirectory {
             mailbox: "mail".into(),
         },
@@ -263,9 +259,6 @@ fn epoch_authorization_matrix() {
             panic!("expected notice");
         };
         assert!(notice.verify(key, key, grant, binding).unwrap().revoked);
-    }
-    fn victim_binding_id() -> [u8; 24] {
-        net_crypto::random_array().unwrap()
     }
 }
 

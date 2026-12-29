@@ -66,6 +66,8 @@ use net_access::{
 use net_local_ipc::{LocalConnection, LocalEndpoint};
 use serde_json::Value;
 
+mod approvals;
+pub use approvals::Submission;
 mod connect;
 mod directory;
 mod objects;
@@ -217,6 +219,7 @@ impl AccessClient {
             idempotency_key,
         })? {
             Response::Change { outcome } => Ok(outcome),
+            Response::Operation { .. } => Err(AccessError::ApprovalRequired),
             Response::Error { code } => Err(error_for_code(code)),
             _ => Err(AccessError::Invalid("unexpected response".into())),
         }
@@ -242,6 +245,7 @@ impl AccessClient {
             directory: directory.clone(),
         })? {
             Response::DirectoryPublished { version } => Ok(version),
+            Response::Operation { .. } => Err(AccessError::ApprovalRequired),
             Response::Error { code } => Err(error_for_code(code)),
             _ => Err(AccessError::Invalid("unexpected response".into())),
         }

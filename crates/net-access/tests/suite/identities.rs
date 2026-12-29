@@ -436,7 +436,11 @@ fn offline_bundles_carry_only_signed_requests_for_one_node() {
     assert!(export.check(&service.public_key()).is_err());
     let mut bundle = export.bundle().unwrap();
     assert!(bundle.clone().open(&service.public_key()).is_err());
-    assert!(bundle.push(AdminRequest::DisableRemote).is_err());
+    assert!(
+        bundle
+            .push(AdminRequest::DenyPairing { id: [0; 24] })
+            .is_err()
+    );
     assert!(
         bundle
             .push(AdminRequest::DenyPairing { id: [0; 24] })
@@ -451,7 +455,8 @@ fn offline_bundles_carry_only_signed_requests_for_one_node() {
         Err(AccessError::BindingMismatch)
     );
     let mut tampered = serde_json::to_value(&bundle).unwrap();
-    tampered["requests"][0] = serde_json::to_value(AdminRequest::DisableRemote).unwrap();
+    tampered["requests"][0] =
+        serde_json::to_value(AdminRequest::DenyPairing { id: [0; 24] }).unwrap();
     let tampered: AdminBundle = serde_json::from_value(tampered).unwrap();
     assert!(tampered.open(&service.public_key()).is_err());
     assert_eq!(bundle.open(&service.public_key()).unwrap().len(), 1);

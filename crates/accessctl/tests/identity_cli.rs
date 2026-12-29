@@ -267,7 +267,7 @@ fn headless_nodes_never_hold_the_owner_key() {
     f.cli("admin-export @export --state-dir @node").unwrap();
     let sign = "offline-sign --owner-dir @owner --export @export --bundle @bundle --";
     assert!(f.cli(&format!("{sign} status")).unwrap().contains("owner="));
-    assert!(f.cli(&format!("{sign} remote-disable")).is_err());
+    assert!(f.cli(&format!("{sign} deny 00")).is_err());
     f.cli(&format!(
         "{sign} ingress-set @policy --passphrase-file @pass"
     ))
@@ -311,4 +311,182 @@ fn desktop_invocations_reach_the_identity_commands() {
     run("identity-publish --attach");
     let listed = f.json("--state-dir @node directories");
     assert_eq!(listed[0]["version"], 2);
+}
+
+fn paired(f: &Fixture, daemon: &node_daemon::Daemon) -> net_access::ServerConnection {
+    use net_access::{Handshake, KeyPair, PairingRequest, ServerConnection};
+    let runtime = daemon.access_runtime().unwrap();
+    let now = net_access::channel::unix_now();
+    let app = KeyPair::generate().unwrap();
+    let request = PairingRequest::new("app", app.public_key()).unwrap();
+    let pending = runtime.submit_pairing(&request, now).unwrap();
+    net_accessctl::approve(
+        &f.path("node"),
+        &f.path("pass"),
+        &net_access::key::hex_bytes_for_platform(&pending.id),
+        &[
+            "radios.configure:radio".into(),
+            "access-request:node".into(),
+        ],
+        1,
+    )
+    .unwrap();
+    let grant = runtime.completed_pairing(&pending.id, now).unwrap();
+    let handshake = Handshake::new(grant.id().unwrap(), &app.public_key()).unwrap();
+    let mut client = ServerConnection::new(runtime.service());
+    let challenge = client.challenge(handshake.hello()).unwrap();
+    let proof = handshake
+        .answer_for_service(
+            &grant.body.issuer,
+            &runtime.service_key().unwrap(),
+            &challenge,
+            &app,
+        )
+        .unwrap();
+    client
+        .complete(handshake.hello(), &challenge, &proof, now, 600)
+        .unwrap();
+    client
+}
+
+fn propose(client: &mut net_access::ServerConnection, label: &str) {
+    use net_access::presence::{GrantProposal, Proposal};
+    let proposal = Proposal::Grant {
+        grant: GrantProposal {
+            subject: net_access::KeyPair::generate().unwrap().public_key(),
+            label: label.into(),
+            rules: vec![net_access::CapabilityRule {
+                capability: net_access::IntegrationCapability::NetworkObserve,
+                resources: vec![net_access::ResourceSelector::kind(
+                    net_access::ResourceKind::Node,
+                )],
+            }],
+            lifetime_secs: 900,
+        },
+    };
+    client
+        .request(
+            net_access::Request::ProposeOperation {
+                proposal: Box::new(proposal),
+            },
+            net_access::channel::unix_now(),
+        )
+        .unwrap();
+}
+
+#[test]
+fn owners_review_operations_before_signing_them() {
+    let f = Fixture::new();
+    let run = |line: &str| format!("--state-dir @node {line}");
+    f.cli(&run("init --passphrase-file @pass")).unwrap();
+    let (daemon, _admin) = serve(&f);
+    std::fs::write(
+        f.path("policy"),
+        r#"{"enrollment":true,"grant_requests":true}"#,
+    )
+    .unwrap();
+    std::fs::write(f.path("typo"), r#"{"enrolment":true}"#).unwrap();
+    assert!(
+        f.cli(&run("presence-set @typo --passphrase-file @pass"))
+            .is_err()
+    );
+    f.cli(&run("presence-set @policy --passphrase-file @pass"))
+        .unwrap();
+    assert_eq!(f.json(&run("settings"))["presence"]["enrollment"], true);
+
+    let mut client = paired(&f, &daemon);
+    propose(&mut client, "helper\u{202e}");
+    let raw = f.cli(&run("pending-operations")).unwrap();
+    assert!(!raw.contains('\u{202e}') && raw.contains("\\u202e"));
+    let listed: Value = serde_json::from_str(&raw).unwrap();
+    let (id, digest) = (text(&listed[0]["id"]), text(&listed[0]["digest"]));
+    assert_eq!(listed[0]["lines"][2]["after"], 900);
+
+    let unreviewed = f
+        .cli(&run(&format!(
+            "approve-operation {id} --passphrase-file @pass"
+        )))
+        .unwrap_err();
+    assert!(unreviewed.contains(digest) && unreviewed.contains("lifetime_secs"));
+    let wrong = run(&format!(
+        "approve-operation {id} --digest {} --passphrase-file @pass",
+        "0".repeat(20)
+    ));
+    assert!(f.cli(&wrong).unwrap_err().contains("does not match"));
+    let approve = run(&format!("approve-operation {id} --digest {digest}"));
+    // The node's own session file is no substitute for the passphrase.
+    daemon.write_session_file(&f.path("stolen")).unwrap();
+    assert!(f.cli(&approve).unwrap_err().contains("unavailable"));
+    assert!(
+        f.cli(&format!("{approve} --passphrase-file @stolen"))
+            .is_err()
+    );
+    assert_eq!(
+        f.json(&format!("{approve} --passphrase-file @pass"))["stage"],
+        "applied"
+    );
+    assert!(
+        f.cli(&format!("{approve} --passphrase-file @pass"))
+            .is_err()
+    );
+    assert_eq!(
+        daemon
+            .access_runtime()
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .grants
+            .len(),
+        2
+    );
+
+    propose(&mut client, "second");
+    let listed = f.json(&run("pending-operations"));
+    let deny = run(&format!(
+        "deny-operation {} --digest {} --passphrase-file @pass",
+        text(&listed[0]["id"]),
+        &text(&listed[0]["digest"])[..16]
+    ));
+    assert_eq!(f.json(&deny)["stage"], "denied");
+
+    // Enrollment through the owner's own tooling carries consent.
+    let me = "--home @me --passphrase-file @pass";
+    f.cli(&run(&format!("identity-init laptop {me}"))).unwrap();
+    f.cli(&run(&format!("identity-publish --attach {me}")))
+        .unwrap();
+    let phone = f.json("device-request phone --home @phone --passphrase-file @pass --out @req");
+    f.cli(&format!(
+        "device-enroll @req --fingerprint {} {me}",
+        text(&phone["fingerprint"])
+    ))
+    .unwrap();
+    f.cli("identity-publish --home @me --out @dir").unwrap();
+    assert!(
+        f.cli(&run(&format!(
+            "publish-directory {} @dir",
+            text(&f.json(&run("directories"))[0]["mailbox"])
+        )))
+        .unwrap_err()
+        .contains("approval")
+    );
+    f.cli(&run(&format!("identity-publish --attach {me}")))
+        .unwrap();
+    assert_eq!(f.json(&run("directories"))[0]["version"], 3);
+
+    assert!(f.cli(&run("remote-enable 127.0.0.1:0")).is_err());
+    assert!(
+        f.cli(&run("remote-enable nowhere --passphrase-file @pass"))
+            .is_err()
+    );
+    assert!(
+        f.cli(&run("remote-enable 127.0.0.1:0 --passphrase-file @pass"))
+            .unwrap()
+            .contains("remote listener enabled at 127.0.0.1:")
+    );
+    assert!(f.cli(&run("remote-disable")).is_err());
+    assert_eq!(
+        f.cli(&run("remote-disable --passphrase-file @pass"))
+            .unwrap(),
+        "remote listener disabled"
+    );
 }
