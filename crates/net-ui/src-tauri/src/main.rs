@@ -1391,11 +1391,11 @@ fn save_owner_document(dir: &Path, kind: &str, output: &str) -> Result<String, S
     let document: serde_json::Value =
         serde_json::from_str(&output[start..]).map_err(|error| error.to_string())?;
     std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
+    let mut hasher = std::hash::DefaultHasher::new();
+    std::hash::Hash::hash(output, &mut hasher);
+    let stamp = std::hash::Hasher::finish(&hasher);
     for attempt in 0..100_u8 {
-        let path = dir.join(format!("quantlinks-{kind}-{stamp}-{attempt}.json"));
+        let path = dir.join(format!("quantlinks-{kind}-{stamp:016x}-{attempt}.json"));
         match private_file(&path) {
             Ok(mut file) => {
                 file.write_all(document.to_string().as_bytes())
