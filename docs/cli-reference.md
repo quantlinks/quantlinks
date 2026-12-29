@@ -169,6 +169,55 @@ netctl --state-dir "$STATE" --role desktop --confirm plugins install \
   --manifest plugin.toml --wasm plugin.wasm --token-chain <HEX>
 ```
 
+## `quantlinks-access`
+
+```text
+quantlinks-access <command> --state-dir DIR [options]
+  init --passphrase-file FILE
+  status
+  pending
+  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]
+  deny <pending-hex>
+  revoke <grant-id> --passphrase-file FILE
+  invite <endpoint> --passphrase-file FILE [--seconds N]
+  invitations
+  enroll-service <mailbox> --passphrase-file FILE
+  services
+  publish-directory <mailbox> <file> [--passphrase-file FILE]
+  delivery
+  settings
+  ingress-set <policy.json> --passphrase-file FILE
+  remote-status
+Personal identity (keys stay in --home DIR on your own device; output is JSON)
+  identity-init <device-id> --home DIR --passphrase-file FILE [--mailbox NAME] [--host ENDPOINT | --state-dir DIR] [--days N]
+  identity-show --home DIR
+  device-request <device-id> --home DIR --passphrase-file FILE [--out FILE] [--node]
+  device-inspect <request>
+  device-enroll <request> --fingerprint SHOWN-ON-DEVICE --home DIR --passphrase-file FILE [--allow-node] [--days N]
+  device-remove <device-id> --home DIR --passphrase-file FILE
+  device-recover [<request> --fingerprint F] --acknowledge-prior-content --home DIR --passphrase-file FILE [--after-version N]
+  identity-publish --home DIR [--days N --mailbox NAME --host ENDPOINT --passphrase-file FILE to reissue] [--out FILE] [--state-dir DIR [--owner-passphrase-file FILE] [--attach]]
+  directories --state-dir DIR
+Headless administration
+  offline-init <owner.pub> --owner-dir DIR --passphrase-file FILE   (owner device)
+  trust-owner <owner.pub> --state-dir DIR                         (node)
+  admin-export <export> --state-dir DIR                           (node)
+  offline-sign --owner-dir DIR --export FILE --bundle FILE -- <command> [args]
+  admin-submit <bundle> --state-dir DIR                           (node)
+Owner approvals and relay policy
+  pending-operations                       exact values awaiting review
+  approve-operation <id> --digest REVIEWED --passphrase-file FILE
+  deny-operation <id> --digest REVIEWED --passphrase-file FILE
+  presence-set <policy.json> --passphrase-file FILE   {enrollment, grant_requests, invitation_requests}
+  relay-set <policy.json> --passphrase-file FILE      {endpoints, peers}
+  remote-enable <addr> --passphrase-file FILE
+  remote-disable --passphrase-file FILE
+```
+
+Owner access CLI. `--grant` takes a capability and a resource kind from the
+[access protocol](access-protocol.md), such as `object-list:mailbox:inbox`.
+Omitting the resource covers the whole kind.
+
 ## `quantlinks-policy-sign`
 
 ```text
@@ -273,7 +322,7 @@ quantlinks-docs references --root PATH [--write|--check]
 quantlinks-docs build --root PATH --output PATH [--write|--check]
 ```
 
-Generates/validates API/config references and builds or checks the localized
+Generates/validates API/config/access references and builds or checks the localized
 static docs site. Choose either `--write` or `--check`.
 
 ## `quantlinks-verify`
@@ -284,6 +333,13 @@ quantlinks-verify conformance [--vectors DIR]
 
 Validates published v1 role and v2 service-boundary vectors (default
 `docs/vectors`) and prints a JSON report; mismatches exit non-zero.
+
+## `quantlinks-conformance`
+
+```text
+quantlinks-conformance vectors FILE
+quantlinks-conformance scenario NETD
+```
 
 ## `quantlinks-update-server`
 
@@ -333,8 +389,9 @@ and [runbooks/telemetry-collector.md](runbooks/telemetry-collector.md).
 - `quantlinks-desktop` — Tauri v2 shell; `--state-dir`, `--role`, `--session-file`,
   repeatable `--diagnostics-url NAME=URL`, `--diagnostics-smoke`; `--help`/`--version`
   work without a window.
-- `scripts/release/build-desktop.sh` — locked Tauri build against the shipped
-  frontend bundle.
+- `scripts/release/build-desktop.sh [TARGET [TARGET_DIR [SIDECAR]]]` — locked
+  Tauri build against the shipped frontend bundle. `SIDECAR` is a
+  `quantlinks-access` binary to bundle.
 - `scripts/release/live-e2e.sh` — Playwright Chromium E2E against real loopback
   `netd --web`.
 - `scripts/dev.sh` — contributor development helper (not part of the installed

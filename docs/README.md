@@ -20,6 +20,7 @@ in-app documentation, whitepaper, and localized static site.
 - `user-guide.md` — UI surfaces, CLI workflows, privacy defaults, and daily use.
 - `operator-guide.md` — roles, services, updates, telemetry, recovery, and release ops.
 - `cli-reference.md` — `netctl`, `netd`, role binaries, and tooling flags.
+- `access-protocol.md` and `access-reference.md` — third-party access and application data.
 - `configuration-guide.md` — layered config, policy bundles, provenance, and plan/apply.
 - `settings-reference.md` — every setting with defaults, allowed values, restrictions, and UI behavior.
 - `features.md` — user-facing capability catalog, app entry points, requirements, and limits.

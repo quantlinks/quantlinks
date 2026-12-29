@@ -19,8 +19,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use net_release::{
-    ReleaseError, check_docs_site, generated_api_reference, generated_config_reference,
-    generated_config_schema_json, validate_docs_assets, write_docs_site,
+    ReleaseError, check_docs_site, generated_access_docs, generated_api_reference,
+    generated_config_reference, generated_config_schema_json, validate_docs_assets,
+    write_docs_site,
 };
 
 fn main() -> ExitCode {
@@ -128,6 +129,9 @@ fn command_references(args: &[String]) -> Result<String, ReleaseError> {
         write_reference(&root, "docs/api-reference.md", &api)?;
         write_reference(&root, "docs/config-reference.md", &config)?;
         write_reference(&root, "docs/config-schema.json", &schema)?;
+        for (relative, text) in generated_access_docs()? {
+            write_reference(&root, relative, &text)?;
+        }
         Ok(format!(
             "wrote generated API/config references under {}",
             root.join("docs").display()

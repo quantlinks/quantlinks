@@ -3239,6 +3239,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "quantlinks-access-conformance"
+version = "1.4.1"
+dependencies = [
+ "base64",
+ "quantlinks-net-crypto",
+ "rustix",
+ "serde_json",
+]
+
+[[package]]
 name = "quantlinks-accessctl"
 version = "1.4.1"
 dependencies = [
@@ -3261,6 +3271,7 @@ dependencies = [
  "quantlinks-net-crypto",
  "rcgen",
  "redb",
+ "schemars",
  "serde",
  "serde_json",
  "tokio",
@@ -3513,6 +3524,7 @@ dependencies = [
 name = "quantlinks-net-release"
 version = "1.4.1"
 dependencies = [
+ "quantlinks-net-access",
  "quantlinks-net-air",
  "quantlinks-net-air-iface",
  "quantlinks-net-api",
@@ -3728,6 +3740,7 @@ version = "1.4.1"
 dependencies = [
  "noq",
  "quantlinks-access-client",
+ "quantlinks-access-conformance",
  "quantlinks-net-access",
  "quantlinks-net-air",
  "quantlinks-net-air-iface",

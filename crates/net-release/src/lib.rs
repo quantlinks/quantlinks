@@ -38,6 +38,7 @@
 
 extern crate alloc;
 
+pub mod access_docs;
 pub mod docsgen;
 pub mod error;
 pub(crate) mod highlight;
@@ -45,6 +46,7 @@ pub mod offline;
 pub mod release;
 pub mod update_server;
 
+pub use access_docs::generated_access_docs;
 pub use docsgen::{
     DOC_PAGES, DOCS_SITE_LOCALES, DocPageSpec, REQUIRED_RUNBOOKS, REQUIRED_SITE_STRINGS,
     SiteLocale, build_docs_site, check_docs_site, generated_api_reference,

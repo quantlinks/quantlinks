@@ -31,6 +31,7 @@ const MAX_TRACKED: usize = 4096;
 
 /// One step of a recorded admission sequence.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "step", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum AdmissionStep {
     /// A handshake arrives and asks for `purpose`.
@@ -107,6 +108,7 @@ pub fn replay(
 
 /// Limits one listener enforces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct AdmissionLimits {
     /// Connections in total.
@@ -225,6 +227,7 @@ pub fn source_of(address: IpAddr) -> IpAddr {
 
 /// What a connection is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Purpose {
     /// Control session.
@@ -237,6 +240,7 @@ pub enum Purpose {
 
 /// Why admission was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Refusal {
     /// The listener or source is full.
@@ -298,6 +302,7 @@ struct Source {
 
 /// Counts observed on one listener.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AdmissionStats {
     /// Connections held now.
     pub connections: u32,

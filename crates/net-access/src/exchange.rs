@@ -21,12 +21,14 @@ const SERVE_BUDGET: u32 = 48;
 
 /// One message carried by [`TransferClass::Directory`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ExchangeMessage {
     /// The sender's signed catalog of the directories it hosts.
     Catalog {
         /// Opaque signed catalog.
         #[serde(with = "crate::wire::bytes")]
+        #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
         catalog: Vec<u8>,
     },
     /// Asks for one advertised directory.

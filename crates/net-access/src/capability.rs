@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// A capability available to a paired third-party application.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum IntegrationCapability {
     /// Read the node summary and permitted capabilities.
@@ -44,6 +45,7 @@ pub enum IntegrationCapability {
 
 /// The kind of a resource visible through the integration contract.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ResourceKind {
     /// Node summary.
@@ -68,6 +70,7 @@ pub enum ResourceKind {
 
 /// An opaque resource identifier assigned by quantlinks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceId(String);
 
 impl ResourceId {
@@ -102,6 +105,7 @@ impl core::fmt::Display for ResourceId {
 /// Restricts a capability to one resource or to every present and future
 /// resource of a kind selected by the owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceSelector {
     /// Resource kind.
     pub kind: ResourceKind,
@@ -131,11 +135,52 @@ impl ResourceSelector {
 
 /// One granted capability together with its resource selectors.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct CapabilityRule {
     /// Capability action.
     pub capability: IntegrationCapability,
     /// Non-empty set of resources it may act on.
     pub resources: Vec<ResourceSelector>,
+}
+
+/// Most rules one narrowed session may carry.
+pub const MAX_NARROWED_RULES: usize = 64;
+
+/// Returns the rules a derived session may hold. Every requested selector
+/// must lie inside a selector the parent holds for the same capability, so
+/// the result never adds a capability or widens a selector. No rules at all
+/// leaves a session that can only watch epochs and close.
+pub fn narrow(
+    parent: &[CapabilityRule],
+    requested: &[CapabilityRule],
+) -> Result<Vec<CapabilityRule>, crate::AccessError> {
+    if requested.len() > MAX_NARROWED_RULES {
+        return Err(crate::AccessError::Invalid("too many session rules".into()));
+    }
+    for rule in requested {
+        rule.validate()?;
+        if rule.resources.len() > MAX_NARROWED_RULES {
+            return Err(crate::AccessError::Invalid(
+                "too many session selectors".into(),
+            ));
+        }
+        for wanted in &rule.resources {
+            if let Some(id) = &wanted.id {
+                ResourceId::new(id.as_str())?;
+            }
+            let held = parent
+                .iter()
+                .filter(|rule_held| rule_held.capability == rule.capability)
+                .flat_map(|rule_held| &rule_held.resources)
+                .any(|held| {
+                    held.kind == wanted.kind && (held.id.is_none() || held.id == wanted.id)
+                });
+            if !held {
+                return Err(crate::AccessError::Denied);
+            }
+        }
+    }
+    Ok(requested.to_vec())
 }
 
 impl CapabilityRule {

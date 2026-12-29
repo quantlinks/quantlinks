@@ -26,18 +26,18 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release --target "$target")
 fi
 
-cargo "${cargo_args[@]}" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
+cargo "${cargo_args[@]}" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-accessctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
 if [[ "$with_compio" == "1" ]]; then
   cargo "${cargo_args[@]}" -p quantlinks-net-transport-io --features compio
 fi
-desktop_bin="$(SKIP_DESKTOP="${SKIP_DESKTOP:-0}" bash -c 'if [[ "$SKIP_DESKTOP" == "1" ]]; then exit 0; fi; scripts/release/build-desktop.sh "$1" "$2"' _ "$target" "$root/target/desktop")"
+desktop_bin="$(SKIP_DESKTOP="${SKIP_DESKTOP:-0}" bash -c 'if [[ "$SKIP_DESKTOP" == "1" ]]; then exit 0; fi; scripts/release/build-desktop.sh "$1" "$2" "$3"' _ "$target" "$root/target/desktop" "target/${target}/release/quantlinks-access")"
 
 rm -rf "$dist"
 mkdir -p "$dist/bin" "$dist/share/applications" "$dist/share/mime/packages" \
   "$dist/share/icons/hicolor/256x256/apps" "$dist/share/quantlinks/systemd" \
   "$dist/share/quantlinks/licenses" "$dist/share/quantlinks/docs"
 bin_dir="target/${target}/release"
-for binary in netd netctl net-release quantlinks-transport quantlinks-relay quantlinks-gateway \
+for binary in netd netctl quantlinks-access net-release quantlinks-transport quantlinks-relay quantlinks-gateway \
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity quantlinks-update-server \
   quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign; do
   if [[ ! -x "$bin_dir/$binary" ]]; then

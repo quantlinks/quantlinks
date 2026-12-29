@@ -16,10 +16,13 @@ name = "net_access"
 [features]
 # Enables failpoints for the crash-injection harness.
 crash-test = []
+# Derives the published JSON Schema.
+schema = ["dep:schemars"]
 
 [dependencies]
 redb = { version = "=5.0.1", default-features = false, features = ["std"] }
 net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.4.1" }
+schemars = { version = "1.2.3", features = ["derive"], optional = true }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 zeroize = "1.9.2"

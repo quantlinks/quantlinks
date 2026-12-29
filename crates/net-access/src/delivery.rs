@@ -59,6 +59,7 @@ pub type TransferId = [u8; 16];
 
 /// What a reliable transfer carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum TransferClass {
     /// An encoded object container. Its identifier derives from the object's.
@@ -88,6 +89,7 @@ impl TransferClass {
 
 /// Why a peer refused a transfer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Refusal {
     /// The receiver does not host the mailbox or policy excludes the sender.
@@ -535,6 +537,7 @@ struct Retry {
 
 /// Observed state of one linked peer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PeerLink {
     /// Mesh endpoint identifier.
     pub peer: String,
@@ -546,6 +549,7 @@ pub struct PeerLink {
 
 /// State of one queued object.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum DeliveryState {
     /// Waiting for a path or for the next retry.
@@ -560,6 +564,7 @@ pub enum DeliveryState {
 
 /// Delivery progress reported to senders and owners.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeliveryStatus {
     /// Current state.
     pub state: DeliveryState,

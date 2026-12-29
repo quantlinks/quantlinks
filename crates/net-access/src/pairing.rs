@@ -14,6 +14,7 @@ const SAS_DOMAIN: &[u8] = b"quantlinks.integration.sas.v1\0";
 
 /// Client's unauthenticated request to begin pairing. It grants nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PairingRequest {
     /// Requested application label, shown to the owner as untrusted text.
     pub label: String,
@@ -26,6 +27,7 @@ pub struct PairingRequest {
 /// Pairing transcript authenticated by a short string the owner compares on
 /// the trusted quantlinks surface and in the requesting application.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PairingTranscript {
     /// Node/owner public key that will issue the grant.
     pub server: PublicKey,
@@ -39,6 +41,7 @@ pub struct PairingTranscript {
 
 /// Result shown by the node after the owner selects the grant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PairingApproval {
     /// Confirmed transcript.
     pub transcript: PairingTranscript,
@@ -51,6 +54,7 @@ pub struct PairingApproval {
 /// Server-side pairing ceremony. The SAS is never secret; it detects an
 /// altered transcript when compared through the owner's trusted surface.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PairingCeremony {
     /// Transcript to display and confirm.
     pub transcript: PairingTranscript,
@@ -246,6 +250,7 @@ pub const MAX_PENDING_PAIRING_SECS: u64 = 10 * 60;
 /// A bounded, expiring request waiting for the owner's decision. Holding one
 /// grants no capability and never authorizes a control connection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PendingPairing {
     /// Random pending identifier used only by the owner surface.
     pub id: [u8; 24],
@@ -421,6 +426,7 @@ impl PairingRegistry {
 /// Signed admission to submit a remote pairing request. It never grants
 /// capabilities; owner approval still produces the grant on the node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PairingInvitation {
     /// Random single-use identifier.
     pub id: [u8; 24],

@@ -18,7 +18,7 @@ use crate::error::ReleaseError;
 pub const DOCS_SITE_LOCALES: [&str; 5] = ["en", "fr", "zh-CN", "ar", "es"];
 
 /// Strings every docs-site locale catalog must provide.
-pub const REQUIRED_SITE_STRINGS: [&str; 72] = [
+pub const REQUIRED_SITE_STRINGS: [&str; 74] = [
     "site_title",
     "site_tagline",
     "skip_content",
@@ -60,6 +60,8 @@ pub const REQUIRED_SITE_STRINGS: [&str; 72] = [
     "page-settings-reference",
     "page-networking-guide",
     "page-mesh-links-design",
+    "page-access-protocol",
+    "page-access-reference",
     "page-content-guide",
     "page-plugins-guide",
     "page-constrained-guide",
@@ -152,7 +154,7 @@ pub struct DocPageSpec {
 }
 
 /// Pages emitted into every localized docs site.
-pub const DOC_PAGES: [DocPageSpec; 50] = [
+pub const DOC_PAGES: [DocPageSpec; 52] = [
     DocPageSpec {
         slug: "home",
         title_key: "page-home",
@@ -351,6 +353,16 @@ pub const DOC_PAGES: [DocPageSpec; 50] = [
     DocPageSpec {
         slug: "networking-guide",
         title_key: "page-networking-guide",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "access-protocol",
+        title_key: "page-access-protocol",
+        runbook: false,
+    },
+    DocPageSpec {
+        slug: "access-reference",
+        title_key: "page-access-reference",
         runbook: false,
     },
     DocPageSpec {
@@ -951,6 +963,19 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         &mut errors,
     );
 
+    let access = crate::access_docs::generated_access_docs().map_err(|error| {
+        ReleaseError::Validation(format!("access schema generation failed: {error}"))
+    })?;
+    for (relative, expected) in &access {
+        check_file_text(
+            root,
+            relative,
+            expected,
+            "access reference is out of date; regenerate from the net-access schema",
+            &mut errors,
+        );
+    }
+
     let policy_path = root.join("docs/policy.md");
     match fs::read_to_string(&policy_path) {
         Ok(text) => {
@@ -999,6 +1024,7 @@ pub fn validate_docs_assets(root: &Path) -> Result<(), ReleaseError> {
         ("settings-reference", "docs/settings-reference.md"),
         ("networking-guide", "docs/networking-guide.md"),
         ("design", "docs/mesh-links-design.md"),
+        ("access", "docs/access-protocol.md"),
         ("content-guide", "docs/content-guide.md"),
         ("plugins-guide", "docs/plugins-guide.md"),
         ("constrained-guide", "docs/constrained-guide.md"),
@@ -1329,6 +1355,11 @@ fn page_markdown(root: &Path) -> Result<BTreeMap<&'static str, String>, ReleaseE
         "mesh-links-design",
         read_doc(root, "docs/mesh-links-design.md")?,
     ));
+    drop(pages.insert(
+        "access-protocol",
+        read_doc(root, "docs/access-protocol.md")?,
+    ));
+    drop(pages.insert("access-reference", crate::access_docs::access_reference()?));
     drop(pages.insert("content-guide", read_doc(root, "docs/content-guide.md")?));
     drop(pages.insert("plugins-guide", read_doc(root, "docs/plugins-guide.md")?));
     drop(pages.insert(
@@ -1440,6 +1471,8 @@ const NAV_GROUPS: [(&str, &[&str]); 6] = [
             "configuration-guide",
             "config-reference",
             "api-reference",
+            "access-protocol",
+            "access-reference",
             "ui-guide",
         ],
     ),

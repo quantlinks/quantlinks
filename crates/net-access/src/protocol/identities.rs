@@ -16,6 +16,7 @@ const PREFIX: &str = "remote-directory.";
 const MAX_REMOTE: usize = 96;
 
 #[derive(Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 struct Stored {
     peer: String,
     mark: DirectoryMark,
@@ -38,6 +39,7 @@ pub(super) struct Remote {
 
 /// What a node knows about one identity.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct IdentityRecord {
     /// Newest verified directory.
     pub directory: Option<DeviceDirectory>,
@@ -93,6 +95,7 @@ impl IdentityRecord {
 
 /// Owner summary of one known directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DirectoryEntry {
     /// Identifier of the identity.
     pub identity: String,

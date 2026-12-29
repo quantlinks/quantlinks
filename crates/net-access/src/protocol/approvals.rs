@@ -457,13 +457,16 @@ impl AccessService {
         id: &str,
         now: u64,
     ) -> Result<&mut Entry, AccessError> {
-        self.authority
-            .grant_for(&connection.session_id, &connection.binding, now)?;
+        let grant = self
+            .authority
+            .grant_for(&connection.session_id, &connection.binding, now)?
+            .clone();
         self.approvals.prune(now);
         self.approvals
             .entries
             .get_mut(id)
             .filter(|entry| entry.status.pending.body.grant_id == connection.grant_id)
+            .filter(|entry| in_scope(&grant, &entry.status.pending))
             .ok_or(AccessError::Denied)
     }
 
@@ -492,8 +495,10 @@ impl AccessService {
         connection: &Connection,
         now: u64,
     ) -> Result<Response, AccessError> {
-        self.authority
-            .grant_for(&connection.session_id, &connection.binding, now)?;
+        let grant = self
+            .authority
+            .grant_for(&connection.session_id, &connection.binding, now)?
+            .clone();
         self.approvals.prune(now);
         // Summaries keep the reply inside one control frame.
         Ok(Response::Operations {
@@ -502,6 +507,7 @@ impl AccessService {
                 .entries
                 .values()
                 .filter(|entry| entry.status.pending.body.grant_id == connection.grant_id)
+                .filter(|entry| in_scope(&grant, &entry.status.pending))
                 .map(|entry| crate::presence::OperationSummary::of(&entry.status))
                 .collect(),
         })
@@ -667,4 +673,26 @@ impl AccessService {
             _ => Err(AccessError::Authentication),
         }
     }
+}
+
+/// A narrowed session sees only operations it could have proposed itself.
+fn in_scope(grant: &Grant, pending: &PendingOperation) -> bool {
+    if !grant.is_narrowed() {
+        return true;
+    }
+    let body = &pending.body;
+    let (capability, kind) = match &body.operation {
+        Operation::Change { kind, .. } => match write_capability(*kind) {
+            Some(capability) => (capability, *kind),
+            None => return false,
+        },
+        Operation::Enrollment { .. } => (
+            IntegrationCapability::DirectoryPublish,
+            ResourceKind::Mailbox,
+        ),
+        Operation::Grant { .. } | Operation::Invitation { .. } => {
+            (IntegrationCapability::AccessRequest, ResourceKind::Node)
+        }
+    };
+    grant.allows(capability, kind, &body.resource)
 }

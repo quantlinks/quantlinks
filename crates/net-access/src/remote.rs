@@ -442,8 +442,9 @@ pub trait RemotePairingHandler: Send + Sync {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct RemotePairingHello {
+pub(crate) struct RemotePairingHello {
     invitation: PairingInvitation,
     secret: [u8; 32],
     request: PairingRequest,

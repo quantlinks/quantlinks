@@ -12,6 +12,7 @@ use crate::error::AccessError;
 
 /// Monotonic revision of one resource's desired state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceRevision(u64);
 
 impl ResourceRevision {
@@ -24,6 +25,7 @@ impl ResourceRevision {
 
 /// Public desired and observed state of a resource.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceSnapshot {
     /// Opaque resource identifier.
     pub id: ResourceId,
@@ -39,6 +41,7 @@ pub struct ResourceSnapshot {
 
 /// A service-defined set of fields that an integration client may change.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceSchema {
     /// Fields managed through typed public operations.
     pub managed_fields: BTreeSet<String>,
@@ -52,6 +55,7 @@ pub struct ResourceSchema {
 
 /// Who may change a managed field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Sensitivity {
     /// Any client holding the write capability.
@@ -148,6 +152,7 @@ impl ResourceSchema {
 
 /// Request to change fields on exactly one resource.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChangeRequest {
     /// Resource being changed.
     pub resource: ResourceId,
@@ -159,6 +164,7 @@ pub struct ChangeRequest {
 
 /// Committed result of a change request.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ChangeOutcome {
     /// New committed revision.
     pub revision: ResourceRevision,
@@ -171,6 +177,7 @@ pub struct ChangeOutcome {
 /// A projected change. Only resources visible to the receiving grant are
 /// returned by [`ResourceStore::changes_since`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceEvent {
     /// Monotonic event sequence.
     pub sequence: u64,
@@ -182,6 +189,7 @@ pub struct ResourceEvent {
 
 /// Result of resuming a watch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub enum WatchResult {
     /// Retained events after the supplied sequence.
     Events(Vec<ResourceEvent>),
@@ -198,6 +206,7 @@ struct ResourceRecord {
 
 /// Durable form of one resource. Secrets are intentionally absent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ResourceRecordState {
     /// Resource kind.
     pub kind: ResourceKind,

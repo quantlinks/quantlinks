@@ -30,17 +30,23 @@ fn invalid(message: &str) -> AccessError {
 
 /// One enrolled device in a personal identity's directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DeviceEntry {
     /// Device identifier chosen by the identity owner.
     pub device_id: String,
     /// Encryption public key used to wrap content keys.
     #[serde(with = "crate::wire::encryption_key")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::schema::encryption_key")
+    )]
     pub encryption_key: EncryptionKey,
 }
 
 /// Node and mailbox that accept content for an identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DirectoryHost {
     /// Mesh endpoint of the hosting node.
@@ -63,10 +69,15 @@ impl DirectoryHost {
 
 /// Signed body of a device directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DeviceDirectoryBody {
     /// Personal identity signing key.
     #[serde(with = "crate::wire::public_key")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::schema::public_key")
+    )]
     pub identity: PublicKey,
     /// Monotonic directory version. Senders must not use a lower version.
     pub version: u64,
@@ -97,6 +108,7 @@ pub struct DirectoryTerms {
 
 /// What a holder remembers about the newest accepted directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DirectoryMark {
     /// Identifier of the identity key.
@@ -186,11 +198,13 @@ pub fn check_freshness(expires_at: u64, now: u64) -> Result<(), AccessError> {
 
 /// A personal identity's signed device directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeviceDirectory {
     /// Signed entries.
     pub body: DeviceDirectoryBody,
     /// Signature by the personal identity key.
     #[serde(with = "crate::wire::signature")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::signature"))]
     pub signature: SignatureBytes,
 }
 
@@ -377,6 +391,7 @@ fn validate(body: &DeviceDirectoryBody) -> Result<(), AccessError> {
 /// encryption key cannot sign, so the owner authenticates the request by
 /// comparing fingerprints out of band.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DeviceRequest {
     /// The device.

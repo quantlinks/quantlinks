@@ -21,7 +21,7 @@ profiles `quantlinks-conformance-v1` (role boundaries) and
 | Role | File | Covered rules |
 | --- | --- | --- |
 | Services | `services-v2.json` | HTTP/3 `p2p://` gateway request/headers/error mapping, QUIC transcript/control-auth anti-amplification and 0-RTT rejection/replay, E0 SCHC header and ceremony verification, DTN bundle/custody and replay-window monotonicity, media bundle reconstruction, update manifest/delta/counter anti-rollback, plugin WIT manifest/resource bounds |
-| Access (`net-access`) | `access-v2.json` | chunked object containers, service deliveries, capability negotiation, control messages, authorization rules, storage keys. Public keys and containers are lowercase hex. |
+| Access (`net-access`) | `access-v2.json` | framing, handshake and exporter binding, capability negotiation, grants, attenuation, tickets and replay, revocation epochs, chunked objects, ranges, compression rejection, device directories, owner approvals, relay and stream frames, delivery envelopes, admission, storage keys. Specified in `docs/access-protocol.md`. |
 
 v2 vector files carry `"spec": "quantlinks-conformance-v2"`, `"version": 2`,
 `"schema": "schema-v2.json"`, and `"license": "CC-BY-4.0"`. The JSON Schema

@@ -58,7 +58,8 @@ propagation, and media roles (`quantlinks-conformance-v1`) plus a v2
 request/headers/errors, QUIC control-auth/anti-amplification/0-RTT
 rejection/replay, E0 SCHC/ceremony, DTN bundle/custody/replay, media bundles,
 update manifest/delta/counter anti-rollback, and plugin WIT/resource
-boundaries (`quantlinks-conformance-v2`). Negative, tamper, and replay vectors
+boundaries (`quantlinks-conformance-v2`), and `access-v2.json` for the
+[access protocol](access-protocol.md). Negative, tamper, and replay vectors
 are included. `net-verification` verifies all vectors against the reference
 implementation in CI and release guards; `docs/vectors/README.md` documents
 third-party instructions and schema metadata. Vectors never contain private

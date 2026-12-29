@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Evaluators behind the published access vectors and the fuzz target.
 
+mod contract;
+
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
@@ -320,7 +322,7 @@ fn evaluate(kind: &str, input: &Value) -> Option<Result<Value, AccessError>> {
             proof.verify(&challenge, exporter.as_ref())?;
             Ok(json!({"binding": hex(&proof.binding(&challenge, exporter.as_ref())?)}))
         })(),
-        _ => return None,
+        _ => return contract::evaluate(kind, input),
     })
 }
 
@@ -374,6 +376,7 @@ pub fn fuzz(data: &[u8]) {
     crate::delivery::fuzz(data);
     crate::relay::fuzz(data);
     crate::admission::fuzz(data);
+    contract::fuzz(data);
     let mut cursor = data;
     drop(crate::protocol::read_frame_within::<crate::ClientHello, _>(
         &mut cursor,

@@ -16,6 +16,7 @@ param(
     [string]$WintunDllPath = "$PSScriptRoot\wintun.dll",
     [string]$NetdExePath = "$PSScriptRoot\netd.exe",
     [string]$NetctlExePath = "$PSScriptRoot\netctl.exe",
+    [string]$AccessExePath = "$PSScriptRoot\quantlinks-access.exe",
     [string]$DesktopExePath = "$PSScriptRoot\quantlinks-desktop.exe",
     [string]$ServiceName = "quantlinks-netd",
     [switch]$NoShortcuts
@@ -64,6 +65,9 @@ function Copy-ProvisionedFile([string]$Source, [string]$Destination) {
 Copy-ProvisionedFile $NetdExePath (Join-Path $InstallDir "netd.exe")
 if (Test-Path -LiteralPath $NetctlExePath -PathType Leaf) {
     Copy-ProvisionedFile $NetctlExePath (Join-Path $InstallDir "netctl.exe")
+}
+if (Test-Path -LiteralPath $AccessExePath -PathType Leaf) {
+    Copy-ProvisionedFile $AccessExePath (Join-Path $InstallDir "quantlinks-access.exe")
 }
 if (Test-Path -LiteralPath $DesktopExePath -PathType Leaf) {
     Copy-ProvisionedFile $DesktopExePath (Join-Path $InstallDir "quantlinks-desktop.exe")

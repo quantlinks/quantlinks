@@ -20,6 +20,7 @@ pub const MAX_COMMAND_LIFETIME_SECS: u64 = 7 * 24 * 3600;
 
 /// Which objects arriving from other nodes this node stores.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct IngressPolicy {
     /// Mailboxes hosted here besides enrolled services and bound directories.
@@ -114,6 +115,7 @@ impl IngressPolicy {
 
 /// An administrative action only the owner may take.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "command", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum OwnerCommand {
     /// Replaces the ingress policy.
@@ -140,6 +142,7 @@ pub enum OwnerCommand {
 
 /// Signed contents of an [`SignedCommand`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct CommandBody {
     /// Identifier of the service key of the only node that may apply it.
@@ -154,13 +157,16 @@ pub struct CommandBody {
 
 /// An owner command with its signature over the exact encoded body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct SignedCommand {
     /// Compact JSON [`CommandBody`].
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub body: Vec<u8>,
     /// Owner signature.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub signature: Vec<u8>,
 }
 
@@ -228,6 +234,7 @@ impl SignedCommand {
 
 /// Owner-controlled node settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct NodeSettings {
     /// Sequence of the last applied command.
     pub sequence: u64,
