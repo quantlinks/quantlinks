@@ -126,6 +126,11 @@ pub enum OwnerCommand {
         /// New policy.
         policy: crate::presence::PresencePolicy,
     },
+    /// Replaces the approved application endpoints and relay peers.
+    SetRelay {
+        /// New policy.
+        policy: crate::relay::RelayPolicy,
+    },
     /// Starts or stops the remote listener.
     SetRemote {
         /// Socket address to listen on, or `None` to stop.
@@ -231,4 +236,7 @@ pub struct NodeSettings {
     /// Owner presence policy.
     #[serde(default)]
     pub presence: crate::presence::PresencePolicy,
+    /// Approved application endpoints.
+    #[serde(default)]
+    pub relay: crate::relay::RelayPolicy,
 }

@@ -25,6 +25,8 @@ pub enum AccessError {
     Conflict,
     /// The typed change requires owner-presence approval.
     ApprovalRequired,
+    /// An interactive stream ended or could not start.
+    Relay(crate::relay::EndReason),
     /// Cryptographic provider failure.
     Crypto(String),
     /// Serialization failure.
@@ -47,6 +49,7 @@ impl fmt::Display for AccessError {
             Self::Invalid(message) => write!(formatter, "invalid request: {message}"),
             Self::Conflict => formatter.write_str("resource revision conflicts"),
             Self::ApprovalRequired => formatter.write_str("owner approval is required"),
+            Self::Relay(reason) => write!(formatter, "{reason}"),
             Self::Crypto(message) => write!(formatter, "cryptographic failure: {message}"),
             Self::Encoding(message) => write!(formatter, "encoding failure: {message}"),
             Self::Transport(message) => write!(formatter, "transport failure: {message}"),

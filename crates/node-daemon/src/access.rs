@@ -796,7 +796,12 @@ impl AccessRuntime {
                 &format!("{dropped} v1 objects retired"),
             )?;
         }
-        runtime.start_background(port, resources, state.access_catalogs());
+        runtime.start_background(
+            port,
+            resources,
+            state.access_catalogs(),
+            state.access_routes(),
+        );
         Ok(runtime)
     }
 
@@ -805,10 +810,11 @@ impl AccessRuntime {
         port: Arc<crate::mesh_link::AccessPort>,
         resources: Arc<Mutex<crate::resource::ResourceRuntime>>,
         catalogs: crate::access_delivery::CatalogParts,
+        routes: crate::access_delivery::RouteParts,
     ) {
         let weak = Arc::downgrade(self);
         let mut delivery =
-            crate::access_delivery::Delivery::new(port, resources, &self.service, catalogs);
+            crate::access_delivery::Delivery::new(port, resources, &self.service, catalogs, routes);
         let _spawned = std::thread::Builder::new()
             .name(String::from("ql-access-delivery"))
             .spawn(move || {

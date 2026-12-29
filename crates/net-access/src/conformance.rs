@@ -233,6 +233,62 @@ fn evaluate(kind: &str, input: &Value) -> Option<Result<Value, AccessError>> {
             )?;
             Ok(json!({"approved": decision.body.approved}))
         })(),
+        "relay-frame" => (|| {
+            let frame = crate::relay::RelayFrame::decode(&bytes(input, "bytes")?)?;
+            Ok(json!({"roundtrip": hex(&frame.encode())}))
+        })(),
+        "relay-link" => (|| {
+            let packet = crate::relay::link::Packet::decode(&bytes(input, "bytes")?)?;
+            Ok(json!({"roundtrip": hex(&packet.encode())}))
+        })(),
+        "relay-policy" => (|| {
+            let policy: crate::relay::RelayPolicy = typed(input, "policy")?;
+            policy.validate()?;
+            let limits: Vec<_> = policy
+                .endpoints
+                .iter()
+                .map(crate::relay::ApplicationEndpoint::bounds)
+                .collect();
+            Ok(json!({"limits": limits}))
+        })(),
+        "relay-window" => (|| {
+            let mut window = crate::relay::Window::new(typed(input, "window")?);
+            let steps: Vec<(bool, u32)> = typed(input, "steps")?;
+            let mut results = Vec::new();
+            for (credit, value) in steps.into_iter().take(1024) {
+                let ok = if credit {
+                    window.give(value)
+                } else {
+                    window.take(usize::try_from(value).unwrap_or(usize::MAX))
+                };
+                results.push((ok, window.available()));
+            }
+            Ok(json!({"results": results}))
+        })(),
+        "relay-target" => (|| {
+            let node: Option<String> = typed(input, "node")?;
+            Ok(
+                json!({"resource": crate::relay::target_resource(text(input, "service_id")?, node.as_deref())?}),
+            )
+        })(),
+        "relay-path" => (|| {
+            let path = crate::relay::PathReport::build(
+                typed(input, "legs")?,
+                typed(input, "fast_path")?,
+                typed(input, "complete")?,
+            );
+            path.validate()?;
+            let requires: crate::relay::PathRequirements = typed(input, "requires")?;
+            Ok(json!({"path": path, "refusal": requires.check(&path).err()}))
+        })(),
+        "relay-keys" => (|| {
+            let transcript = bytes(input, "transcript")?
+                .try_into()
+                .map_err(|_| bad("transcript"))?;
+            let [forward, backward, exported] =
+                crate::relay::secure::derive(&bytes(input, "shared")?, &transcript)?;
+            Ok(json!({"caller": hex(&forward), "host": hex(&backward), "export": hex(&exported)}))
+        })(),
         _ => return None,
     })
 }
@@ -285,6 +341,7 @@ pub fn fuzz(data: &[u8]) {
         drop(envelope.encode());
     }
     crate::delivery::fuzz(data);
+    crate::relay::fuzz(data);
     parse::<crate::command::IngressPolicy>(data);
     if let Ok(command) = serde_json::from_slice::<crate::command::SignedCommand>(data) {
         drop(command.inspect());

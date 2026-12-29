@@ -95,6 +95,7 @@ impl AccessService {
             sequence: self.setting("command-sequence"),
             ingress: self.setting("ingress"),
             presence: self.presence_policy(),
+            relay: self.relay_policy(),
         }
     }
 
@@ -104,7 +105,7 @@ impl AccessService {
         if body.sequence <= self.setting::<u64>("command-sequence") {
             return Err(AccessError::Conflict);
         }
-        self.transact(|service| {
+        let applied = self.transact(|service| {
             service.put_setting("command-sequence", &body.sequence)?;
             match body.action {
                 OwnerCommand::SetIngress { policy } => {
@@ -114,6 +115,7 @@ impl AccessService {
                 OwnerCommand::SetPresence { policy } => {
                     service.put_setting("presence", &policy)?;
                 }
+                OwnerCommand::SetRelay { policy } => service.store_relay_policy(&policy)?,
                 OwnerCommand::SetRemote { listen } => {
                     // The host runtime acts on this once the sequence commits.
                     if let Some(listen) = listen {
@@ -124,7 +126,9 @@ impl AccessService {
                 }
             }
             Ok(body.sequence)
-        })
+        });
+        self.sync_relay();
+        applied
     }
 
     /// Whether an arriving object belongs to a mailbox hosted by this node.
@@ -251,6 +255,7 @@ impl AccessService {
 
     /// Installs the check that bounds object size per destination.
     pub fn set_route_limit(&mut self, endpoint: Option<String>, limit: RouteLimit) {
+        self.relay_node(endpoint.as_deref());
         self.routes.endpoint = endpoint;
         self.routes.limit = Some(limit);
     }
@@ -276,6 +281,7 @@ impl AccessService {
         links: Vec<PeerLink>,
         progress: Vec<(String, ObjectId, DeliveryStatus)>,
     ) {
+        self.relay_seen(&links);
         self.routes.links = links;
         self.routes.progress = progress
             .into_iter()

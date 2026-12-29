@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Shared fixtures for in-process access service tests.
 #![allow(
+    clippy::redundant_pub_crate,
+    clippy::many_single_char_names,
     clippy::manual_is_multiple_of,
     clippy::arithmetic_side_effects,
     clippy::as_conversions,
@@ -66,6 +68,7 @@ mod delivery;
 mod foundations;
 mod identities;
 mod presence;
+mod relay;
 mod revocation;
 
 use std::collections::{BTreeMap, BTreeSet};

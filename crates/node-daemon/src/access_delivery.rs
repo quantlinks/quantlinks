@@ -4,6 +4,7 @@
 //! [`DeliveryEngine`] and radio through the resource runtime.
 
 #![allow(
+    clippy::similar_names,
     clippy::redundant_pub_crate,
     clippy::doc_markdown,
     clippy::needless_pass_by_value,
@@ -24,6 +25,8 @@ use net_access::delivery::{
 };
 use net_access::exchange::{CatalogHost, DirectoryExchange, MAX_EXCHANGE_BYTES};
 use net_access::identity::DirectoryMark;
+use net_access::relay::RelayHub;
+use net_access::relay::path::{FastPath, ObservedRoute, RouteObservation};
 use net_access::{AccessError, AccessService, ObjectDocument, ObjectHeader, ObjectId};
 use net_mesh::EndpointId;
 
@@ -135,6 +138,59 @@ impl CatalogHost for Catalogs {
     }
 }
 
+pub(crate) type RouteParts = (
+    Arc<Mutex<crate::mesh::MeshRuntime>>,
+    Arc<Mutex<crate::fastpath::FastPathRuntime>>,
+);
+
+/// Snapshot of routes, so the relay core never waits on daemon locks.
+struct Routes {
+    parts: RouteParts,
+    seen: Arc<Mutex<BTreeMap<String, RouteObservation>>>,
+}
+
+impl Routes {
+    fn sample(&self, links: &BTreeMap<EndpointId, (u64, Option<std::net::SocketAddr>)>) {
+        let mut seen: BTreeMap<String, RouteObservation> = locked(&self.parts.0)
+            .paths_at(now_secs().saturating_mul(1_000))
+            .into_iter()
+            .map(|path| {
+                let route = ObservedRoute {
+                    next_hop: path.next_hop,
+                    interface: path.interface,
+                    hops: path.hops,
+                };
+                let observation = RouteObservation {
+                    route: Some(route),
+                    fast_path: FastPath::Absent,
+                };
+                (path.destination, observation)
+            })
+            .collect();
+        let sessions = locked(&self.parts.1).statuses();
+        // Fast-path sessions name only an address, so match on the host.
+        for (peer, (_, address)) in links {
+            let Some(address) = address else { continue };
+            for session in &sessions {
+                let same = session
+                    .remote
+                    .parse::<std::net::SocketAddr>()
+                    .is_ok_and(|remote| remote.ip() == address.ip());
+                let found = match session.path.as_str() {
+                    "direct" if same => FastPath::Direct,
+                    "relay" if same => FastPath::Relayed,
+                    _ => continue,
+                };
+                let entry = seen.entry(peer.to_string()).or_default();
+                if entry.fast_path != FastPath::Direct {
+                    entry.fast_path = found;
+                }
+            }
+        }
+        *locked(&self.seen) = seen;
+    }
+}
+
 #[derive(Default)]
 struct RadioAttempt {
     transfer: Option<(String, u64, u64)>,
@@ -162,6 +218,8 @@ pub(crate) struct Delivery {
     owner: u64,
     exchange: DirectoryExchange,
     catalogs: Catalogs,
+    relay: RelayHub,
+    routes: Routes,
 }
 
 impl Drop for Delivery {
@@ -179,7 +237,19 @@ impl Delivery {
         resources: Arc<Mutex<ResourceRuntime>>,
         service: &Arc<Mutex<AccessService>>,
         catalogs: CatalogParts,
+        parts: RouteParts,
     ) -> Self {
+        let routes = Routes {
+            parts,
+            seen: Arc::default(),
+        };
+        let relay = locked(service).relay_links();
+        let woken = Arc::clone(&port);
+        relay.on_wake(move || woken.wake());
+        let seen = Arc::clone(&routes.seen);
+        locked(service).set_route_probe(Arc::new(move |peer| {
+            locked(&seen).get(peer).cloned().unwrap_or_default()
+        }));
         let owner = port.attach();
         locked(&resources).managed_by_access(true);
         let seed = net_crypto::random_array::<8>().map_or(0, u64::from_be_bytes);
@@ -194,6 +264,8 @@ impl Delivery {
             owner,
             exchange: DirectoryExchange::default(),
             catalogs: Catalogs(catalogs),
+            relay,
+            routes,
         }
     }
 
@@ -207,14 +279,19 @@ impl Delivery {
     }
 
     pub(crate) fn step(&mut self) {
-        let wait = if self.engine.active() > 0 { 5 } else { 100 };
+        let wait = if self.relay.crossing() {
+            2
+        } else if self.engine.active() > 0 {
+            5
+        } else {
+            100
+        };
         let inbound = self.port.take_inbound(Duration::from_millis(wait));
         let now = self.now();
-        let links: BTreeMap<String, u64> = self
-            .port
-            .links()
-            .into_iter()
-            .map(|(peer, (generation, _))| (peer.to_string(), generation))
+        let sessions = self.port.links();
+        let links: BTreeMap<String, u64> = sessions
+            .iter()
+            .map(|(peer, (generation, _))| (peer.to_string(), *generation))
             .collect();
         self.engine.set_links(&links, now);
         let Some(service) = self.service.upgrade() else {
@@ -222,13 +299,17 @@ impl Delivery {
         };
         let mut host = Host(&service);
         for (peer, frame) in inbound {
-            self.engine
-                .receive(&peer.to_string(), &frame, &mut host, now);
+            let peer = peer.to_string();
+            self.engine.receive(&peer, &frame, &mut host, now);
         }
         let due = self
             .synced
             .is_none_or(|last| now.saturating_sub(last) >= SYNC_EVERY_MS);
         for event in self.engine.take_events() {
+            if let DeliveryEvent::Stream { peer, bytes } = &event {
+                self.relay.receive(peer, bytes);
+                continue;
+            }
             if matches!(event, DeliveryEvent::Linked(_)) {
                 self.synced = None;
             }
@@ -251,6 +332,7 @@ impl Delivery {
                 .iter()
                 .map(|(peer, id)| (peer.clone(), id.clone(), self.engine.status(peer, id)))
                 .collect();
+            self.routes.sample(&sessions);
             locked(&service).publish_delivery(self.engine.links(), progress);
             self.step_radio(&service, &entries, now);
             let engine = &mut self.engine;
@@ -260,6 +342,12 @@ impl Delivery {
                         .start(peer, TransferClass::Directory, bytes, now)
                         .ok()
                 });
+        }
+        if self.relay.crossing() {
+            self.engine.watch_paths(now);
+        }
+        for (peer, bytes) in self.relay.poll() {
+            self.engine.send_stream(&peer, bytes);
         }
         self.engine.poll(now);
         let frames = self

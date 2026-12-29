@@ -24,6 +24,9 @@ pub enum ServiceStreamMode {
     Echo,
     /// Pair two authorized streams and relay opaque frames between them.
     Relay,
+    /// Owner-approved endpoint hosted by one application and reached
+    /// through [`crate::relay`].
+    Application,
 }
 
 /// Result of joining a relay service. The first participant waits for a peer;

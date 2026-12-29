@@ -69,6 +69,7 @@ mod delivery;
 mod identities;
 mod objects;
 mod presence;
+mod relay;
 mod revocation;
 mod store;
 

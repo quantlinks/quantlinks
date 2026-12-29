@@ -26,6 +26,9 @@ use crate::transfer::{
     MAX_STORED_OBJECT_BYTES, ObjectSummary, TransferPurpose, TransferTicket, VerifiedTicket,
 };
 
+mod lanes;
+pub(crate) use lanes::{LaneWatch, join};
+
 const DATA_PROOF_DOMAIN: &[u8] = b"quantlinks.integration.data-proof.v2\0";
 /// Lifetime of one control session in seconds.
 pub const SESSION_LIFETIME_SECS: u64 = 300;
@@ -93,6 +96,10 @@ pub trait ChannelControl: Send + Sync {
     }
     /// Carrier description.
     fn carrier(&self) -> Carrier;
+    /// Round-trip time measured on this carrier.
+    fn rtt(&self) -> Option<Duration> {
+        None
+    }
 }
 
 type SharedControl = Arc<dyn ChannelControl>;
@@ -110,6 +117,16 @@ impl ChannelCloser {
     /// Ends the channel in both directions.
     pub fn close(&self) {
         self.0.shutdown();
+    }
+
+    pub(crate) fn rtt_ms(&self) -> Option<u64> {
+        self.0
+            .rtt()
+            .and_then(|rtt| u64::try_from(rtt.as_millis()).ok())
+    }
+
+    pub(crate) fn limit(&self, timeout: Option<Duration>) {
+        self.0.set_timeout(timeout);
     }
 }
 
@@ -201,6 +218,7 @@ enum NoticeFrame {
     Segment,
     Reply,
     Stream,
+    Relay,
 }
 
 const SEGMENT_DATA: u8 = 0;
@@ -216,6 +234,9 @@ fn encode_notice(frame: NoticeFrame, notice: EpochNotice) -> Result<Vec<u8>, Acc
         }
         NoticeFrame::Reply => write_frame(&mut bytes, &DataReply::Epoch { notice })?,
         NoticeFrame::Stream => write_frame(&mut bytes, &StreamFrame::Epoch { notice })?,
+        NoticeFrame::Relay => {
+            bytes = crate::relay::RelayFrame::Notice(serde_json::to_vec(&notice)?).encode();
+        }
     }
     Ok(bytes)
 }
@@ -501,7 +522,7 @@ pub fn serve_control(
     channel.set_timeout(Some(HANDSHAKE_TIMEOUT));
     let hello: ClientHello = read_frame(channel)?;
     let mut connection = ServerConnection::new(Arc::clone(service));
-    connection.set_carrier(channel.carrier());
+    connection.set_carrier(channel.carrier(), channel.closer());
     let challenge = connection.challenge(&hello)?;
     write_frame(channel, &challenge)?;
     let proof: ClientProof = read_frame(channel)?;
@@ -936,6 +957,10 @@ pub fn serve_data(channel: Channel, service: &Shared) -> Result<(), AccessError>
 enum Consumed {
     Transfer(VerifiedTicket),
     Stream(VerifiedServiceTicket),
+    Relay(
+        Box<crate::protocol::RelayLane>,
+        Result<crate::relay::hub::Lane, crate::relay::EndReason>,
+    ),
 }
 
 /// Serves a data channel, releasing `hold` once the client has spoken on it.
@@ -962,12 +987,16 @@ pub(crate) fn serve_held_data<H>(
         },
     };
     channel.set_timeout(Some(TRANSFER_TIMEOUT));
+    let (carrier, probe) = (channel.carrier(), channel.closer());
     let consumed = {
         let mut guard = lock(service)?;
         let consumed = match &proof.ticket {
             DataTicket::Transfer(ticket) => guard
                 .consume_ticket(ticket, unix_now())
                 .map(Consumed::Transfer),
+            DataTicket::Stream(ticket) if guard.is_relay_ticket(&ticket.ticket_id) => guard
+                .join_relay_lane(ticket, &carrier, probe, unix_now())
+                .map(|(lane, joined)| Consumed::Relay(Box::new(lane), joined)),
             DataTicket::Stream(ticket) => guard
                 .consume_stream_ticket(ticket, unix_now())
                 .map(Consumed::Stream),
@@ -1003,6 +1032,7 @@ pub(crate) fn serve_held_data<H>(
             let outcome = serve_stream(channel, service, ticket, &watched.cancellation);
             watched.finish(outcome)
         }
+        Consumed::Relay(lane, joined) => lanes::serve(channel, service, &lane, joined, admitted),
     }
 }
 

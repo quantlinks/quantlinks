@@ -15,6 +15,7 @@ name = "net_access_client"
 
 [dependencies]
 net-access = { package = "quantlinks-net-access", path = "../net-access", version = "1.4.1" }
+net-media = { package = "quantlinks-net-media", path = "../net-media", version = "1.4.1" }
 net-local-ipc = { package = "quantlinks-net-local-ipc", path = "../net-local-ipc", version = "1.4.1" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"

@@ -18,7 +18,7 @@ fn rules() -> Vec<CapabilityRule> {
     rules
 }
 
-fn revoke(node: &Node, app: &App) -> u64 {
+pub(super) fn revoke(node: &Node, app: &App) -> u64 {
     let AdminResponse::Snapshot { snapshot } = node.admin(AdminRequest::Snapshot) else {
         panic!("no snapshot");
     };

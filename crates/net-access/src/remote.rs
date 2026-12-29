@@ -167,6 +167,7 @@ struct QuicLink {
     exporter: [u8; 48],
     timeout: Mutex<Option<Duration>>,
     closed: tokio::sync::watch::Sender<bool>,
+    observer: noq::WeakConnectionHandle,
     _keepalive: Option<(Connection, Endpoint, Arc<Driver>)>,
 }
 
@@ -255,6 +256,9 @@ impl Drop for QuicWriter {
 }
 
 impl ChannelControl for QuicControl {
+    fn rtt(&self) -> Option<Duration> {
+        self.0.observer.upgrade()?.rtt(noq::PathId::ZERO)
+    }
     fn set_timeout(&self, timeout: Option<Duration>) {
         if let Ok(mut current) = self.0.timeout.lock() {
             *current = timeout;
@@ -282,6 +286,7 @@ fn bridge(
     keepalive: Option<(Endpoint, Arc<Driver>)>,
 ) -> Result<Channel, AccessError> {
     let link = Arc::new(QuicLink {
+        observer: connection.weak_handle(),
         _keepalive: keepalive.map(|(endpoint, driver)| (connection.clone(), endpoint, driver)),
         handle,
         exporter: exporter(connection)?,
