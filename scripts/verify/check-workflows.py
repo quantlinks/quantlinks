@@ -390,6 +390,15 @@ def main() -> int:
                 errors.append(f"scorecard.yml missing required setting/step: {needle}")
         if "pull_request:" in text:
             errors.append("scorecard.yml must not run on pull_request")
+        analysis = job_blocks(text).get("analysis", "")
+        if 'filter-scorecard-sarif.py results.sarif --output "$RUNNER_TEMP/filtered.sarif"' not in analysis:
+            errors.append(
+                "scorecard.yml must write the filtered SARIF to a fresh $RUNNER_TEMP/filtered.sarif"
+            )
+        if "sarif_file: ${{ runner.temp }}/filtered.sarif" not in analysis:
+            errors.append("scorecard.yml must upload the filtered SARIF to code scanning")
+        if "path: ${{ runner.temp }}/filtered.sarif" not in analysis:
+            errors.append("scorecard.yml must retain the filtered SARIF artifact")
 
     if errors:
         for error in errors:
