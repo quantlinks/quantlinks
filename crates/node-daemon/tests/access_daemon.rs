@@ -1081,10 +1081,7 @@ fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
         change: ChangeRequest {
             resource: peers[0].id.clone(),
             expected_revision: peers[0].revision,
-            set: BTreeMap::from([
-                ("petname".into(), json!("Alice Updated")),
-                ("verified".into(), json!(true)),
-            ]),
+            set: BTreeMap::from([("petname".into(), json!("Alice Updated"))]),
         },
         idempotency_key: None,
     })
@@ -1094,7 +1091,6 @@ fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
     assert_eq!(peer_change.revision.get(), 1);
     let contact = daemon.state().contacts_snapshot().unwrap().remove(0);
     assert_eq!(contact.petname, "Alice Updated");
-    assert!(contact.verified);
 
     assert!(matches!(
         client.request(Request::ListResources {
@@ -1291,5 +1287,88 @@ fn relay_service_bridges_two_opaque_streams() {
     assert_eq!(first.recv().unwrap(), Some(b"two-to-one".to_vec()));
     first.close().unwrap();
     assert_eq!(second.recv().unwrap(), None);
+    drop(local);
+}
+
+#[test]
+fn sensitive_radio_region_change_requires_owner_approval_and_replay_fails() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let now = now_secs();
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::RadioRead,
+                resources: vec![ResourceSelector::kind(ResourceKind::Radio)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::RadioConfigure,
+                resources: vec![ResourceSelector::kind(ResourceKind::Radio)],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(runtime.service_key().unwrap()),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+    let Response::Resources { resources, .. } = client.request(Request::ListResources {
+        kind: ResourceKind::Radio,
+    }) else {
+        panic!("radios")
+    };
+    let radio = resources.into_iter().next().unwrap();
+    let change = ChangeRequest {
+        resource: radio.id.clone(),
+        expected_revision: radio.revision,
+        set: BTreeMap::from([("region_preset".into(), json!("eu868"))]),
+    };
+    assert!(matches!(
+        client.request(Request::ApplyChange {
+            change: change.clone(),
+            idempotency_key: None
+        }),
+        Response::Error {
+            code: ErrorCode::ApprovalRequired
+        }
+    ));
+    let Response::ApprovalRequired { pending } =
+        client.request(Request::RequestOperationApproval {
+            change: change.clone(),
+        })
+    else {
+        panic!("approval required")
+    };
+    let approval = net_access::OperationApproval::create(&owner, &pending).unwrap();
+    runtime.approve_operation(approval.clone(), now).unwrap();
+    assert!(matches!(
+        client.request(Request::GetOperationApproval { id: pending.id }),
+        Response::OperationApproval { approval: Some(_) }
+    ));
+    assert!(matches!(
+        client.request(Request::ApplyChangeApproved {
+            change: change.clone(),
+            idempotency_key: None,
+            approval: approval.clone(),
+        }),
+        Response::Change { .. }
+    ));
+    assert!(matches!(
+        client.request(Request::ApplyChangeApproved {
+            change,
+            idempotency_key: None,
+            approval,
+        }),
+        Response::Error { .. }
+    ));
     drop(local);
 }

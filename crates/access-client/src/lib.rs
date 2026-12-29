@@ -236,6 +236,7 @@ fn error_for_code(code: net_access::ErrorCode) -> AccessError {
         net_access::ErrorCode::BindingMismatch => AccessError::BindingMismatch,
         net_access::ErrorCode::Invalid => AccessError::Invalid("request rejected".into()),
         net_access::ErrorCode::Conflict => AccessError::Conflict,
+        net_access::ErrorCode::ApprovalRequired => AccessError::ApprovalRequired,
         net_access::ErrorCode::Internal => AccessError::Crypto("server failure".into()),
     }
 }

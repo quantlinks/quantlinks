@@ -139,6 +139,24 @@ fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminRes
                 message: String::from("service key state is unavailable"),
             },
         },
+        AdminRequest::ListPendingOperations => match runtime.pending_operations(now) {
+            Ok(pending) => AdminResponse::PendingOperations { pending },
+            Err(error) => AdminResponse::Error {
+                code: error_code(&error),
+                message: String::from("pending operations are unavailable"),
+            },
+        },
+        AdminRequest::SubmitOperationApproval { approval } => {
+            match runtime.approve_operation(approval, now) {
+                Ok(()) => AdminResponse::Accepted {
+                    detail: String::from("operation approval installed"),
+                },
+                Err(error) => AdminResponse::Error {
+                    code: error_code(&error),
+                    message: String::from("operation approval was rejected"),
+                },
+            }
+        }
         AdminRequest::PublishDeviceDirectory { mailbox, directory } => {
             match runtime.publish_device_directory(&mailbox, &directory) {
                 Ok(version) => AdminResponse::Accepted {

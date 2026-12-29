@@ -35,8 +35,9 @@ use std::path::{Path, PathBuf};
 
 use net_access::{
     AccessError, AdminRequest, AdminResponse, CapabilityRule, DeviceDirectory, DeviceEntry,
-    EncryptionKeyPair, GrantId, IntegrationCapability, KeyPair, PairingInvitation, PublicKey,
-    ResourceId, ResourceKind, ResourceSelector, RevocationEpoch, ServiceEnrollment,
+    EncryptionKeyPair, GrantId, IntegrationCapability, KeyPair, OperationApproval,
+    PairingInvitation, PublicKey, ResourceId, ResourceKind, ResourceSelector, RevocationEpoch,
+    ServiceEnrollment,
 };
 use net_keystore::{FileOsStore, KeyClass, KeyStore, SecretBytes, UnlockPolicy};
 use net_local_ipc::{LocalConnection, LocalEndpoint};
@@ -805,6 +806,51 @@ pub fn remote_status(state_dir: &Path) -> Result<String, CliError> {
     }
 }
 
+/// Lists pending sensitive operations awaiting owner presence.
+///
+/// # Errors
+///
+/// Returns local IPC or response failure.
+pub fn pending_operations(state_dir: &Path) -> Result<String, CliError> {
+    match admin_call(state_dir, &AdminRequest::ListPendingOperations)? {
+        AdminResponse::PendingOperations { pending } => Ok(serde_json::to_string_pretty(&pending)?),
+        AdminResponse::Error { message, .. } => Err(CliError(message)),
+        other => Err(CliError::from(format!("unexpected response: {other:?}"))),
+    }
+}
+
+/// Signs and submits one pending operation approval.
+///
+/// # Errors
+///
+/// Returns keystore, signing, lookup, or local IPC failure.
+pub fn approve_operation(
+    state_dir: &Path,
+    passphrase_file: &Path,
+    id_hex: &str,
+) -> Result<String, CliError> {
+    let id_vec = decode_hex(id_hex)?;
+    let id: [u8; 24] = id_vec
+        .try_into()
+        .map_err(|_| CliError::from("operation id must be 24 bytes of hex"))?;
+    let (owner, _) = unlock_owner(state_dir, passphrase_file)?;
+    let pending = match admin_call(state_dir, &AdminRequest::ListPendingOperations)? {
+        AdminResponse::PendingOperations { pending } => pending,
+        other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
+    };
+    let request = pending
+        .into_iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| CliError::from("pending operation not found"))?;
+    let approval = OperationApproval::create(&owner, &request)?;
+    let text = accepted(admin_call(
+        state_dir,
+        &AdminRequest::SubmitOperationApproval { approval },
+    )?)?;
+    emit_public(&text);
+    Ok(text)
+}
+
 /// Runs a parsed CLI command.
 ///
 /// # Errors
@@ -878,6 +924,17 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "pending" => pending(&state_dir),
         "invitations" => invitations(&state_dir),
         "services" => services(&state_dir),
+        "pending-operations" => pending_operations(&state_dir),
+        "approve-operation" => {
+            drop(approve_operation(
+                &state_dir,
+                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                positional
+                    .first()
+                    .ok_or_else(|| CliError::from("approve-operation requires an id"))?,
+            )?);
+            Ok(String::new())
+        }
         "directory-create" => {
             directory_create(
                 positional.first().map(Path::new).ok_or_else(|| {

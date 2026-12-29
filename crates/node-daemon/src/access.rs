@@ -1216,6 +1216,40 @@ impl AccessRuntime {
         })
     }
 
+    /// Lists pending operations requiring owner presence.
+    ///
+    /// # Errors
+    ///
+    /// Returns a lock error if the service mutex is poisoned.
+    pub fn pending_operations(
+        &self,
+        now: u64,
+    ) -> Result<Vec<net_access::PendingApproval>, AccessError> {
+        Ok(self
+            .service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+            .pending_approvals(now))
+    }
+
+    /// Installs an owner-signed operation approval.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, field binding, expiry, or lock failure.
+    pub fn approve_operation(
+        &self,
+        approval: net_access::OperationApproval,
+        now: u64,
+    ) -> Result<(), AccessError> {
+        self.service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+            .install_operation_approval(approval, now)?;
+        self.audit("operation.approve", "owner", "success", "")?;
+        Ok(())
+    }
+
     /// Publishes a signed device directory through the local owner endpoint
     /// after verifying its identity signature and monotonic version.
     ///

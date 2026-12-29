@@ -70,6 +70,13 @@ pub enum AdminRequest {
     },
     /// List enrolled service mailboxes and public encryption keys.
     ListServices,
+    /// List pending owner-presence operations.
+    ListPendingOperations,
+    /// Submit an owner-signed operation approval.
+    SubmitOperationApproval {
+        /// Owner-signed approval.
+        approval: crate::OperationApproval,
+    },
     /// Publish a signed personal device directory.
     PublishDeviceDirectory {
         /// Personal identity mailbox.
@@ -124,6 +131,11 @@ pub enum AdminResponse {
         enabled: bool,
         /// Bound address text, when enabled.
         listen: Option<String>,
+    },
+    /// Pending owner-presence operations.
+    PendingOperations {
+        /// Pending operations.
+        pending: Vec<crate::PendingApproval>,
     },
     /// Enrolled node service mailboxes.
     Services {

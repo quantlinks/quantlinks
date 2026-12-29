@@ -73,8 +73,8 @@ pub use pairing::{
 };
 pub use protocol::{
     AccessService, AccessSnapshot, ClientHello, ClientProof, Connection, ErrorCode, Handshake,
-    PublishedDirectory, RegisteredService, Request, Response, ServerChallenge, ServerConnection,
-    Welcome, read_frame, write_frame,
+    OperationApproval, PendingApproval, PublishedDirectory, RegisteredService, Request, Response,
+    ServerChallenge, ServerConnection, Welcome, read_frame, write_frame,
 };
 pub use resource::{
     ChangeOutcome, ChangeRequest, ResourceEvent, ResourceProvider, ResourceRecordState,

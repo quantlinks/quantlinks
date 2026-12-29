@@ -214,6 +214,7 @@ fn data_error(code: crate::ErrorCode) -> AccessError {
         crate::ErrorCode::BindingMismatch => AccessError::BindingMismatch,
         crate::ErrorCode::Invalid => AccessError::Invalid("data request rejected".into()),
         crate::ErrorCode::Conflict => AccessError::Conflict,
+        crate::ErrorCode::ApprovalRequired => AccessError::ApprovalRequired,
         crate::ErrorCode::Internal => AccessError::Crypto("remote data failure".into()),
     }
 }
