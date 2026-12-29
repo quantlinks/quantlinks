@@ -246,7 +246,7 @@ fn handshake_authorizes_lists_changes_and_secrets() {
             value: b"write-only".to_vec(),
         },
     );
-    assert_eq!(secret, Response::SecretSet { length: 10 });
+    assert_eq!(secret, Response::WriteOnlySet { length: 10 });
     drop(handle);
 }
 

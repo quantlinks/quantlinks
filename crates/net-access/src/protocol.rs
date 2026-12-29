@@ -347,7 +347,8 @@ pub enum Response {
         outcome: ChangeOutcome,
     },
     /// Secret write metadata.
-    SecretSet {
+    #[serde(rename = "secret-set")]
+    WriteOnlySet {
         /// Non-secret length acknowledgement.
         length: usize,
     },
@@ -1302,7 +1303,7 @@ impl AccessService {
                 resource,
                 field,
                 value,
-            } => self.set_secret(connection, &resource, &field, value, now),
+            } => self.store_write_only(connection, &resource, &field, value, now),
             Request::Watch { kind, after } => self.watch(connection, kind, after, now),
             Request::ListObjects { mailbox } => self.list_objects(connection, &mailbox, now),
             Request::RequestOperationApproval { change } => {
@@ -1895,7 +1896,7 @@ impl AccessService {
         self.apply_with_intent(connection, change, scope)
     }
 
-    fn set_secret(
+    fn store_write_only(
         &mut self,
         connection: &Connection,
         resource: &ResourceId,
@@ -1917,10 +1918,10 @@ impl AccessService {
             now,
         )?;
         let length = match self.provider.as_mut() {
-            Some(provider) => provider.set_secret(resource, field, value)?,
-            None => self.resources.set_secret(resource, field, value)?,
+            Some(provider) => provider.store_write_only(resource, field, value)?,
+            None => self.resources.store_write_only(resource, field, value)?,
         };
-        Ok(Response::SecretSet { length })
+        Ok(Response::WriteOnlySet { length })
     }
 
     fn watch(
