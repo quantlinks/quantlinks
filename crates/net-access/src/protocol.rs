@@ -33,6 +33,8 @@ pub const CAP_DELIVERY: &str = "delivery";
 pub const CAP_IDENTITIES: &str = "identities";
 /// Capability for typed pending operations and owner decisions.
 pub const CAP_APPROVALS: &str = "approvals";
+/// Application relay endpoints and path reporting.
+pub const CAP_RELAY: &str = "application-relay";
 /// Signed epoch notices on sessions and epoch watching. Clients opt in
 /// through [`Handshake::guarded`].
 pub const CAP_EPOCH: &str = "revocation-epoch";
@@ -44,6 +46,7 @@ pub const CAPABILITIES: &[&str] = &[
     CAP_DELIVERY,
     CAP_EPOCH,
     CAP_IDENTITIES,
+    CAP_RELAY,
     CAP_STREAMING_UPLOAD,
 ];
 const MAX_OFFERED_CAPABILITIES: usize = 64;
@@ -56,6 +59,8 @@ pub use identities::{DirectoryEntry, IdentityRecord};
 mod ingress;
 mod persist;
 pub use ingress::{DeliveryRecord, DeliveryReport, RouteLimit};
+mod relays;
+pub(crate) use relays::{RelayLane, end_reason};
 mod transfers;
 pub use persist::{ChangeIntent, LegacyState, OutboxEntry, QuotaRecord};
 /// Maximum encoded control frame. Bulk bytes never use this protocol.
@@ -122,6 +127,7 @@ impl From<&AccessError> for ErrorCode {
             AccessError::Invalid(_) => Self::Invalid,
             AccessError::Conflict => Self::Conflict,
             AccessError::ApprovalRequired => Self::ApprovalRequired,
+            AccessError::Relay(_) => Self::Conflict,
             AccessError::Crypto(_)
             | AccessError::Encoding(_)
             | AccessError::Transport(_)
@@ -252,6 +258,11 @@ pub enum Request {
     CancelOperation {
         /// Operation identifier.
         id: String,
+    },
+    /// Application relay control.
+    Relay {
+        /// The operation.
+        request: crate::relay::RelayRequest,
     },
     /// List recent operations requested under this grant.
     ListOperations,
@@ -420,6 +431,11 @@ pub enum Response {
         /// Newest directory known and any newer advertised pointer.
         record: Box<IdentityRecord>,
     },
+    /// Outcome of an application relay operation.
+    Relay {
+        /// The outcome.
+        reply: Box<crate::relay::RelayReply>,
+    },
     /// Session closed.
     Closed,
     /// Signed revocation state. A revoked grant receives only this response.
@@ -446,6 +462,7 @@ impl Request {
             | Self::GetOperation { .. }
             | Self::CancelOperation { .. }
             | Self::ListOperations => Some(CAP_APPROVALS),
+            Self::Relay { .. } => Some(CAP_RELAY),
             Self::WatchEpoch { .. } => Some(CAP_EPOCH),
             _ => None,
         }
@@ -541,6 +558,7 @@ pub struct Connection {
     closed: bool,
     capabilities: Vec<String>,
     carrier: Option<crate::channel::Carrier>,
+    probe: Option<crate::channel::ChannelCloser>,
 }
 
 impl Connection {
@@ -589,6 +607,7 @@ pub struct AccessService {
     epochs: epochs::Epochs,
     remote_directories: identities::Remote,
     approvals: approvals::Approvals,
+    relays: relays::Relays,
 }
 
 impl AccessService {
@@ -636,6 +655,7 @@ impl AccessService {
         objects: ObjectStore,
     ) -> Result<Self, AccessError> {
         Ok(Self {
+            relays: relays::Relays::new(&server),
             authority: SessionAuthority::new(owner.clone()),
             owner,
             server,
@@ -748,6 +768,7 @@ impl AccessService {
             directories.insert(published.mailbox, published.directory);
         }
         Ok(Self {
+            relays: relays::Relays::new(&server),
             authority,
             owner,
             server,
@@ -981,7 +1002,13 @@ impl AccessService {
     /// Returns the registered mode for a service identifier.
     #[must_use]
     pub fn service_mode(&self, service_id: &str) -> Option<ServiceStreamMode> {
-        self.services.get(service_id).map(|service| service.mode)
+        self.services
+            .get(service_id)
+            .map(|service| service.mode)
+            .or_else(|| {
+                self.relay_reserved(service_id)
+                    .then_some(ServiceStreamMode::Application)
+            })
     }
 
     /// Joins a relay service. The first caller waits for a peer; the second
@@ -1130,6 +1157,7 @@ impl AccessService {
                 closed: false,
                 capabilities: challenge.capabilities.clone(),
                 carrier: None,
+                probe: None,
             },
             Welcome {
                 session_id: session.id,
@@ -1218,6 +1246,7 @@ impl AccessService {
             Request::GetOperation { id } => self.operation_status(connection, &id, false, now),
             Request::CancelOperation { id } => self.operation_status(connection, &id, true, now),
             Request::ListOperations => self.list_operations(connection, now),
+            Request::Relay { request: inner } => self.relay_request(connection, inner, now),
             Request::PublishDirectory { mailbox, directory } => {
                 self.publish_directory(connection, &mailbox, &directory, now)
             }
@@ -1331,6 +1360,12 @@ impl AccessService {
             &resource,
             now,
         )?;
+        if mode == ServiceStreamMode::Application {
+            return Err(AccessError::ApprovalRequired);
+        }
+        if self.relay_reserved(service_id) {
+            return Err(AccessError::Conflict);
+        }
         let owner = grant.body.subject.clone();
         if let Some(existing) = self.services.get(service_id) {
             if existing.owner != owner || existing.mode != mode {
@@ -2047,6 +2082,7 @@ pub struct ServerConnection {
     pub(crate) service: Arc<Mutex<AccessService>>,
     connection: Option<Connection>,
     carrier: Option<crate::channel::Carrier>,
+    probe: Option<crate::channel::ChannelCloser>,
 }
 
 impl Drop for ServerConnection {
@@ -2069,11 +2105,17 @@ impl ServerConnection {
             service,
             connection: None,
             carrier: None,
+            probe: None,
         }
     }
 
-    pub(crate) fn set_carrier(&mut self, carrier: crate::channel::Carrier) {
+    pub(crate) fn set_carrier(
+        &mut self,
+        carrier: crate::channel::Carrier,
+        probe: crate::channel::ChannelCloser,
+    ) {
         self.carrier = Some(carrier);
+        self.probe = Some(probe);
     }
 
     /// Produces the server challenge after checking the client hello
@@ -2102,6 +2144,7 @@ impl ServerConnection {
         let (mut connection, welcome) =
             lock_service(&self.service)?.open(hello, challenge, proof, now, lifetime, None)?;
         connection.carrier.clone_from(&self.carrier);
+        connection.probe.clone_from(&self.probe);
         self.connection = Some(connection);
         Ok(welcome)
     }
@@ -2130,6 +2173,7 @@ impl ServerConnection {
             Some(exporter),
         )?;
         connection.carrier.clone_from(&self.carrier);
+        connection.probe.clone_from(&self.probe);
         self.connection = Some(connection);
         Ok(welcome)
     }

@@ -144,6 +144,11 @@ impl AccessPort {
         }
     }
 
+    pub(crate) fn wake(&self) {
+        drop(self.lock());
+        self.ready.notify_one();
+    }
+
     pub(crate) fn take_inbound(&self, wait: Duration) -> Vec<(EndpointId, Vec<u8>)> {
         let mut queues = self.lock();
         if queues.inbound.is_empty() && !wait.is_zero() {

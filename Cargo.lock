@@ -3233,6 +3233,7 @@ dependencies = [
  "quantlinks-net-access",
  "quantlinks-net-crypto",
  "quantlinks-net-local-ipc",
+ "quantlinks-net-media",
  "serde",
  "serde_json",
 ]

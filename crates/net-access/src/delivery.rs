@@ -821,6 +821,13 @@ impl DeliveryEngine {
         Ok(id)
     }
 
+    /// Samples round-trip times more often while streams depend on them.
+    pub fn watch_paths(&mut self, now: u64) {
+        for state in self.peers.values_mut() {
+            state.ping_at = state.ping_at.min(now + PING_INTERVAL_MS / 2);
+        }
+    }
+
     /// Queues one unreliable stream frame.
     pub fn send_stream(&mut self, peer: &str, bytes: Vec<u8>) -> bool {
         if bytes.is_empty() || bytes.len() > MAX_ENVELOPE_BYTES - 5 || !self.is_linked(peer) {

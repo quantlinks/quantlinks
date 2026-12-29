@@ -103,7 +103,7 @@ impl EpochGuard for Recorder {
     }
 }
 
-fn guard(grant: &Grant) -> Guard {
+pub(crate) fn guard(grant: &Grant) -> Guard {
     Guard(Arc::new(Recorder {
         owner: grant.body.issuer.clone(),
         grant: grant.id().unwrap(),

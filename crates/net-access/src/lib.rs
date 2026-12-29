@@ -81,6 +81,7 @@ pub mod owner;
 pub mod pairing;
 pub mod presence;
 pub mod protocol;
+pub mod relay;
 pub mod remote;
 pub mod resource;
 pub mod session;

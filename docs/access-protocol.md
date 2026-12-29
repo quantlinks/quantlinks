@@ -99,7 +99,7 @@ Each payload is `QLA2`, a kind byte, and fixed big-endian fields:
 | 8 | Done | id |
 | 9 | Refuse | id, u8 reason |
 | 10 | Unknown | id |
-| 11 | Stream | opaque bytes |
+| 11 | Stream | opaque bytes, used by application relay |
 
 Segments hold 1180 bytes; only the last may be shorter. Classes are object
 (1), directory (2), and control (3). An object transfer id is the first 16
@@ -258,6 +258,107 @@ restart, so a captured decision cannot be reused afterwards.
 
 `remote-enable` and `remote-disable` are owner-signed commands.
 
+## Application relay and path reporting
+
+`quantlinks-access relay-set FILE` approves application endpoints with an
+owner-signed command. `endpoints` lists `service_id`, `host` (the key
+identifier of the hosting application), `kind`, optional `limits`, and
+`shared`. `peers` lists the mesh nodes streams may be exchanged with. Both
+nodes must list each other, and the endpoint must be `shared`.
+
+| Kind | Clients | Frame | Window | Idle | Window ceiling | Idle ceiling |
+| --- | --- | --- | --- | --- | --- | --- |
+| `generic` | 8 | 16 KiB | 256 KiB | 120 s | 1 MiB | 3600 s |
+| `messages` | 16 | 8 KiB | 64 KiB | 600 s | 256 KiB | 3600 s |
+| `control` | 4 | 4 KiB | 64 KiB | 60 s | 128 KiB | 600 s |
+| `live-media` | 8 | 8 KiB | 128 KiB | 30 s | 512 KiB | 120 s |
+
+An endpoint serves 1 to 64 clients with frames of 2 to 64 KiB, at most half
+the window, windows from 64 KiB, and lifetimes up to one day. A node carries
+64 streams, 16 per grant, and 16 per peer. Establishment has 15 seconds.
+
+Clients that negotiated `application-relay` send the `relay` method with an
+`op`. `host`, `accept`, and `decline` need `service-register` and the approved
+host key on `service:ID`. `open` and `probe` need `service-read` on
+`service:ID`, or on `service:ID@NODE` for another node. `list` shows the
+endpoints the caller may use. `host`, `accept`, and `open` return a single-use
+service ticket for a data channel. A refusal the node can explain is a
+`relay` reply of result `refused`. Streams are never stored for later.
+
+### Relay frames
+
+After the data handshake each frame is a u32 big-endian length, which counts
+the tag, then a tag byte and a nonempty body.
+
+| Tag | Name | Body |
+| --- | --- | --- |
+| 1 | Data | opaque bytes |
+| 2 | Credit | u32 above zero |
+| 3 | End | u8 reason |
+| 4 | Ready | JSON |
+| 5 | Path | JSON |
+| 6 | Listening | JSON |
+| 7 | Incoming | JSON |
+| 8 | Notice | signed epoch notice |
+| 9 | Call | JSON, between nodes only |
+
+Reasons count from zero: `closed`, `unavailable`, `busy`, `declined`,
+`timed-out`, `idle`, `expired`, `disconnected`, `revoked`, `withdrawn`,
+`violation`, `no-path`, `unsuitable`, `path-lost`. Applications send Data,
+Credit, `closed`, and, from a host, `declined`. Other reasons from an
+application become `disconnected`.
+
+Each data frame costs its length in credit, at least 512. The receiver returns
+credit once the application takes the data. Exceeding the window or returning
+too much ends the stream. `closed` delivers queued data first; every other end
+discards it. The node re-checks authorization for every frame. On mesh links
+streams take turns one segment at a time.
+
+### End-to-end protection
+
+Handshake messages travel in data frames behind a byte that is 1 while more
+follows and 0 on the last part. Each message, at most 24 KiB, is an ML-DSA-87
+signature followed by compact JSON.
+
+1. The caller signs `quantlinks.access.relay-hello.v1`, a zero byte, and JSON
+   `terms`, `caller`, `ephemeral`, `fresh`. `terms` holds `version` (1),
+   `call`, `service_id`, `kind`, `limits`, and `host`. `ephemeral` is a fresh
+   ML-KEM-1024 key.
+2. The host checks the terms against `Ready` and answers with JSON `host`,
+   `encapsulated`, signed under `quantlinks.access.relay-reply.v1`, a zero
+   byte, and the SHA-384 of the first message.
+3. The transcript is SHA-384 of that context and the second message.
+   HKDF-SHA-384 with the transcript as salt and `quantlinks.access.relay.v1/`
+   plus `caller`, `host`, or `export` yields three 32-byte keys.
+4. Records seal one type byte (0 confirm, 1 data, 2 close) with AES-256-GCM.
+   Associated data is `quantlinks.access.relay-record.v1`, a zero byte, the
+   transcript, and the u64 position. The caller confirms first, then the host.
+
+An end that reports `closed` without an authenticated close record counts as
+disconnected. A caller that pins no host key trusts the node to name it.
+
+Between nodes relay frames fill the Stream kind: a 16-byte id, a type, and
+either `1 u32 sequence` with up to 1200 bytes, `2 u32 next, u64 bitmap`,
+`3` liveness, or `4 u8 reason`.
+
+### Path reports
+
+A report lists legs of kind `application-data`, `headless-relay`, or `mesh`.
+Scope, relays, unknown hops, usability, total time, and bottleneck are derived
+from those legs, and receivers reject a summary that contradicts them.
+`fast_path` states what the daemon observed for the peer's host; streams
+themselves always use mesh-link sessions.
+
+`requires` may set `max_rtt_ms`, `widest`, `max_relays`, `known_hops`,
+`direct_fast_path`, and `end_on_degrade`. An unmeasured leg fails a time
+limit. Later changes, including time changes of half and at least 50 ms, are
+sent as Path frames. With `end_on_degrade` a change that fails the
+requirements ends the stream.
+
+`LiveMedia` in the SDK carries `net-media` frames, keyed from the exported
+secret, over a `live-media` stream. The sender drops a frame before sealing
+when credit does not arrive in time.
+
 ## Current integration status
 
 The integration path is implemented end to end for files, recorded media
@@ -288,7 +389,8 @@ ranges, resources, pairing, and revocation:
 - `quantlinks-access-client` exposes the typed client SDK and verifies/opens
   objects before atomically saving to an application-chosen path.
 
-Interactive services and live media streams are not part of this
-implementation; their eventual stream semantics must not weaken the file and
-recorded-media guarantees above. Desktop owner UI surfaces call the same
+- Interactive application streams and live media cross the same nodes under
+  the relay rules above and leave file and recorded-media guarantees intact.
+
+Desktop owner UI surfaces call the same
 owner-CLI/admin records; they must never receive owner private keys.

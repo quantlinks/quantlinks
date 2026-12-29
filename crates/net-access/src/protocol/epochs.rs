@@ -45,6 +45,7 @@ pub(super) struct Epochs {
 
 impl AccessService {
     fn epochs_changed(&mut self) {
+        self.relay_revoked();
         let authority = &self.authority;
         let ended: Vec<u64> = self
             .epochs

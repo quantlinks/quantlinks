@@ -3511,6 +3511,10 @@ fn daemon_current_time_ms(state: &DaemonState) -> Result<u64, ApiError> {
 }
 
 impl DaemonState {
+    pub(crate) fn access_routes(&self) -> crate::access_delivery::RouteParts {
+        (Arc::clone(&self.mesh), Arc::clone(&self.fastpath))
+    }
+
     pub(crate) fn access_catalogs(&self) -> crate::access_delivery::CatalogParts {
         // Seed the service descriptors that directory pointers sit beside.
         drop(self.local_service_catalog(net_access::channel::unix_now().saturating_mul(1_000)));

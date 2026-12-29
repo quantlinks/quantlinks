@@ -18,7 +18,7 @@ use super::{CliError, admin_call, commands, now_secs, unlock_owner};
 const SIGNED: [&str; 2] = ["state-dir", "passphrase-file"];
 const MIN_PREFIX: usize = 16;
 
-pub(super) const USAGE: &str = "Owner approvals\n  pending-operations                       exact values awaiting review\n  approve-operation <id> --digest REVIEWED --passphrase-file FILE\n  deny-operation <id> --digest REVIEWED --passphrase-file FILE\n  presence-set <policy.json> --passphrase-file FILE   {enrollment, grant_requests, invitation_requests}\n  remote-enable <addr> --passphrase-file FILE\n  remote-disable --passphrase-file FILE\n";
+pub(super) const USAGE: &str = "Owner approvals and relay policy\n  pending-operations                       exact values awaiting review\n  approve-operation <id> --digest REVIEWED --passphrase-file FILE\n  deny-operation <id> --digest REVIEWED --passphrase-file FILE\n  presence-set <policy.json> --passphrase-file FILE   {enrollment, grant_requests, invitation_requests}\n  relay-set <policy.json> --passphrase-file FILE      {endpoints, peers}\n  remote-enable <addr> --passphrase-file FILE\n  remote-disable --passphrase-file FILE\n";
 
 pub(super) fn run(command: &str, raw: &[String]) -> Option<Result<String, CliError>> {
     Some(match command {
@@ -32,6 +32,11 @@ pub(super) fn run(command: &str, raw: &[String]) -> Option<Result<String, CliErr
         "presence-set" => Args::parse(raw, 1, &SIGNED, &[]).and_then(|args| {
             let policy: PresencePolicy = read_json!(args.arg())?;
             send(&args, OwnerCommand::SetPresence { policy })
+        }),
+        "relay-set" => Args::parse(raw, 1, &SIGNED, &[]).and_then(|args| {
+            let policy: net_access::relay::RelayPolicy = read_json!(args.arg())?;
+            policy.validate()?;
+            send(&args, OwnerCommand::SetRelay { policy })
         }),
         "remote-enable" => Args::parse(raw, 1, &SIGNED, &[]).and_then(|args| {
             args.arg()
