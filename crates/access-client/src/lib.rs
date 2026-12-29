@@ -5,6 +5,14 @@
 
 #![deny(missing_docs)]
 #![allow(
+    clippy::similar_names,
+    clippy::if_not_else,
+    clippy::map_unwrap_or,
+    clippy::match_same_arms,
+    clippy::single_match_else,
+    clippy::needless_borrows_for_generic_args,
+    clippy::integer_division,
+    clippy::redundant_pub_crate,
     clippy::arbitrary_source_item_ordering,
     clippy::exhaustive_enums,
     clippy::exhaustive_structs,
@@ -50,16 +58,20 @@ use net_access::local::LocalControlClient;
 use net_access::remote::{RemoteControlClient, RemotePairingClient};
 use net_access::{
     AccessError, ChangeOutcome, ChangeRequest, ContentMode, DeviceDirectory, EncryptionKeyPair,
-    Grant, Handshake, KeyPair, ObjectDocument, ObjectId, ObjectMetadata, OpenedObject,
-    PairingClientRequest, PairingClientResponse, PairingInvitation, PairingRequest, PendingPairing,
-    PublicKey, Recipient, Request, ResourceId, ResourceKind, ResourceRevision, ResourceSnapshot,
-    Response, RevocationEpoch, ServiceObjectDelivery, TransferTicket,
+    Grant, KeyPair, ObjectDocument, ObjectId, ObjectMetadata, OpenedObject, PairingClientRequest,
+    PairingClientResponse, PairingInvitation, PairingRequest, PendingPairing, PublicKey, Recipient,
+    Request, ResourceId, ResourceKind, ResourceRevision, ResourceSnapshot, Response,
+    RevocationEpoch, ServiceObjectDelivery, TransferTicket,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint};
 use serde_json::Value;
 
+mod connect;
 mod objects;
+mod state;
+pub use connect::{Endpoint, ReconnectingClient};
 pub use objects::{CANCELLED, DownloadProgress, ObjectReader};
+pub use state::{AccessClientState, RevocationTracker};
 
 /// Public client connection to a quantlinks integration service.
 ///
@@ -78,19 +90,32 @@ struct Link {
     server: PublicKey,
     /// Local data channel received with the latest ticket response.
     pending: Option<([u8; 24], Channel)>,
+    tracker: RevocationTracker,
+    _watcher: connect::Watcher,
 }
 
 impl Link {
-    fn new(grant: &Grant, application: KeyPair) -> Self {
-        Self {
+    fn new(
+        endpoint: Endpoint,
+        grant: &Grant,
+        application: KeyPair,
+        tracker: RevocationTracker,
+    ) -> Result<Self, AccessError> {
+        Ok(Self {
             server: grant
                 .body
                 .server
                 .clone()
                 .unwrap_or_else(|| grant.body.issuer.clone()),
+            _watcher: connect::Watcher::start(endpoint, grant, &application, &tracker)?,
+            tracker,
             application,
             pending: None,
-        }
+        })
+    }
+
+    fn guard(&self, channel: Channel) -> Channel {
+        channel.guarded(self.tracker.guard())
     }
 }
 
@@ -127,6 +152,12 @@ impl AccessClient {
         self.session().capabilities()
     }
 
+    /// Durable revocation state enforced for this connection.
+    #[must_use]
+    pub fn revocations(&self) -> &RevocationTracker {
+        &self.link().tracker
+    }
+
     /// Pinned service key that signs tickets and service deliveries.
     #[must_use]
     pub fn server_key(&self) -> &PublicKey {
@@ -136,7 +167,7 @@ impl AccessClient {
     fn channel(&mut self, ticket_id: [u8; 24]) -> Result<Channel, AccessError> {
         match self {
             Self::Local(client) => client.take_channel(ticket_id),
-            Self::Remote(client) => client.inner.dialer().data(),
+            Self::Remote(client) => Ok(client.link.guard(client.inner.dialer().data()?)),
         }
     }
 
@@ -234,11 +265,9 @@ impl AccessClient {
         else {
             return Err(unexpected());
         };
-        ServiceStream::open(
-            self.channel(ticket.ticket_id)?,
-            &ticket,
-            &self.link().application,
-        )
+        let channel = self.channel(ticket.ticket_id)?;
+        ServiceStream::open(channel, &ticket, &self.link().application)
+            .map_err(|error| self.explain(error))
     }
 
     fn ticket(&mut self, request: Request) -> Result<(TransferTicket, Channel), AccessError> {
@@ -281,7 +310,26 @@ impl AccessClient {
         {
             return Err(AccessError::Authentication);
         }
-        net_access::channel::read_transfer(channel, &ticket, &self.link().application, progress)
+        let result = net_access::channel::read_transfer(
+            channel,
+            &ticket,
+            &self.link().application,
+            progress,
+        );
+        result.map_err(|error| self.explain(error))
+    }
+
+    /// Asks the service whether revocation caused a lost data channel.
+    fn explain(&mut self, error: AccessError) -> AccessError {
+        if !matches!(error, AccessError::Transport(_)) {
+            return error;
+        }
+        match self.revocation_epoch() {
+            Err(AccessError::Transport(_) | AccessError::Expired) | Ok(_) => {
+                self.revocations().refresh().err().unwrap_or(error)
+            }
+            Err(reason) => reason,
+        }
     }
 
     /// Downloads the bytes named by the most recently issued ticket.
@@ -290,6 +338,7 @@ impl AccessClient {
             Self::Local(client) => client.download_ticket(ticket),
             Self::Remote(client) => client.download_ticket(ticket),
         }
+        .map_err(|error| self.explain(error))
     }
 }
 
@@ -333,11 +382,18 @@ impl LocalAccessClient {
         control_path: &Path,
         grant: &Grant,
         application: KeyPair,
+        state: &AccessClientState,
     ) -> Result<Self, AccessError> {
-        let handshake = Handshake::new(grant.id()?, &application.public_key())?;
+        let tracker = state.tracker_for(grant)?;
+        let handshake = connect::handshake(grant, &application, &tracker)?;
         Ok(Self {
             inner: LocalControlClient::connect(control_path, grant, &application, &handshake)?,
-            link: Link::new(grant, application),
+            link: Link::new(
+                Endpoint::Local(control_path.to_path_buf()),
+                grant,
+                application,
+                tracker,
+            )?,
         })
     }
 
@@ -356,7 +412,7 @@ impl LocalAccessClient {
 
     fn take_channel(&mut self, ticket_id: [u8; 24]) -> Result<Channel, AccessError> {
         match self.link.pending.take() {
-            Some((id, channel)) if id == ticket_id => Ok(channel),
+            Some((id, channel)) if id == ticket_id => Ok(self.link.guard(channel)),
             _ => Err(AccessError::Invalid(
                 "no data channel for this ticket".into(),
             )),
@@ -393,16 +449,29 @@ impl RemoteAccessClient {
         certificate_der: &[u8],
         grant: &Grant,
         application: KeyPair,
+        state: &AccessClientState,
     ) -> Result<Self, AccessError> {
+        let tracker = state.tracker_for(grant)?;
+        let handshake = connect::handshake(grant, &application, &tracker)?;
         Ok(Self {
-            inner: RemoteControlClient::connect(
+            inner: RemoteControlClient::connect_with(
                 address,
                 server_name,
                 certificate_der,
                 grant,
                 &application,
+                &handshake,
             )?,
-            link: Link::new(grant, application),
+            link: Link::new(
+                Endpoint::Remote {
+                    address,
+                    server_name: server_name.to_owned(),
+                    certificate_der: certificate_der.to_vec(),
+                },
+                grant,
+                application,
+                tracker,
+            )?,
         })
     }
 
@@ -413,7 +482,8 @@ impl RemoteAccessClient {
 
     /// Opens a separate authenticated data connection for a ticket.
     pub fn download_ticket(&mut self, ticket: &TransferTicket) -> Result<Vec<u8>, AccessError> {
-        self.inner.download_range(ticket, &self.link.application)
+        let channel = self.link.guard(self.inner.dialer().data()?);
+        net_access::channel::read_transfer(channel, ticket, &self.link.application, |_| Ok(()))
     }
 }
 
@@ -423,6 +493,7 @@ impl RemoteAccessClient {
 pub struct LocalPairingSession {
     endpoint: LocalEndpoint,
     pending: PendingPairing,
+    state: AccessClientState,
 }
 
 impl LocalPairingSession {
@@ -430,6 +501,7 @@ impl LocalPairingSession {
     pub fn begin(
         pairing_endpoint: LocalEndpoint,
         request: PairingRequest,
+        state: &AccessClientState,
     ) -> Result<Self, AccessError> {
         let response =
             local_pairing_call(&pairing_endpoint, &PairingClientRequest::Begin { request })?;
@@ -437,6 +509,7 @@ impl LocalPairingSession {
             PairingClientResponse::Pending { pending } => Ok(Self {
                 endpoint: pairing_endpoint,
                 pending,
+                state: state.clone(),
             }),
             PairingClientResponse::Notice { code } => Err(error_for_code(code)),
             PairingClientResponse::Approved { .. } => {
@@ -469,6 +542,7 @@ impl LocalPairingSession {
                 if grant.body.subject != self.pending.ceremony.transcript.client {
                     return Err(AccessError::Authentication);
                 }
+                self.state.enroll(&grant)?;
                 Ok(Some(grant))
             }
             PairingClientResponse::Notice { code } => Err(error_for_code(code)),
@@ -495,6 +569,7 @@ fn local_pairing_call(
 pub struct RemotePairingSession {
     inner: RemotePairingClient,
     owner: PublicKey,
+    state: AccessClientState,
 }
 
 impl core::fmt::Debug for RemotePairingSession {
@@ -514,6 +589,7 @@ impl RemotePairingSession {
         invitation: &PairingInvitation,
         request: PairingRequest,
         now: u64,
+        state: &AccessClientState,
     ) -> Result<Self, AccessError> {
         let certificate = invitation
             .certificate_der
@@ -530,6 +606,7 @@ impl RemotePairingSession {
         Ok(Self {
             inner,
             owner: invitation.server.clone(),
+            state: state.clone(),
         })
     }
 
@@ -544,6 +621,7 @@ impl RemotePairingSession {
         let grant = self.inner.poll(now)?;
         if let Some(grant) = &grant {
             grant.verify(&self.owner, now)?;
+            self.state.enroll(grant)?;
         }
         Ok(grant)
     }
@@ -837,88 +915,4 @@ pub fn seal_personal_object(
         document,
         directory_version: resolved_directory.version,
     })
-}
-
-/// Durable client-side monotonic revocation epoch tracker. Rejects a server
-/// that restores or presents an older signed epoch than already accepted.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct RevocationTracker {
-    owner: PublicKey,
-    greatest_epoch: u64,
-}
-
-impl RevocationTracker {
-    /// Creates a tracker pinned to the owner authority key.
-    #[must_use]
-    pub const fn new(owner: PublicKey) -> Self {
-        Self {
-            owner,
-            greatest_epoch: 0,
-        }
-    }
-
-    /// Loads a persisted tracker.
-    ///
-    /// # Errors
-    ///
-    /// Returns parsing or authentication failure.
-    pub fn load(path: &Path) -> Result<Self, AccessError> {
-        let bytes = fs::read(path).map_err(|error| AccessError::Invalid(error.to_string()))?;
-        serde_json::from_slice(&bytes).map_err(AccessError::from)
-    }
-
-    /// Persists the tracker atomically with user-only permissions.
-    ///
-    /// # Errors
-    ///
-    /// Returns serialization or I/O failure.
-    pub fn save(&self, path: &Path) -> Result<(), AccessError> {
-        let bytes = serde_json::to_vec(self)?;
-        let parent = path
-            .parent()
-            .ok_or_else(|| AccessError::Invalid("tracker path has no parent".into()))?;
-        fs::create_dir_all(parent).map_err(|error| AccessError::Invalid(error.to_string()))?;
-        let nonce = net_access::key::hex_bytes_for_platform(&net_crypto::random_array::<8>()?);
-        let temporary = parent.join(format!(".revocation-{nonce}.tmp"));
-        let mut options = OpenOptions::new();
-        options.create_new(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            options.mode(0o600);
-        }
-        let mut file = options
-            .open(&temporary)
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-        file.write_all(&bytes)
-            .and_then(|()| file.flush())
-            .and_then(|()| file.sync_all())
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-        drop(file);
-        fs::rename(&temporary, path).map_err(|error| AccessError::Invalid(error.to_string()))
-    }
-
-    /// Observes a signed epoch. Lower epochs are rejected as rollback; an equal
-    /// epoch is idempotent; a newer epoch advances the tracker.
-    ///
-    /// # Errors
-    ///
-    /// Returns authentication, rollback, or validation failure.
-    pub fn observe(&mut self, record: &RevocationEpoch) -> Result<bool, AccessError> {
-        record.verify(&self.owner, 0)?;
-        if record.epoch < self.greatest_epoch {
-            return Err(AccessError::Revoked);
-        }
-        if record.epoch == self.greatest_epoch {
-            return Ok(false);
-        }
-        self.greatest_epoch = record.epoch;
-        Ok(true)
-    }
-
-    /// Returns the greatest accepted epoch.
-    #[must_use]
-    pub const fn greatest_epoch(&self) -> u64 {
-        self.greatest_epoch
-    }
 }

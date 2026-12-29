@@ -164,6 +164,27 @@ fn evaluate(kind: &str, input: &Value) -> Option<Result<Value, AccessError>> {
             )?;
             Ok(json!({"sequence": body.sequence}))
         })(),
+        "epoch-notice" => (|| {
+            let notice: crate::epoch::EpochNotice = typed(input, "notice")?;
+            let body = notice.verify(
+                &PublicKey::new(bytes(input, "owner")?)?,
+                &PublicKey::new(bytes(input, "service")?)?,
+                &typed(input, "grant")?,
+                &bytes(input, "binding")?,
+            )?;
+            Ok(json!({"epoch": body.epoch, "revoked": body.revoked}))
+        })(),
+        "epoch-advance" => (|| {
+            let mut mark: crate::epoch::EpochMark = typed(input, "mark")?;
+            let record: Option<crate::RevocationEpoch> = typed(input, "record")?;
+            let changed = mark.advance(
+                number(input, "epoch")?,
+                record.as_ref(),
+                None,
+                number(input, "floor")?,
+            )?;
+            Ok(json!({"changed": changed, "epoch": mark.epoch}))
+        })(),
         _ => return None,
     })
 }
@@ -221,6 +242,14 @@ pub fn fuzz(data: &[u8]) {
         drop(command.inspect());
     }
     parse::<DataReply>(data);
+    if let Ok(notice) = serde_json::from_slice::<crate::epoch::EpochNotice>(data) {
+        drop(notice.inspect());
+    }
+    parse::<crate::epoch::EpochBody>(data);
+    if let Ok(mut mark) = serde_json::from_slice::<crate::epoch::EpochMark>(data) {
+        let floor = mark.epoch;
+        drop(mark.advance(floor.saturating_add(1), None, None, floor));
+    }
     parse::<crate::ObjectBody>(data);
     parse::<crate::protocol::ChangeIntent>(data);
     parse::<crate::protocol::OutboxEntry>(data);

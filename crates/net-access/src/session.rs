@@ -19,6 +19,11 @@ pub const MAX_SESSION_LIFETIME_SECS: u64 = 24 * 60 * 60;
 pub struct SessionId(String);
 
 impl SessionId {
+    /// Placeholder carried by a refused handshake.
+    pub(crate) const fn none() -> Self {
+        Self(String::new())
+    }
+
     /// Borrows the identifier.
     #[must_use]
     pub fn as_str(&self) -> &str {
@@ -140,15 +145,35 @@ impl SessionAuthority {
         if record.epoch < self.revocation_epoch {
             return Err(AccessError::Revoked);
         }
-        if record.epoch == self.revocation_epoch && record.epoch != 0 {
-            return Ok(self.revocation_epoch);
+        if record.epoch == self.revocation_epoch {
+            return match &self.revocation_record {
+                Some(current) if current.epoch == record.epoch => {
+                    record.follows(current).map(|()| self.revocation_epoch)
+                }
+                _ => Err(AccessError::Conflict),
+            };
         }
-        for id in &record.revoked {
-            let stored = self
-                .grants
-                .get_mut(id.as_str())
-                .ok_or_else(|| AccessError::Invalid("unknown grant".into()))?;
-            stored.revoked = true;
+        if let Some(current) = &self.revocation_record {
+            record.follows(current)?;
+        }
+        if record
+            .revoked
+            .iter()
+            .any(|id| !self.grants.contains_key(id.as_str()))
+        {
+            return Err(AccessError::Invalid("unknown grant".into()));
+        }
+        let listed: std::collections::BTreeSet<&str> =
+            record.revoked.iter().map(GrantId::as_str).collect();
+        if self
+            .grants
+            .iter()
+            .any(|(id, stored)| stored.revoked && !listed.contains(id.as_str()))
+        {
+            return Err(AccessError::Rollback);
+        }
+        for (id, stored) in &mut self.grants {
+            stored.revoked = listed.contains(id.as_str());
         }
         self.revocation_epoch = record.epoch;
         self.revocation_record = Some(record.clone());
@@ -169,7 +194,7 @@ impl SessionAuthority {
     pub fn publish_revocation_epoch(
         &mut self,
         owner: &KeyPair,
-        revoked: Vec<GrantId>,
+        mut revoked: Vec<GrantId>,
         now: u64,
     ) -> Result<RevocationEpoch, AccessError> {
         if self.owner.as_ref() != Some(&owner.public_key()) {
@@ -179,6 +204,7 @@ impl SessionAuthority {
             .revocation_epoch
             .checked_add(1)
             .ok_or_else(|| AccessError::Invalid("revocation epoch overflow".into()))?;
+        revoked.extend(self.export_grants().1);
         let record = RevocationEpoch::create(owner, epoch, revoked, now)?;
         self.apply_revocation_epoch(&record, &owner.public_key(), now)?;
         Ok(record)
@@ -210,11 +236,11 @@ impl SessionAuthority {
             .grants
             .get(grant_id.as_str())
             .ok_or(AccessError::Authentication)?;
-        if record.revoked {
-            return Err(AccessError::Revoked);
-        }
         if record.grant.body.subject != *subject {
             return Err(AccessError::Authentication);
+        }
+        if record.revoked {
+            return Err(AccessError::Revoked);
         }
         if now >= record.grant.body.expires_at {
             return Err(AccessError::Expired);
@@ -343,11 +369,11 @@ impl SessionAuthority {
             .grants
             .get(grant_id.as_str())
             .ok_or(AccessError::Authentication)?;
-        if record.revoked {
-            return Err(AccessError::Revoked);
-        }
         if record.grant.body.subject != *subject {
             return Err(AccessError::Authentication);
+        }
+        if record.revoked {
+            return Err(AccessError::Revoked);
         }
         if now >= record.grant.body.expires_at {
             return Err(AccessError::Expired);
@@ -369,11 +395,11 @@ impl SessionAuthority {
             .grants
             .get(grant_id.as_str())
             .ok_or(AccessError::Authentication)?;
-        if record.revoked {
-            return Err(AccessError::Revoked);
-        }
         if record.grant.body.subject != *subject {
             return Err(AccessError::Authentication);
+        }
+        if record.revoked {
+            return Err(AccessError::Revoked);
         }
         if now >= record.grant.body.expires_at {
             return Err(AccessError::Expired);
@@ -469,7 +495,8 @@ impl SessionAuthority {
             return Ok(());
         };
         record.verify(owner, 0)?;
-        if record.epoch != self.revocation_epoch {
+        // A local revocation without the owner key may have advanced past it.
+        if record.epoch > self.revocation_epoch {
             return Err(AccessError::Authentication);
         }
         self.revocation_record = Some(record);
@@ -560,6 +587,38 @@ impl RevocationEpoch {
             return Err(AccessError::Invalid("invalid revocation epoch".into()));
         }
         verify_signature(owner, &revocation_epoch_bytes(self)?, &self.signature)
+    }
+
+    /// Digest of the signed content, independent of signature randomness.
+    pub fn digest(&self) -> Result<String, AccessError> {
+        crate::epoch::digest_hex(&revocation_epoch_bytes(self)?)
+    }
+
+    /// Whether this record revokes `grant_id`.
+    #[must_use]
+    pub fn revokes(&self, grant_id: &GrantId) -> bool {
+        self.revoked.contains(grant_id)
+    }
+
+    /// Checks that this record may succeed `previous`. Records are
+    /// cumulative, and one epoch has one content.
+    pub fn follows(&self, previous: &Self) -> Result<(), AccessError> {
+        if self.epoch < previous.epoch {
+            return Err(AccessError::Rollback);
+        }
+        if self.epoch == previous.epoch {
+            return if self.digest()? == previous.digest()? {
+                Ok(())
+            } else {
+                Err(AccessError::Conflict)
+            };
+        }
+        let listed: std::collections::BTreeSet<&GrantId> = self.revoked.iter().collect();
+        if previous.revoked.iter().all(|id| listed.contains(id)) {
+            Ok(())
+        } else {
+            Err(AccessError::Rollback)
+        }
     }
 }
 

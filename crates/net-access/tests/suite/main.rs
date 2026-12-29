@@ -64,6 +64,7 @@
 
 mod delivery;
 mod foundations;
+mod revocation;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;

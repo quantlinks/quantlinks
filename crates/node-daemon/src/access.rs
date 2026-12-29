@@ -1470,5 +1470,15 @@ impl Drop for AccessRuntime {
         if let Ok(mut service) = self.service.lock() {
             service.close_store();
         }
+        // Give just-closed connections a moment to release daemon state too.
+        if let Ok(remote) = self.remote.get_mut() {
+            drop(remote.take());
+        }
+        for _ in 0..60 {
+            if Arc::strong_count(&self.service) == 1 {
+                break;
+            }
+            std::thread::sleep(core::time::Duration::from_millis(5));
+        }
     }
 }

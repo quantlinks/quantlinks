@@ -66,6 +66,7 @@
 
 mod delivery;
 mod objects;
+mod revocation;
 mod store;
 
 use std::path::PathBuf;
@@ -155,6 +156,7 @@ struct Node {
     service: PublicKey,
     certificate: Vec<u8>,
     child: Option<Child>,
+    state: net_access_client::AccessClientState,
 }
 
 struct App {
@@ -176,7 +178,9 @@ impl Node {
         let owner = KeyPair::generate().unwrap();
         node_daemon::initialize_owner_public(&dir, &owner.public_key()).unwrap();
         let service = owner.public_key();
+        let state = net_access_client::AccessClientState::open(dir.join("client")).unwrap();
         let mut node = Self {
+            state,
             dir,
             owner,
             service,
@@ -286,13 +290,19 @@ impl Node {
         self.admin(AdminRequest::RegisterGrant {
             grant: grant.clone(),
         });
+        self.state.enroll(&grant).unwrap();
         App { key, grant }
     }
 
     fn client(&self, app: &App) -> AccessClient {
         AccessClient::Local(
-            LocalAccessClient::connect(&self.control(), &app.grant, app.key.duplicate().unwrap())
-                .unwrap(),
+            LocalAccessClient::connect(
+                &self.control(),
+                &app.grant,
+                app.key.duplicate().unwrap(),
+                &self.state,
+            )
+            .unwrap(),
         )
     }
 
@@ -318,6 +328,7 @@ impl Node {
                 &self.certificate,
                 &app.grant,
                 app.key.duplicate().unwrap(),
+                &self.state,
             )
             .unwrap(),
         )

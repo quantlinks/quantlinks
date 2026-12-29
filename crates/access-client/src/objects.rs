@@ -100,6 +100,11 @@ fn chunk_at<'a>(layout: &ChunkLayout, bytes: &'a [u8], index: u64, base: u64) ->
     bytes.get(from..from + usize::try_from(length).ok()?)
 }
 
+fn client_check(client: &mut AccessClient) -> Result<(), AccessError> {
+    // A fully downloaded partial file fetches nothing, so ask the service.
+    client.revocation_epoch().map(drop)
+}
+
 fn too_large() -> AccessError {
     AccessError::Invalid("object range is outside the content".into())
 }
@@ -178,6 +183,7 @@ impl AccessClient {
                         |done| report(&mut progress, done, total),
                     )
                 });
+            let outcome = outcome.map_err(|error| self.explain(error));
             match outcome {
                 // A conflict means the node is still releasing an interrupted
                 // earlier attempt at this same upload.
@@ -292,6 +298,7 @@ impl AccessClient {
         partial: &Path,
         mut progress: impl FnMut(DownloadProgress) -> bool,
     ) -> Result<Vec<u8>, AccessError> {
+        self.revocations().refresh()?;
         let mut stored = match fs::read(partial) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
@@ -340,6 +347,9 @@ impl AccessClient {
         let mut file = options.open(partial)?;
         file.write_all(stored)?;
         report(progress, boundary(layout, next), total)?;
+        if next >= layout.count() {
+            client_check(self)?;
+        }
         let mut attempt = 0;
         while next < layout.count() {
             let start = boundary(layout, next);
@@ -397,6 +407,7 @@ impl ObjectReader {
         offset: u64,
         length: u64,
     ) -> Result<Vec<u8>, AccessError> {
+        client.revocations().refresh()?;
         let layout = self.header.layout().clone();
         let end = offset.saturating_add(length).min(layout.length());
         if offset >= end {

@@ -13,6 +13,8 @@ pub enum AccessError {
     Expired,
     /// The grant or session was revoked.
     Revoked,
+    /// A peer presented older or less complete revocation state.
+    Rollback,
     /// The operation is outside the granted capability or resource.
     Denied,
     /// A connection binding did not match the session.
@@ -39,6 +41,7 @@ impl fmt::Display for AccessError {
             Self::Authentication => formatter.write_str("authentication failed"),
             Self::Expired => formatter.write_str("authorization expired"),
             Self::Revoked => formatter.write_str("authorization was revoked"),
+            Self::Rollback => formatter.write_str("revocation state went backwards"),
             Self::Denied => formatter.write_str("operation is not granted"),
             Self::BindingMismatch => formatter.write_str("connection binding does not match"),
             Self::Invalid(message) => write!(formatter, "invalid request: {message}"),

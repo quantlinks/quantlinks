@@ -125,6 +125,37 @@ node's service key, expire, and carry an increasing sequence.
 `object-send` and `object-transfer` accept `mailbox` selectors as well as
 `object` selectors.
 
+## Revocation epochs
+
+Each owner-signed revocation record lists every grant revoked so far. The
+daemon refuses a record that omits an earlier revocation, and refuses
+different content at an epoch it already holds.
+
+Clients that negotiate `revocation-epoch` receive an epoch notice signed by
+the service key. Its `body` is the exact signed JSON, prefixed for signing
+with `quantlinks.integration.epoch-notice.v2` and a zero byte, and names the
+owner, the grant, the epoch, the digest of the accompanying owner record,
+whether the grant is revoked, and the channel binding. Notices travel in
+`welcome.epoch`, in `Response::EpochNotice` after revocation, and on data
+channels whose proof sets `epochs`. A revoked client that proves possession
+of its key gets a notice in place of a session, with an empty `session_id`.
+`WatchEpoch` waits up to 20 seconds for a change.
+
+On a guarded data channel the binding is the SHA-384 digest of the proof
+message, which ends in a zero byte and `epochs`. A `DataReply::Epoch` precedes
+`Ready`. Each download segment starts with a zero byte, or a one byte followed
+by the final notice. Uploads end with `DataReply::Epoch` and streams with
+`StreamFrame::Epoch`. The daemon cancels live data channels as soon as a
+revocation is committed. A channel that was busy may close without its final
+notice, so the SDK asks once more on the control session after losing one.
+
+Every SDK constructor takes an `AccessClientState` directory, which pairing
+initializes. The tracker is re-read under a file lock and written atomically.
+A lower epoch, a conflicting record, a bad signature, or a missing or damaged
+tracker ends every channel of that grant. A background session follows new
+epochs while the client is connected, and `ReconnectingClient` retries only
+carrier loss and session expiry.
+
 ## Current integration status
 
 The integration path is implemented end to end for files, recorded media
