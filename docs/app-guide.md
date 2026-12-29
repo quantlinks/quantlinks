@@ -489,6 +489,10 @@ netctl --state-dir "$STATE" --role desktop config apply \
   --expected-generation 0 --patch change.toml --confirm
 ```
 
+Below the settings, the desktop app has panels for pairing third-party
+applications, reviewing their requests, and managing your personal identity.
+See [Connect third-party applications](operator-guide.md#connect-third-party-applications).
+
 ## Diagnostics and maintenance
 
 ![Diagnostics surface with service health, probes, and recovery tools](assets/screenshots/diagnostics.png "Diagnostics")

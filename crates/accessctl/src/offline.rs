@@ -99,6 +99,7 @@ fn trust(raw: &[String]) -> Result<String, CliError> {
         private_dir(&dir.join("access"))?;
         replace(&path, &serde_json::to_vec(&owner)?)?;
     }
+    super::overview::await_access(dir);
     Ok(format!("trusted owner {}", owner.identifier()))
 }
 

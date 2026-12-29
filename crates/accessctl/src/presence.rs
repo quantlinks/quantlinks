@@ -39,13 +39,15 @@ pub(super) fn run(command: &str, raw: &[String]) -> Option<Result<String, CliErr
             send(&args, OwnerCommand::SetRelay { policy })
         }),
         "remote-enable" => Args::parse(raw, 1, &SIGNED, &[]).and_then(|args| {
-            args.arg()
-                .parse::<std::net::SocketAddr>()
-                .map_err(|_| CliError::from("remote listen address is invalid"))?;
+            let given = args.arg();
+            let listen = given.strip_prefix("quic://").unwrap_or(given);
+            listen.parse::<std::net::SocketAddr>().map_err(|_| {
+                CliError::from("remote listen address must be an IP address and port")
+            })?;
             send(
                 &args,
                 OwnerCommand::SetRemote {
-                    listen: Some(args.arg().to_owned()),
+                    listen: Some(listen.to_owned()),
                 },
             )
         }),
@@ -77,7 +79,7 @@ fn pending(dir: &Path) -> Result<Vec<PendingOperation>, CliError> {
 
 /// Pretty JSON with directional and invisible characters escaped, so a
 /// crafted value cannot rearrange what the reviewer reads.
-fn printable(value: &Value) -> Result<String, CliError> {
+pub(super) fn printable(value: &Value) -> Result<String, CliError> {
     let text = serde_json::to_string_pretty(value)?;
     Ok(text
         .chars()

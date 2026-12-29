@@ -4,7 +4,8 @@ This document specifies version 2 of the protocol third-party applications use
 to reach a quantlinks node. It is separate from the owner `net-api` session
 API. The [reference](access-reference.md) and the JSON Schema in
 `docs/access-schema.json` define every message. Executable examples are in
-`docs/vectors/access-v2.json`.
+`docs/vectors/access-v2.json`. To set up a node, see the
+[operator guide](operator-guide.md#connect-third-party-applications).
 
 ## Planes and keys
 
@@ -167,8 +168,10 @@ a wrapping u32 as `v = v * 257 + byte`, and print `v % 1000000`. The client
 checks that the transcript's `server` is the owner it trusts and recomputes the
 code. The owner compares the string on the trusted quantlinks surface and in
 the application before issuing the grant. There is no trust on first use. The
-client accepts a grant only for its own key and pairing id.
+client accepts a grant only for its own key and pairing id. `netd` opens the
+access endpoints once an owner public key is present in `access/owner.pub`.
 
+`invite` records an endpoint of the form `quic://host:port` or `host:port`.
 Over QUIC the applicant opens with `RemotePairingHello` and then polls with
 `PairingClientRequest` for up to 300 seconds.
 
@@ -185,6 +188,11 @@ Changes specify the revision the caller saw and fields managed by a typed
 operation. Unknown, unmanaged, and secret fields are rejected. Secrets use a
 separate write-only operation and never appear in snapshots, change events,
 errors, or audit.
+
+`path:ENDPOINT` and `link:ENDPOINT` resources describe current routes. `carrier`
+is `mesh-link` for a live session with a direct peer, which is the route
+delivery uses, or `mesh-route` for an entry of the routing table. A resource
+disappears when its route does.
 
 Observation updates do not advance the desired revision. Watch history is
 bounded; a client whose sequence has fallen out declines to guess and receives

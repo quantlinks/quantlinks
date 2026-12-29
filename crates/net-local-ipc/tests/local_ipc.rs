@@ -183,11 +183,53 @@ fn unix_listener_socket_is_owner_only() {
     let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600);
     drop(listener);
+    assert!(!std::path::Path::new(&path).exists());
     if let Some(dir) = cleanup_dir {
         match std::fs::remove_dir_all(dir) {
             Ok(()) => {}
             Err(_error) => {}
         }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn binding_leaves_concurrent_permissions_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let (endpoint, cleanup_dir) = test_endpoint("umask");
+    let dir = std::path::Path::new(endpoint.name())
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let mode_of = |index: usize| {
+        let probe = dir.join(format!("probe-{index}"));
+        std::fs::create_dir(&probe).unwrap();
+        std::fs::metadata(&probe).unwrap().permissions().mode()
+    };
+    let expected = mode_of(usize::MAX);
+    let binder = std::thread::spawn(move || {
+        for _ in 0..500 {
+            drop(LocalListener::bind(endpoint.clone()).unwrap());
+        }
+    });
+    for index in 0..500 {
+        assert_eq!(mode_of(index), expected);
+    }
+    binder.join().unwrap();
+    // A path that fills the whole address field still binds.
+    let longest = if cfg!(any(target_os = "linux", target_os = "android")) {
+        108
+    } else {
+        104
+    };
+    let remaining = longest - dir.join("").as_os_str().len();
+    let longest_endpoint =
+        LocalEndpoint::new(dir.join("s".repeat(remaining)).display().to_string());
+    let listener = LocalListener::bind(longest_endpoint.clone()).unwrap();
+    LocalConnection::connect(&longest_endpoint).unwrap();
+    drop(listener);
+    if let Some(cleanup) = cleanup_dir {
+        std::fs::remove_dir_all(cleanup).unwrap();
     }
 }
 

@@ -3672,6 +3672,15 @@ a.inline-link:hover {
   inline-size: 100%;
 }
 
+.access-panel summary {
+  cursor: pointer;
+  padding-block: 0.4rem;
+}
+
+#owner-access-panel :is(h3, p, ul) {
+  margin: 0;
+}
+
 .access-panel [hidden] {
   display: none;
 }

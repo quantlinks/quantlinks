@@ -97,6 +97,7 @@ mod args;
 mod commands;
 mod identity;
 mod offline;
+mod overview;
 mod presence;
 pub use identity::device_key;
 pub use presence::decide_operation;
@@ -218,8 +219,7 @@ pub fn init(state_dir: &Path, passphrase_file: &Path) -> Result<String, CliError
             ));
         }
     } else {
-        fs::write(&path, serde_json::to_vec(&public)?)
-            .map_err(|error| CliError(error.to_string()))?;
+        args::replace(&path, &serde_json::to_vec(&public)?)?;
     }
     Ok(format!(
         "owner authority initialized: {}",
@@ -240,7 +240,17 @@ fn admin_call(state_dir: &Path, request: &AdminRequest) -> Result<AdminResponse,
         return answer;
     }
     let endpoint = LocalEndpoint::for_state_dir(state_dir, "access-admin");
-    let mut connection = LocalConnection::connect(&endpoint)?;
+    let mut connection = LocalConnection::connect(&endpoint).map_err(|error| {
+        if state_dir.join("access").join("owner.pub").exists() {
+            CliError(format!(
+                "cannot reach access on this node ({error}); check that netd is running"
+            ))
+        } else {
+            CliError(format!(
+                "third-party access is off on this node ({error}); run init or trust-owner first"
+            ))
+        }
+    })?;
     connection.write_json_line(request)?;
     Ok(connection.read_json_line()?)
 }
@@ -265,7 +275,7 @@ pub fn enroll_service(
     mailbox: &str,
 ) -> Result<String, CliError> {
     let passphrase = read_passphrase(passphrase_file)?;
-    enroll_service_secret(state_dir, &passphrase, mailbox)
+    enroll_service_secret(state_dir, &passphrase, mailbox, None)
 }
 
 /// Enrolls a service key using an explicit passphrase for the desktop owner UI.
@@ -279,13 +289,14 @@ pub fn enroll_service_with_passphrase(
     mailbox: &str,
 ) -> Result<String, CliError> {
     let passphrase = passphrase_from_str(passphrase)?;
-    enroll_service_secret(state_dir, &passphrase, mailbox)
+    enroll_service_secret(state_dir, &passphrase, mailbox, None)
 }
 
 fn enroll_service_secret(
     state_dir: &Path,
     passphrase: &SecretBytes,
     mailbox: &str,
+    out: Option<&Path>,
 ) -> Result<String, CliError> {
     let (owner, _) = unlock_owner_with_passphrase(state_dir, passphrase)?;
     let key = EncryptionKeyPair::generate()?;
@@ -304,7 +315,11 @@ fn enroll_service_secret(
         public_key,
         key_id,
     };
-    let text = format!("{detail}\n{}", serde_json::to_string_pretty(&service)?);
+    let record = serde_json::to_string_pretty(&service)?;
+    if let Some(path) = out {
+        args::replace(path, record.as_bytes())?;
+    }
+    let text = format!("{detail}\n{record}");
     emit_public(&text);
     Ok(text)
 }
@@ -384,7 +399,7 @@ pub fn status(state_dir: &Path) -> Result<String, CliError> {
 /// Returns local IPC or response failure.
 pub fn pending(state_dir: &Path) -> Result<String, CliError> {
     match admin_call(state_dir, &AdminRequest::ListPending)? {
-        AdminResponse::Pending { pending } => Ok(serde_json::to_string_pretty(&pending)?),
+        AdminResponse::Pending { pending } => overview::pending(&pending),
         other => Err(CliError::from(format!("unexpected response: {other:?}"))),
     }
 }
@@ -628,10 +643,7 @@ fn revoke_secret(
     grant_id: &str,
 ) -> Result<String, CliError> {
     let (owner, _) = unlock_owner_with_passphrase(state_dir, passphrase)?;
-    let snapshot = match admin_call(state_dir, &AdminRequest::Snapshot)? {
-        AdminResponse::Snapshot { snapshot } => snapshot,
-        other => return Err(CliError::from(format!("unexpected response: {other:?}"))),
-    };
+    let snapshot = overview::snapshot(state_dir)?;
     let target = GrantId::from_stored(grant_id)?;
     if !snapshot
         .grants
@@ -640,12 +652,34 @@ fn revoke_secret(
     {
         return Err(CliError::from("grant is not registered on this daemon"));
     }
+    publish_revocation(state_dir, &owner, snapshot, vec![target])
+}
+
+/// Revokes every active grant one application holds, including grants an
+/// application stopped using after it adopted a replacement.
+fn revoke_client(
+    state_dir: &Path,
+    passphrase_file: &Path,
+    client: &str,
+) -> Result<String, CliError> {
+    let (owner, _) = unlock_owner(state_dir, passphrase_file)?;
+    let snapshot = overview::snapshot(state_dir)?;
+    let targets = overview::live_grants(&snapshot, client)?;
+    publish_revocation(state_dir, &owner, snapshot, targets)
+}
+
+fn publish_revocation(
+    state_dir: &Path,
+    owner: &KeyPair,
+    snapshot: net_access::AccessSnapshot,
+    targets: Vec<GrantId>,
+) -> Result<String, CliError> {
     let mut revoked = snapshot.revoked;
-    revoked.push(target);
+    revoked.extend(targets);
     revoked.sort_by(|left, right| left.as_str().cmp(right.as_str()));
     revoked.dedup();
     let record = RevocationEpoch::create(
-        &owner,
+        owner,
         snapshot.revocation_epoch.saturating_add(1),
         revoked,
         now_secs(),
@@ -670,7 +704,7 @@ pub fn invite(
     lifetime_secs: u64,
 ) -> Result<String, CliError> {
     let passphrase = read_passphrase(passphrase_file)?;
-    invite_secret(state_dir, &passphrase, endpoint, lifetime_secs)
+    invite_secret(state_dir, &passphrase, endpoint, lifetime_secs, None)
 }
 
 /// Creates an invitation using an explicit passphrase for the desktop owner UI.
@@ -685,7 +719,7 @@ pub fn invite_with_passphrase(
     lifetime_secs: u64,
 ) -> Result<String, CliError> {
     let passphrase = passphrase_from_str(passphrase)?;
-    invite_secret(state_dir, &passphrase, endpoint, lifetime_secs)
+    invite_secret(state_dir, &passphrase, endpoint, lifetime_secs, None)
 }
 
 fn invite_secret(
@@ -693,7 +727,9 @@ fn invite_secret(
     passphrase: &SecretBytes,
     endpoint: &str,
     lifetime_secs: u64,
+    out: Option<&Path>,
 ) -> Result<String, CliError> {
+    overview::check_endpoint(endpoint)?;
     let (owner, _) = unlock_owner_with_passphrase(state_dir, passphrase)?;
     let (service, certificate) = match admin_call(state_dir, &AdminRequest::Info)? {
         AdminResponse::Info {
@@ -718,8 +754,14 @@ fn invite_secret(
         },
     )?)?;
     let text = serde_json::to_string_pretty(&invitation)?;
-    emit_public(&text);
-    Ok(text)
+    let shown = if let Some(path) = out {
+        args::replace(path, text.as_bytes())?;
+        format!("wrote invitation {}", path.display())
+    } else {
+        text
+    };
+    emit_public(&shown);
+    Ok(shown)
 }
 
 /// Lists active invitations without secrets.
@@ -730,7 +772,18 @@ fn invite_secret(
 pub fn invitations(state_dir: &Path) -> Result<String, CliError> {
     match admin_call(state_dir, &AdminRequest::ListInvitations)? {
         AdminResponse::Invitations { invitations } => {
-            Ok(serde_json::to_string_pretty(&invitations)?)
+            presence::printable(&serde_json::Value::Array(
+                invitations
+                    .iter()
+                    .map(|entry| {
+                        serde_json::json!({
+                            "id": net_access::key::hex_bytes_for_platform(&entry.id),
+                            "endpoint": entry.endpoint,
+                            "expires_at": entry.expires_at,
+                        })
+                    })
+                    .collect(),
+            ))
         }
         other => Err(CliError::from(format!("unexpected response: {other:?}"))),
     }
@@ -782,6 +835,7 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
     };
     let mut state_dir: Option<PathBuf> = None;
     let mut passphrase: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
     let mut grants = Vec::new();
     let mut lifetime_days = 30_u64;
     let mut lifetime_secs = 3600_u64;
@@ -802,6 +856,15 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
                     Some(PathBuf::from(args.get(index).ok_or_else(|| {
                         CliError::from("--passphrase-file needs a value")
                     })?));
+            }
+            "--out" if matches!(command, "invite" | "enroll-service") => {
+                index += 1;
+                let path = PathBuf::from(args.get(index).ok_or("--out needs a value")?);
+                let parent = path.parent().filter(|dir| !dir.as_os_str().is_empty());
+                if path.is_dir() || parent.is_some_and(|dir| !dir.is_dir()) {
+                    return Err("--out must name a file in an existing directory".into());
+                }
+                out = Some(path);
             }
             "--grant" => {
                 index += 1;
@@ -836,10 +899,14 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
     }
     let state_dir = state_dir.ok_or_else(|| CliError::from("--state-dir is required"))?;
     match command {
-        "init" => init(
-            &state_dir,
-            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
-        ),
+        "init" => {
+            let text = init(
+                &state_dir,
+                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+            )?;
+            overview::await_access(&state_dir);
+            Ok(text)
+        }
         "status" => status(&state_dir),
         "delivery" => commands::report(&state_dir, &AdminRequest::DeliveryReport),
         "settings" => commands::report(&state_dir, &AdminRequest::Settings),
@@ -851,6 +918,17 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
                 .ok_or_else(|| CliError::from("ingress-set requires a policy file"))?,
         ),
         "pending" => pending(&state_dir),
+        "grants" => overview::grants(&state_dir),
+        "revoke-client" => {
+            drop(revoke_client(
+                &state_dir,
+                &passphrase.ok_or("--passphrase-file is required")?,
+                positional
+                    .first()
+                    .ok_or("revoke-client requires a client id")?,
+            )?);
+            Ok(String::new())
+        }
         "invitations" => invitations(&state_dir),
         "services" => services(&state_dir),
         "publish-directory" => {
@@ -866,12 +944,15 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
             )
         }
         "enroll-service" => {
-            drop(enroll_service(
+            drop(enroll_service_secret(
                 &state_dir,
-                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                &read_passphrase(
+                    &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                )?,
                 positional
                     .first()
                     .ok_or_else(|| CliError::from("enroll-service requires a mailbox"))?,
+                out.as_deref(),
             )?);
             Ok(String::new())
         }
@@ -914,13 +995,16 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
             Ok(String::new())
         }
         "invite" => {
-            drop(invite(
+            drop(invite_secret(
                 &state_dir,
-                &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                &read_passphrase(
+                    &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+                )?,
                 positional
                     .first()
                     .ok_or_else(|| CliError::from("invite requires an endpoint"))?,
                 lifetime_secs,
+                out.as_deref(),
             )?);
             Ok(String::new())
         }
@@ -932,6 +1016,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 #[must_use]
 pub fn usage() -> String {
     [String::from(
-        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-status\n",
+        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  grants\n  revoke <grant-id> --passphrase-file FILE\n  revoke-client <client-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N] [--out FILE]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE [--out FILE]\n  services\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-status\n",
     ), identity::USAGE.into(), offline::USAGE.into(), presence::USAGE.into()].concat()
 }

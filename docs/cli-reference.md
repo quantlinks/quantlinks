@@ -178,10 +178,12 @@ quantlinks-access <command> --state-dir DIR [options]
   pending
   approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]
   deny <pending-hex>
+  grants
   revoke <grant-id> --passphrase-file FILE
-  invite <endpoint> --passphrase-file FILE [--seconds N]
+  revoke-client <client-id> --passphrase-file FILE
+  invite <endpoint> --passphrase-file FILE [--seconds N] [--out FILE]
   invitations
-  enroll-service <mailbox> --passphrase-file FILE
+  enroll-service <mailbox> --passphrase-file FILE [--out FILE]
   services
   publish-directory <mailbox> <file> [--passphrase-file FILE]
   delivery
@@ -216,7 +218,9 @@ Owner approvals and relay policy
 
 Owner access CLI. `--grant` takes a capability and a resource kind from the
 [access protocol](access-protocol.md), such as `object-list:mailbox:inbox`.
-Omitting the resource covers the whole kind.
+Omitting the resource covers the whole kind. `revoke-client` revokes every
+active grant of one application. `--out` writes the invitation or service
+record to a file that an application can open.
 
 ## `quantlinks-policy-sign`
 

@@ -43,6 +43,7 @@ fn echo(client: &mut AccessClient) {
         .unwrap();
 }
 
+/// Copies directories and regular files, skipping the socket a killed node leaves on Unix.
 fn copy(from: &std::path::Path, to: &std::path::Path) {
     std::fs::create_dir_all(to).unwrap();
     for entry in std::fs::read_dir(from).unwrap() {
@@ -50,7 +51,7 @@ fn copy(from: &std::path::Path, to: &std::path::Path) {
         let target = to.join(entry.file_name());
         if entry.file_type().unwrap().is_dir() {
             copy(&entry.path(), &target);
-        } else {
+        } else if entry.file_type().unwrap().is_file() {
             std::fs::copy(entry.path(), target).unwrap();
         }
     }
@@ -157,7 +158,6 @@ fn rolled_back_server_is_refused_on_reconnect() {
     state.enroll(&keeper.grant).unwrap();
     let backup = state_dir.join("backup");
     node.kill();
-    std::fs::remove_file(node.control()).unwrap();
     copy(&node.dir.join("access"), &backup);
     node.boot();
 

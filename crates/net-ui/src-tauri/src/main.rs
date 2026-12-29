@@ -1157,7 +1157,23 @@ fn owner_call(
             );
             return Ok(Some(call));
         }
-        "directories" | "pending-operations" => {
+        "directories" | "pending-operations" | "grants" | "settings" | "delivery" => {
+            return Ok(Some(call));
+        }
+        "presence-set" => {
+            call.args.push(String::from("-"));
+            call.input = Some(
+                serde_json::json!({
+                    "enrollment": owner_flag(params, "enrollment"),
+                    "grant_requests": owner_flag(params, "grant_requests"),
+                    "invitation_requests": owner_flag(params, "invitation_requests"),
+                })
+                .to_string(),
+            );
+            call.passphrase = Some(
+                owner_secret(params, "passphrase")
+                    .ok_or_else(|| String::from("missing owner access parameter passphrase"))?,
+            );
             return Ok(Some(call));
         }
         "device-inspect" => {
@@ -1302,6 +1318,7 @@ fn run_owner_cli_with(
 
 #[tauri::command]
 async fn owner_access_call(
+    app: tauri::AppHandle,
     state: tauri::State<'_, Arc<ShellBackend>>,
     method: String,
     params: serde_json::Value,
@@ -1309,10 +1326,87 @@ async fn owner_access_call(
     let backend = Arc::clone(state.inner());
     // Key derivation is slow, so keep it off the interface thread.
     tauri::async_runtime::spawn_blocking(move || {
-        owner_access_dispatch(backend.config.state_dir.as_path(), method, params)
+        let state_dir = backend.config.state_dir.as_path();
+        if method == "overview" {
+            return owner_overview(state_dir);
+        }
+        let output = owner_access_dispatch(state_dir, method.clone(), params)?;
+        let kind = match method.as_str() {
+            "invite" => "invitation",
+            "enroll-service" => "service",
+            _ => return Ok(output),
+        };
+        let dir = app
+            .path()
+            .download_dir()
+            .ok()
+            .filter(|dir| dir.is_dir())
+            .unwrap_or_else(|| identity_home(state_dir));
+        save_owner_document(&dir, kind, &output)
     })
     .await
     .map_err(|error| error.to_string())?
+}
+
+/// Everything the pairing panel shows, gathered in one call.
+fn owner_overview(state_dir: &Path) -> Result<String, String> {
+    let read =
+        |method: &str| owner_access_dispatch(state_dir, method.to_owned(), serde_json::json!({}));
+    let parsed = |method: &str| -> Result<serde_json::Value, String> {
+        serde_json::from_str(&read(method)?).map_err(|error| error.to_string())
+    };
+    let mut view = serde_json::json!({ "stateDir": state_dir.to_string_lossy(), "ready": false });
+    if !state_dir.join("access").join("owner.pub").exists() {
+        return Ok(view.to_string());
+    }
+    let status = read("status")?;
+    let owner = status
+        .lines()
+        .find_map(|line| line.strip_prefix("owner="))
+        .unwrap_or_default();
+    let remote = read("remote-status")?;
+    view["ready"] = true.into();
+    view["owner"] = owner.into();
+    view["listen"] = remote
+        .strip_prefix("enabled=true listen=")
+        .unwrap_or_default()
+        .into();
+    view["pending"] = parsed("pending")?;
+    view["grants"] = parsed("grants")?;
+    view["presence"] = parsed("settings")?["presence"].take();
+    view["endpoint"] = parsed("delivery")?["endpoint"].take();
+    Ok(view.to_string())
+}
+
+/// Saves a document the owner CLI produced to a new, user-only file and
+/// returns its path. Applications expect these documents as files.
+fn save_owner_document(dir: &Path, kind: &str, output: &str) -> Result<String, String> {
+    // The document may follow one line of status text.
+    let start = if output.starts_with('{') {
+        Some(0)
+    } else {
+        output.find("\n{").map(|at| at + 1)
+    };
+    let start = start.ok_or_else(|| String::from("the owner CLI returned no document"))?;
+    let document: serde_json::Value =
+        serde_json::from_str(&output[start..]).map_err(|error| error.to_string())?;
+    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    for attempt in 0..100_u8 {
+        let path = dir.join(format!("quantlinks-{kind}-{stamp}-{attempt}.json"));
+        match private_file(&path) {
+            Ok(mut file) => {
+                file.write_all(document.to_string().as_bytes())
+                    .map_err(|error| format!("cannot save {}: {error}", path.display()))?;
+                return Ok(serde_json::json!({ "saved": path.to_string_lossy() }).to_string());
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(format!("cannot save {}: {error}", path.display())),
+        }
+    }
+    Err(String::from("cannot find a free file name"))
 }
 
 fn owner_access_dispatch(
@@ -1337,6 +1431,10 @@ fn owner_access_dispatch(
     let mut passphrase: Option<&str> = None;
     match method.as_str() {
         "status" => args.push(String::from("status")),
+        "init" => {
+            args.push(String::from("init"));
+            passphrase = Some(text("passphrase")?);
+        }
         "pending" => args.push(String::from("pending")),
         "services" => args.push(String::from("services")),
         "invitations" => args.push(String::from("invitations")),
@@ -1703,6 +1801,48 @@ mod tests {
             .is_err()
         );
         assert!(run_missing(state));
+    }
+
+    #[test]
+    fn onboarding_calls_are_mapped_and_documents_saved() {
+        use serde_json::json;
+        let dir = std::env::temp_dir().join(format!("ql-shell-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let view: serde_json::Value =
+            serde_json::from_str(&super::owner_overview(&dir).unwrap()).unwrap();
+        assert_eq!(view["ready"], false);
+        assert!(
+            super::owner_access_dispatch(&dir, "init".into(), json!({}))
+                .is_err_and(|error| error.contains("passphrase"))
+        );
+        let call = owner_call(
+            &dir,
+            "presence-set",
+            &json!({"grant_requests": true, "passphrase": "x"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(call.args, ["presence-set", "-"]);
+        let policy: serde_json::Value = serde_json::from_str(&call.input.unwrap()).unwrap();
+        assert_eq!(
+            policy,
+            json!({"enrollment": false, "grant_requests": true, "invitation_requests": false})
+        );
+        let save = || {
+            let saved =
+                super::save_owner_document(&dir, "service", "enrolled {x}\n{\"mailbox\":\"m\"}");
+            serde_json::from_str::<serde_json::Value>(&saved.unwrap()).unwrap()["saved"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        let (first, second) = (save(), save());
+        assert_ne!(first, second);
+        assert_eq!(
+            std::fs::read_to_string(first).unwrap(),
+            "{\"mailbox\":\"m\"}"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     fn run_missing(state: &std::path::Path) -> bool {

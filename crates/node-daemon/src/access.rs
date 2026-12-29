@@ -150,6 +150,7 @@ struct ProviderInner {
 pub struct DaemonResourceProvider {
     state: DaemonState,
     access_dir: PathBuf,
+    links: Arc<crate::mesh_link::AccessPort>,
     inner: Mutex<ProviderInner>,
 }
 
@@ -181,6 +182,7 @@ impl DaemonResourceProvider {
                 Err(error) => return Err(access_error(error)),
             };
         let provider = Self {
+            links: state.access_delivery_parts().0,
             state,
             access_dir: access_dir.to_path_buf(),
             inner: Mutex::new(ProviderInner {
@@ -387,29 +389,53 @@ impl DaemonResourceProvider {
             )?;
         }
         let now_ms = now_secs().saturating_mul(1_000);
-        for path in self.state.mesh_paths(now_ms).map_err(access_error)? {
+        let mut routes = BTreeMap::new();
+        // A live mesh-link session reaches its peer in one hop. The peer's
+        // network address stays private to the daemon.
+        let sessions = self.links.links();
+        for peer in sessions.keys() {
+            let peer = peer.to_string();
             let observed = BTreeMap::from([
-                ("destination".into(), json!(path.destination)),
-                ("next_hop".into(), json!(path.next_hop)),
-                ("interface".into(), json!(path.interface)),
-                ("hops".into(), json!(path.hops)),
-                ("sequence".into(), json!(path.sequence)),
-                ("expires_at_ms".into(), json!(path.expires_at_ms)),
+                ("destination".to_owned(), json!(peer)),
+                ("next_hop".to_owned(), json!(peer)),
+                ("hops".to_owned(), json!(1)),
+                ("carrier".to_owned(), json!("mesh-link")),
             ]);
-            inner.store.synchronize(
-                ResourceKind::Path,
-                ResourceId::new(format!("path:{}", path.destination))?,
-                ResourceSchema::declare(&[], &[]),
-                BTreeMap::new(),
-                observed.clone(),
-            )?;
-            inner.store.synchronize(
-                ResourceKind::Link,
-                ResourceId::new(format!("link:{}", path.destination))?,
-                ResourceSchema::declare(&[], &[]),
-                BTreeMap::new(),
-                observed,
-            )?;
+            routes.insert(peer, observed);
+        }
+        for path in self.state.mesh_paths(now_ms).map_err(access_error)? {
+            routes.entry(path.destination.clone()).or_insert_with(|| {
+                BTreeMap::from([
+                    ("destination".to_owned(), json!(path.destination)),
+                    ("next_hop".to_owned(), json!(path.next_hop)),
+                    ("interface".to_owned(), json!(path.interface)),
+                    ("hops".to_owned(), json!(path.hops)),
+                    ("sequence".to_owned(), json!(path.sequence)),
+                    ("expires_at_ms".to_owned(), json!(path.expires_at_ms)),
+                    ("carrier".to_owned(), json!("mesh-route")),
+                ])
+            });
+        }
+        for (kind, prefix) in [(ResourceKind::Path, "path:"), (ResourceKind::Link, "link:")] {
+            for held in inner.store.list(kind) {
+                let live = held
+                    .id
+                    .as_str()
+                    .strip_prefix(prefix)
+                    .is_some_and(|destination| routes.contains_key(destination));
+                if !live {
+                    inner.store.retire(&held.id);
+                }
+            }
+            for (destination, observed) in &routes {
+                inner.store.synchronize(
+                    kind,
+                    ResourceId::new(format!("{prefix}{destination}"))?,
+                    ResourceSchema::declare(&[], &[]),
+                    BTreeMap::new(),
+                    observed.clone(),
+                )?;
+            }
         }
         Ok(())
     }

@@ -272,10 +272,12 @@
   pending
   approve &lt;pending-hex&gt; --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]
   deny &lt;pending-hex&gt;
+  grants
   revoke &lt;grant-id&gt; --passphrase-file FILE
-  invite &lt;endpoint&gt; --passphrase-file FILE [--seconds N]
+  revoke-client &lt;client-id&gt; --passphrase-file FILE
+  invite &lt;endpoint&gt; --passphrase-file FILE [--seconds N] [--out FILE]
   invitations
-  enroll-service &lt;mailbox&gt; --passphrase-file FILE
+  enroll-service &lt;mailbox&gt; --passphrase-file FILE [--out FILE]
   services
   publish-directory &lt;mailbox&gt; &lt;file&gt; [--passphrase-file FILE]
   delivery
@@ -307,7 +309,7 @@ Owner approvals and relay policy
   remote-enable &lt;addr&gt; --passphrase-file FILE
   remote-disable --passphrase-file FILE
 </code></pre></div>
-<p>Owner access CLI. <code>--grant</code> takes a capability and a resource kind from the <a href="access-protocol.html">access protocol</a>, such as <code>object-list:mailbox:inbox</code>. Omitting the resource covers the whole kind.</p>
+<p>Owner access CLI. <code>--grant</code> takes a capability and a resource kind from the <a href="access-protocol.html">access protocol</a>, such as <code>object-list:mailbox:inbox</code>. Omitting the resource covers the whole kind. <code>revoke-client</code> revokes every active grant of one application. <code>--out</code> writes the invitation or service record to a file that an application can open.</p>
 <h2 id="quantlinks-policy-sign"><code>quantlinks-policy-sign</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="نسخ"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">نسخ</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
 quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]

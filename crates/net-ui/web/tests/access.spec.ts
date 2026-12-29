@@ -17,6 +17,11 @@ function make(device_id: string, this_device: boolean, node = false) {
   };
 }
 
+/** Text output of the older owner commands. */
+class Plain {
+  constructor(readonly text: string) {}
+}
+
 /** Stands in for the desktop shell. Control API calls reach the test server. */
 async function shell(page: Page, owner: (call: Call) => unknown): Promise<Call[]> {
   const calls: Call[] = [];
@@ -24,7 +29,8 @@ async function shell(page: Page, owner: (call: Call) => unknown): Promise<Call[]
     const call = { method, params };
     calls.push(call);
     try {
-      return { ok: true, text: JSON.stringify(owner(call)) };
+      const reply = owner(call);
+      return { ok: true, text: reply instanceof Plain ? reply.text : JSON.stringify(reply) };
     } catch (error) {
       return { ok: false, text: error instanceof Error ? error.message : String(error) };
     }
@@ -115,7 +121,8 @@ function desktop(page: Page): Promise<Call[]> {
 
 test("browser sessions have no identity controls", async ({ page }) => {
   await openApp(page, { route: "settings" });
-  await expect(page.locator("#owner-access-passphrase")).toBeAttached();
+  await expect(page.locator("#owner-access-panel")).toContainText("desktop app");
+  await expect(page.locator("#owner-access-passphrase")).toHaveCount(0);
   await expect(page.locator("#identity-panel")).toHaveCount(0);
 });
 
@@ -255,4 +262,97 @@ test("owner reviews exact values and signs or denies a request", async ({ page }
   open = [request(5, "grant")];
   await panel.getByRole("button", { name: "Refresh requests" }).click();
   await expect(panel.getByRole("heading", { name: "New access grant" })).toBeVisible();
+});
+
+const client = "cd".repeat(48);
+
+test("owner turns on access, pairs an app with several rules, and revokes it", async ({ page }) => {
+  let ready = false;
+  let listen = "";
+  let presence: Record<string, boolean> = { enrollment: false, grant_requests: false, invitation_requests: false };
+  let pending = [{ id: "p1", label: "mesh-client", sas: "123456", client }, { id: "p2", label: "intruder\u202e", sas: "654321", client }];
+  const grants: Array<Record<string, unknown>> = [];
+  const calls = await shell(page, ({ method, params }) => {
+    if (method === "identity-show") return { identity: null, this_device: null };
+    if (method === "overview") {
+      return ready ? { ready, stateDir: "/data/node", endpoint: "00ff", listen, pending, grants, presence } : { ready };
+    }
+    if (method === "pending-operations") {
+      if (!ready) throw new Error("access is off");
+      return [];
+    }
+    if (method === "deny") pending = pending.filter((entry) => entry.id !== params["pendingId"]);
+    else if (params["passphrase"] !== "owner passphrase") throw new Error("wrong passphrase");
+    switch (method) {
+      case "init": ready = true; break;
+      case "approve":
+        grants.push({ id: "ab".repeat(24), client, state: "active", issued_at: 1_800_000_000, expires_at: 1_900_000_000, rules: params["grants"] });
+        pending = [];
+        break;
+      case "revoke": grants[0] = { ...grants[0], state: "revoked" }; break;
+      case "remote-enable": listen = String(params["listen"]); break;
+      case "remote-disable": listen = ""; break;
+      case "presence-set": presence = { enrollment: false, grant_requests: params["grant_requests"] === true, invitation_requests: false }; break;
+      case "invite": return { saved: "/home/me/Downloads/invitation.json" };
+      case "enroll-service": return { saved: "/home/me/Downloads/service.json" };
+    }
+    return new Plain("done");
+  });
+  await openApp(page, { route: "settings" });
+  const panel = page.locator("#owner-access-panel");
+  const status = panel.locator("#owner-access-status");
+  const button = (name: string) => panel.getByRole("button", { name });
+  await expect(page.locator("#approvals-status")).toHaveText("access is off");
+
+  await panel.getByLabel("Owner key passphrase").fill("owner passphrase");
+  await panel.getByLabel("Repeat the passphrase").fill("something else");
+  await button("Turn on app access").click();
+  await expect(status).toHaveText("The passphrases do not match.");
+  await panel.getByLabel("Repeat the passphrase").fill("owner passphrase");
+  await button("Turn on app access").click();
+  await expect(status).toContainText("App access is on.");
+  await expect(page.locator("#approvals-panel")).toContainText("No requests are waiting.");
+  await expect(panel).toContainText("/data/node");
+
+  const waiting = panel.locator("#owner-access-pending > li");
+  await expect(waiting.nth(1)).toContainText("intruder\\u202e");
+  await waiting.nth(1).getByRole("button", { name: "Deny" }).click();
+  await expect(waiting).toHaveCount(1);
+  await expect(button("Approve pairing")).toBeDisabled();
+  await panel.getByLabel(/^Grant \(/).fill("");
+  await panel.getByLabel("The app shows the same code").check();
+  await button("Approve pairing").click();
+  await expect(status).toHaveText("Enter at least one grant rule.");
+  await panel.getByLabel(/^Grant \(/).fill("--grant object-list:mailbox:home --grant object-send:mailbox\npath-read:path");
+  await panel.getByLabel("Grant lifetime in days").fill("7");
+  await button("Approve pairing").click();
+  await expect(status).toHaveText("Pairing approved.");
+  expect(calls.find((entry) => entry.method === "approve")?.params).toMatchObject({
+    pendingId: "p1", days: 7, grants: ["object-list:mailbox:home", "object-send:mailbox", "path-read:path"],
+  });
+  const granted = panel.locator("#owner-access-grants > li");
+  await expect(granted).toContainText("Active");
+  await expect(granted).toContainText("object-send:mailbox");
+  await button("Revoke grant").click();
+  await expect(granted).toContainText("Revoked");
+  await expect(button("Revoke grant")).toHaveCount(0);
+
+  await panel.getByText("Apps on other computers").click();
+  await panel.getByLabel(/^Listen address/).fill("192.0.2.4:7443");
+  await button("Enable remote listener").click();
+  await expect(panel.getByLabel("Address in the invitation")).toHaveValue("192.0.2.4:7443");
+  await button("Create remote invitation").click();
+  await expect(status).toContainText("/home/me/Downloads/invitation.json");
+  await button("Disable remote listener").click();
+  await expect(button("Enable remote listener")).toBeVisible();
+
+  await panel.getByText("What apps may request").click();
+  await panel.getByLabel("Apps may ask for new access").check();
+  await button("Sign and save").click();
+  await expect(status).toHaveText("Setting saved.");
+  await expect(panel.getByLabel("Apps may ask for new access")).toBeChecked();
+  expect(calls.at(-1)?.method).toBe("overview");
+  await panel.getByText("Service mailboxes", { exact: true }).click();
+  await button("Enroll service key").click();
+  await expect(status).toContainText("service.json");
 });

@@ -280,25 +280,12 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         )));
     }
     let daemon = Daemon::start(config)?;
-    let access_services = if let Some(runtime) = daemon.access_runtime() {
-        let admin = node_daemon::AccessAdminServer::bind(
-            &options.state_dir,
-            std::sync::Arc::clone(runtime),
-        )
-        .map_err(|error| DaemonError::Operation(format!("access admin endpoint: {error}")))?;
-        let pairing = node_daemon::AccessPairingServer::bind(
-            &options.state_dir,
-            std::sync::Arc::clone(runtime),
-        )
-        .map_err(|error| DaemonError::Operation(format!("access pairing endpoint: {error}")))?;
-        let local = runtime
-            .bind_local_server()
-            .map_err(|error| DaemonError::Operation(format!("access control endpoint: {error}")))?;
-        Some((admin, pairing, local))
-    } else {
-        None
-    };
-    let _access_services = access_services;
+    let _access_services = node_daemon::access_transport::AccessServices::serve(
+        &daemon,
+        &options.state_dir,
+        !options.once,
+        emit_stderr_best_effort,
+    )?;
     let session_path = options
         .session_file
         .clone()
