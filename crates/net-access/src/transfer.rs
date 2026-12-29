@@ -27,6 +27,7 @@ pub const MAX_STORED_OBJECT_BYTES: usize = crate::content::MAX_CONTAINER_BYTES;
 
 /// One object waiting for durable mesh delivery to a destination endpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OutboundObject {
     /// Destination mesh endpoint text.
     pub destination: String,
@@ -36,6 +37,7 @@ pub struct OutboundObject {
 
 /// Metadata a relay can expose without the object decryption key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ObjectSummary {
     /// Content identifier.
     pub id: ObjectId,
@@ -188,6 +190,7 @@ impl Upload {
 
 /// Durable index entry of one stored object.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ObjectIndexEntry {
     /// Object identifier, which names the blob.
     pub id: ObjectId,
@@ -459,6 +462,7 @@ impl ObjectStore {
 
 /// Kind of authorized byte access.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum TransferPurpose {
     /// Download bytes in the named range.
@@ -471,6 +475,7 @@ pub enum TransferPurpose {
 /// the data connection must also prove possession of `subject` and present a
 /// live grant to the server.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct TransferTicket {
     /// Single-use random ticket identifier.
     pub ticket_id: [u8; 24],

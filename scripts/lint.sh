@@ -868,6 +868,16 @@ for crate in ["quantlinks-net-vpn", "quantlinks-net-sync", "quantlinks-net-updat
               "quantlinks-net-auth", "quantlinks-net-crypto", "quantlinks-net-policy"]:
     require(f"  {crate}\n" in fuzz_smoke_script,
             f"fuzz-smoke.sh missing smoke suite for {crate}")
+# The owner access CLI ships beside netd everywhere.
+for builder in ["packaging/linux/build-release.sh", "packaging/macos/build-universal.sh",
+                "packaging/windows/build-release.ps1", "scripts/release/verify-reproducible.sh"]:
+    contents = pathlib.Path(builder).read_text(encoding="utf-8")
+    require("quantlinks-accessctl" in contents, f"{builder} does not build quantlinks-accessctl")
+for shipper in ["scripts/release/smoke-package.sh", "scripts/release/build-desktop.sh",
+                "packaging/windows/Install-NetdService.ps1", "crates/net-ui/src-tauri/tauri.sidecar.conf.json",
+                ".github/workflows/build-binaries.yml", ".github/workflows/release.yml"]:
+    contents = pathlib.Path(shipper).read_text(encoding="utf-8")
+    require("quantlinks-access" in contents, f"{shipper} omits quantlinks-access")
 print("service-assets: systemd, launchd, Windows SCM/NSIS, Tauri, verification, and role assets validated", file=sys.stderr)
 PY
 }

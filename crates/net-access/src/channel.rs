@@ -76,6 +76,7 @@ pub fn monotonic_now() -> Instant {
 
 /// Carrier that delivered a channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "carrier", rename_all = "kebab-case")]
 pub enum Carrier {
     /// User-scoped local socket or pipe.
@@ -760,6 +761,7 @@ impl ControlSession {
 
 /// Ticket presented on a data channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", content = "ticket", rename_all = "kebab-case")]
 pub enum DataTicket {
     /// Object transfer.
@@ -770,6 +772,7 @@ pub enum DataTicket {
 
 /// Proof that the holder of a data channel owns the ticket subject key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DataProof {
     /// Presented ticket.
     pub ticket: DataTicket,
@@ -877,6 +880,7 @@ impl DataProof {
 
 /// Server reply on a data channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum DataReply {
     /// The channel is open. `offset` is where bytes start and `length` is how

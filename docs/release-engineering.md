@@ -44,7 +44,7 @@ uses the same flags for its Linux, macOS, and Windows matrix builds.
 - `--headless --role headless-relay`, with state in `/var/lib/quantlinks`.
 
 `packaging/linux/build-release.sh` builds the Linux artifacts and stages
-`netd`, `netctl`, the frontend bundle, the systemd unit, license/notice files,
+`netd`, `netctl`, `quantlinks-access`, the frontend bundle, the systemd unit, license/notice files,
 the SBOM, and checksums into `dist/linux/`. The default build uses tokio for
 the control plane. The optional compio `io_uring` completion path is built with
 `--with-compio` (enabling `quantlinks-net-transport-io/compio`), which is Linux-only and is
@@ -56,7 +56,7 @@ sends/receives when a kernel or socket rejects them.
 ### macOS universal binaries
 
 `packaging/macos/build-universal.sh` builds both `x86_64-apple-darwin` and
-`aarch64-apple-darwin` and combines `netd`/`netctl` with `lipo -create`. Both
+`aarch64-apple-darwin` and combines `netd`/`netctl`/`quantlinks-access` with `lipo -create`. Both
 targets are built with the default `rustls` + `aws-lc-rs` provider; the
 `fast-apple-datapath` path is deliberately not a release feature (macOS uses
 stable `sendmsg`/`recvmsg` only). The script also checks the binary
@@ -76,7 +76,7 @@ no signing identities, passwords, or API keys are stored in the repository.
 `packaging/windows/build-release.ps1` verifies that NASM and the MSVC build
 tools are available for `aws-lc-sys`, builds Windows MSVC artifacts with the
 `quantlinks-net-vpn/wintun-embed` feature enabled, validates that `wintun.dll` matches the
-architecture of `netd.exe`, and stages `netd.exe`, `netctl.exe`,
+architecture of `netd.exe`, and stages `netd.exe`, `netctl.exe`, `quantlinks-access.exe`,
 `wintun.dll`, `Install-NetdService.ps1`, checksums, and evidence under
 `dist\windows\`. The installer copies the architecture-matched Wintun driver
 once at install time; the Windows SCM service never self-elevates at runtime.
@@ -339,7 +339,7 @@ disk image to verify the app bundle, LaunchDaemon plist, and checksums.
 architecture against the provisioned `wintun.dll`, stages all role binaries and
 docs, and invokes `makensis` (`packaging/windows/quantlinks.nsi`) to produce
 `quantlinks-windows-<target>-installer.exe`. `Install-NetdService.ps1` copies
-`netd`, `netctl`, desktop, and Wintun at install time, creates shortcuts, and
+`netd`, `netctl`, `quantlinks-access`, desktop, and Wintun at install time, creates shortcuts, and
 installs the `quantlinks-netd` SCM service with recovery actions. The NSIS
 installer registers the `p2p://` protocol handler. Release CI smoke-tests silent
 install, reinstall/upgrade, service/registry/file presence, and silent

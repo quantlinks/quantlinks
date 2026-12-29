@@ -1,0 +1,1499 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
+<title>访问协议参考 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../zh-CN/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="access-reference" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。" data-search-results="结果：{count}">
+<a class="skip" href="#content">跳到内容</a>
+<header class="site-header" role="banner">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../zh-CN/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
+    </a>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
+        <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
+<li><a class="nav-link" href="../zh-CN/comparison.html">quantlinks 对比</a></li>
+<li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/app-guide.html">使用应用</a></li>
+<li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/two-node-tutorial.html">双节点演练</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">使用场景</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/use-cases.html">使用场景</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/encrypted-chat.html">加密聊天</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/file-transfer.html">直接文件传输</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/decentralized-web.html">去中心化网站托管与浏览</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/private-group-vpn.html">私人与群组 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/sandboxed-services.html">沙箱化用户贡献服务</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/voice-and-video.html">语音与视频</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/constrained-and-dtn.html">受限与容迟链路</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-network-guide.html">使用 RNode 和 KISS 调制解调器搭建网状网络</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/radio-hardware.html">LoRa 无线电台硬件指南</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
+<li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/access-protocol.html">访问协议</a></li>
+<li><a class="nav-link" href="../zh-CN/access-reference.html" aria-current="page">访问协议参考</a></li>
+<li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/telemetry-collector.html">遥测收集器运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/support-sharing.html">私有支持共享</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-links-design.html">网状网络、链路、遥测与支持设计</a></li>
+<li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/access-reference.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/access-reference.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/access-reference.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../ar/access-reference.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/access-reference.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>机器生成的界面翻译；文章正文仍为英文，待人工审核。</p></div>
+<div class="content-wrap">
+      <article class="article" lang="en" dir="ltr">
+<h1>Access protocol reference</h1>
+<p>Generated from the message types in <code>crates/net-access</code>. The machine-readable form is <code>docs/access-schema.json</code>. Behavior is specified in the <a href="access-protocol.html">access protocol</a>. Fields appear in canonical order, and <code>?</code> marks a field that may be absent.</p>
+<p>Protocol version: <code>2</code>.</p>
+<h2 id="capabilities">Capabilities</h2>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Capability</th><th scope="col">Methods it enables</th></tr></thead><tbody>
+<tr><td><code>session-attenuation</code></td><td><code>attenuate</code></td></tr>
+<tr><td><code>approvals</code></td><td><code>cancel-operation</code>, <code>get-operation</code>, <code>list-operations</code>, <code>propose-operation</code></td></tr>
+<tr><td><code>delivery</code></td><td><code>delivery-status</code></td></tr>
+<tr><td><code>revocation-epoch</code></td><td><code>watch-epoch</code></td></tr>
+<tr><td><code>identities</code></td><td><code>resolve-identity</code></td></tr>
+<tr><td><code>application-relay</code></td><td><code>relay</code></td></tr>
+<tr><td><code>streaming-upload</code></td><td><code>request-write</code></td></tr>
+</tbody></table></div>
+<h2 id="messages">Messages</h2>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Group</th><th scope="col">Types</th></tr></thead><tbody>
+<tr><td>admin</td><td><code>AdminRequest</code>, <code>AdminResponse</code>, <code>SignedCommand</code>, <code>CommandBody</code>, <code>AdminExport</code>, <code>AdminBundle</code></td></tr>
+<tr><td>authority</td><td><code>Grant</code>, <code>RevocationEpoch</code>, <code>EpochNotice</code>, <code>EpochBody</code></td></tr>
+<tr><td>content</td><td><code>ObjectBody</code>, <code>ObjectMetadata</code>, <code>DeliveryBody</code></td></tr>
+<tr><td>control</td><td><code>ClientHello</code>, <code>ServerChallenge</code>, <code>ClientProof</code>, <code>Welcome</code>, <code>Request</code>, <code>Response</code>, <code>ErrorCode</code></td></tr>
+<tr><td>data</td><td><code>StreamChallenge</code>, <code>DataProof</code>, <code>DataReply</code></td></tr>
+<tr><td>identities</td><td><code>DeviceDirectory</code>, <code>DeviceRequest</code>, <code>DirectoryMark</code></td></tr>
+<tr><td>mesh</td><td><code>LinkCall</code>, <code>ExchangeMessage</code></td></tr>
+<tr><td>pairing</td><td><code>PairingClientRequest</code>, <code>PairingClientResponse</code>, <code>RemotePairingHello</code>, <code>PairingApproval</code></td></tr>
+<tr><td>presence</td><td><code>PendingOperation</code>, <code>OperationDecision</code>, <code>Review</code>, <code>DirectoryConsent</code></td></tr>
+<tr><td>resources</td><td><code>ResourceSnapshot</code>, <code>ResourceSchema</code>, <code>ChangeRequest</code>, <code>ChangeOutcome</code>, <code>ResourceEvent</code>, <code>WatchResult</code></td></tr>
+<tr><td>streams</td><td><code>StreamFrame</code>, <code>ServiceStreamMode</code>, <code>RelayRequest</code>, <code>RelayReply</code>, <code>Established</code>, <code>ApplicationEndpoint</code>, <code>IncomingCall</code>, <code>PathReport</code>, <code>EndReason</code>, <code>RelayHello</code>, <code>RelayAnswer</code></td></tr>
+</tbody></table></div>
+<h2 id="transport">Transport</h2>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">Value</th></tr></thead><tbody>
+<tr><td><code>alpn_control</code></td><td><code>quantlinks/access-control/2</code></td></tr>
+<tr><td><code>alpn_data</code></td><td><code>quantlinks/access-data/2</code></td></tr>
+<tr><td><code>alpn_pairing</code></td><td><code>quantlinks/access-pairing/2</code></td></tr>
+<tr><td><code>exporter_context</code></td><td><code>quantlinks.integration.v1</code></td></tr>
+<tr><td><code>exporter_label</code></td><td><code>EXPORTER-quantlinks-access-v1</code></td></tr>
+<tr><td><code>tls_name</code></td><td><code>quantlinks-access</code></td></tr>
+</tbody></table></div>
+<h2 id="limits">Limits</h2>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Name</th><th scope="col">Value</th></tr></thead><tbody>
+<tr><td><code>chunk</code></td><td><code>262144</code></td></tr>
+<tr><td><code>container</code></td><td><code>69206016</code></td></tr>
+<tr><td><code>content</code></td><td><code>67108864</code></td></tr>
+<tr><td><code>control_frame</code></td><td><code>1048576</code></td></tr>
+<tr><td><code>grant_seconds</code></td><td><code>31622400</code></td></tr>
+<tr><td><code>handshake_frame</code></td><td><code>131072</code></td></tr>
+<tr><td><code>header</code></td><td><code>524288</code></td></tr>
+<tr><td><code>narrowed_rules</code></td><td><code>64</code></td></tr>
+<tr><td><code>poll_frame</code></td><td><code>1024</code></td></tr>
+<tr><td><code>selectors_per_rule</code></td><td><code>64</code></td></tr>
+<tr><td><code>session_seconds</code></td><td><code>300</code></td></tr>
+<tr><td><code>stream_frame</code></td><td><code>65536</code></td></tr>
+<tr><td><code>transfer_segment</code></td><td><code>262144</code></td></tr>
+</tbody></table></div>
+<h2 id="domain-separators">Domain separators</h2>
+<p>Each is followed by one zero byte.</p>
+<ul>
+<li><code>quantlinks.access.command.v1</code></li>
+<li><code>quantlinks.access.directory-consent.v1</code></li>
+<li><code>quantlinks.access.operation-decision.v2</code></li>
+<li><code>quantlinks.access.operation.v2</code></li>
+<li><code>quantlinks.access.pairing-proof.v2</code></li>
+<li><code>quantlinks.access.relay-hello.v1</code></li>
+<li><code>quantlinks.access.relay-record.v1</code></li>
+<li><code>quantlinks.access.relay-reply.v1</code></li>
+<li><code>quantlinks.integration.binding.v1</code></li>
+<li><code>quantlinks.integration.challenge.v1</code></li>
+<li><code>quantlinks.integration.data-proof.v2</code></li>
+<li><code>quantlinks.integration.device-request.v2</code></li>
+<li><code>quantlinks.integration.directory-binding.v1</code></li>
+<li><code>quantlinks.integration.directory.v2</code></li>
+<li><code>quantlinks.integration.epoch-notice.v2</code></li>
+<li><code>quantlinks.integration.grant.v1</code></li>
+<li><code>quantlinks.integration.invitation.v1</code></li>
+<li><code>quantlinks.integration.object.v2</code></li>
+<li><code>quantlinks.integration.pairing.v1</code></li>
+<li><code>quantlinks.integration.proof.v1</code></li>
+<li><code>quantlinks.integration.record.v2</code></li>
+<li><code>quantlinks.integration.revocation.v1</code></li>
+<li><code>quantlinks.integration.sas.v1</code></li>
+<li><code>quantlinks.integration.service-delivery.v2</code></li>
+<li><code>quantlinks.integration.service-enrollment.v1</code></li>
+<li><code>quantlinks.integration.stream-ticket.v1</code></li>
+<li><code>quantlinks.integration.ticket.v1</code></li>
+<li><code>quantlinks.integration.wrap.v2</code></li>
+</ul>
+<h2 id="types">Types</h2>
+<h3 id="accesssnapshot"><code>AccessSnapshot</code></h3>
+<p>Complete public durable access state. It contains no private keys, client sessions, or transfer tickets.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td><code>uint16</code></td><td>Snapshot format version.</td></tr>
+<tr><td><code>owner</code></td><td><code>PublicKey</code></td><td>Pinned owner access public key.</td></tr>
+<tr><td><code>grants</code></td><td>list of <code>Grant</code></td><td>Owner-signed durable grants.</td></tr>
+<tr><td><code>revoked</code></td><td>list of <code>GrantId</code></td><td>Revoked grant identifiers.</td></tr>
+<tr><td><code>revocation_epoch</code></td><td><code>uint64</code></td><td>Highest owner-signed revocation epoch.</td></tr>
+<tr><td><code>resources</code></td><td>list of <code>ResourceRecordState</code></td><td>Public resource state and schemas.</td></tr>
+<tr><td><code>objects</code></td><td>list of <code>ObjectDocument</code></td><td>Immutable encrypted objects.</td></tr>
+<tr><td><code>outbox</code></td><td>list of <code>OutboundObject</code></td><td>Objects awaiting durable mesh delivery.</td></tr>
+<tr><td><code>services</code></td><td>list of <code>RegisteredService</code></td><td>Registered interactive service endpoints.</td></tr>
+<tr><td><code>device_directories</code></td><td>list of <code>PublishedDirectory</code></td><td>Published personal device directories keyed by mailbox.</td></tr>
+<tr><td><code>revocation_record</code></td><td><code>RevocationEpoch</code> or <code>null</code></td><td>Latest owner-signed revocation epoch record.</td></tr>
+<tr><td><code>operations</code></td><td>list of <code>OperationRecord</code></td><td>Committed outcomes of idempotent operations, oldest first.</td></tr>
+</tbody></table></div>
+<h3 id="adminbundle"><code>AdminBundle</code></h3>
+<p>Signed administration requests for one node.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td><code>uint16</code></td><td></td></tr>
+<tr><td><code>service</code></td><td><code>string</code></td><td></td></tr>
+<tr><td><code>requests</code></td><td>list of <code>AdminRequest</code></td><td></td></tr>
+</tbody></table></div>
+<h3 id="adminexport"><code>AdminExport</code></h3>
+<p>Public node state for signing on another device. It is not trusted: the signer&#39;s commands are bound to fixed rules and checked by the node.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td><code>uint16</code></td><td></td></tr>
+<tr><td><code>answers</code></td><td>list of (<code>AdminRequest</code>, <code>AdminResponse</code>)</td><td></td></tr>
+</tbody></table></div>
+<h3 id="adminrequest"><code>AdminRequest</code></h3>
+<p>Requests accepted by the daemon&#39;s user-scoped owner administration endpoint.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>method=info</code></td><td></td><td>Return pinned keys, epoch, and local endpoint information.</td></tr>
+<tr><td><code>method=list-pending</code></td><td></td><td>Return pending pairing requests for owner display.</td></tr>
+<tr><td><code>method=snapshot</code></td><td></td><td>Return public grants, revocations, and resource state.</td></tr>
+<tr><td><code>method=submit-approval</code></td><td>id: [<code>uint8</code>; 24], approval: <code>PairingApproval</code></td><td>Submit an owner-signed pairing approval.</td></tr>
+<tr><td><code>method=deny-pairing</code></td><td>id: [<code>uint8</code>; 24]</td><td>Deny a pending request.</td></tr>
+<tr><td><code>method=submit-revocation</code></td><td>record: <code>RevocationEpoch</code></td><td>Register an owner-signed revocation epoch.</td></tr>
+<tr><td><code>method=register-grant</code></td><td>grant: <code>Grant</code></td><td>Register an owner-signed grant outside pairing.</td></tr>
+<tr><td><code>method=register-invitation</code></td><td>invitation: <code>PairingInvitation</code></td><td>Register an expiring single-use remote pairing invitation.</td></tr>
+<tr><td><code>method=list-invitations</code></td><td></td><td>List active registered invitations without secrets.</td></tr>
+<tr><td><code>method=remote-status</code></td><td></td><td>Return current listener state.</td></tr>
+<tr><td><code>method=enroll-service</code></td><td>enrollment: <code>ServiceEnrollment</code>, private_key: list of <code>uint8</code></td><td>Enroll a node-held service encryption key using an owner-signed record.</td></tr>
+<tr><td><code>method=list-services</code></td><td></td><td>List enrolled service mailboxes and public encryption keys.</td></tr>
+<tr><td><code>method=list-pending-operations</code></td><td></td><td>List pending owner-presence operations.</td></tr>
+<tr><td><code>method=submit-decision</code></td><td>decision: <code>OperationDecision</code></td><td>Deliver an owner-signed decision on a pending operation.</td></tr>
+<tr><td><code>method=publish-device-directory</code></td><td>mailbox: <code>string</code>, directory: <code>DeviceDirectory</code>, binding: <code>DirectoryBinding</code> or <code>null</code>, consent?: <code>DirectoryConsent</code> or <code>null</code></td><td>Publish a signed personal device directory.</td></tr>
+<tr><td><code>method=submit-command</code></td><td>command: <code>SignedCommand</code></td><td>Applies an owner-signed command.</td></tr>
+<tr><td><code>method=settings</code></td><td></td><td>Reads owner-controlled settings.</td></tr>
+<tr><td><code>method=delivery-report</code></td><td></td><td>Reads cross-node delivery state.</td></tr>
+<tr><td><code>method=list-directories</code></td><td></td><td>Lists hosted and learned device directories.</td></tr>
+</tbody></table></div>
+<h3 id="adminresponse"><code>AdminResponse</code></h3>
+<p>Responses from the owner administration endpoint.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind=info</code></td><td>owner: <code>PublicKey</code>, service: <code>PublicKey</code>, revocation_epoch: <code>uint64</code>, local_control: <code>string</code>, remote_certificate: list of <code>uint8</code>, remote_tls_fingerprint: [<code>uint8</code>; 32]</td><td>Runtime identity information.</td></tr>
+<tr><td><code>kind=pending</code></td><td>pending: list of <code>PendingPairing</code></td><td>Pending pairing requests.</td></tr>
+<tr><td><code>kind=snapshot</code></td><td>snapshot: <code>AccessSnapshot</code></td><td>Public durable snapshot.</td></tr>
+<tr><td><code>kind=accepted</code></td><td>detail: <code>string</code></td><td>Request accepted.</td></tr>
+<tr><td><code>kind=invitations</code></td><td>invitations: list of <code>InvitationSummary</code></td><td>Invitations without admission secrets.</td></tr>
+<tr><td><code>kind=remote-status</code></td><td>enabled: <code>boolean</code>, listen: <code>string</code> or <code>null</code></td><td>Remote listener state.</td></tr>
+<tr><td><code>kind=pending-operations</code></td><td>pending: list of <code>PendingOperation</code></td><td>Operations awaiting an owner decision.</td></tr>
+<tr><td><code>kind=decided</code></td><td>operation: <code>OperationStatus</code></td><td>Outcome of an accepted decision.</td></tr>
+<tr><td><code>kind=services</code></td><td>services: list of <code>ServicePublic</code></td><td>Enrolled node service mailboxes.</td></tr>
+<tr><td><code>kind=settings</code></td><td>settings: <code>NodeSettings</code></td><td>Owner-controlled settings.</td></tr>
+<tr><td><code>kind=delivery-report</code></td><td>report: <code>DeliveryReport</code></td><td>Cross-node delivery state.</td></tr>
+<tr><td><code>kind=directories</code></td><td>directories: list of <code>DirectoryEntry</code></td><td>Known device directories.</td></tr>
+<tr><td><code>kind=error</code></td><td>code: <code>ErrorCode</code>, message: <code>string</code></td><td>Request rejected with a stable public category.</td></tr>
+</tbody></table></div>
+<h3 id="applicationendpoint"><code>ApplicationEndpoint</code></h3>
+<p>One owner-approved application endpoint.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>service_id</code></td><td><code>string</code></td><td>Endpoint name, unique on the node.</td></tr>
+<tr><td><code>host</code></td><td><code>string</code></td><td>Identifier of the only application key that may host it.</td></tr>
+<tr><td><code>kind</code></td><td><code>ServiceType</code></td><td>Declared traffic class.</td></tr>
+<tr><td><code>limits?</code></td><td><code>RelayLimits</code> or <code>null</code></td><td>Bounds; the defaults of <code>kind</code> apply when absent.</td></tr>
+<tr><td><code>shared</code></td><td><code>boolean</code></td><td>Whether approved mesh peers may call it.</td></tr>
+</tbody></table></div>
+<h3 id="artifact"><code>Artifact</code></h3>
+<p>Owner-signed record produced alongside an approval.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>type=none</code></td><td></td><td>The operation needs nothing more.</td></tr>
+<tr><td><code>type=grant</code></td><td>grant: <code>Grant</code></td><td>The issued grant.</td></tr>
+<tr><td><code>type=invitation</code></td><td>invitation: <code>PairingInvitation</code></td><td>The issued invitation.</td></tr>
+</tbody></table></div>
+<h3 id="capabilityrule"><code>CapabilityRule</code></h3>
+<p>One granted capability together with its resource selectors.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>capability</code></td><td><code>IntegrationCapability</code></td><td>Capability action.</td></tr>
+<tr><td><code>resources</code></td><td>list of <code>ResourceSelector</code></td><td>Non-empty set of resources it may act on.</td></tr>
+</tbody></table></div>
+<h3 id="changeoutcome"><code>ChangeOutcome</code></h3>
+<p>Committed result of a change request.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>revision</code></td><td><code>ResourceRevision</code></td><td>New committed revision.</td></tr>
+<tr><td><code>snapshot</code></td><td><code>ResourceSnapshot</code></td><td>Resulting public snapshot.</td></tr>
+<tr><td><code>replayed</code></td><td><code>boolean</code></td><td>Whether the request matched an already-committed idempotency key.</td></tr>
+</tbody></table></div>
+<h3 id="changerequest"><code>ChangeRequest</code></h3>
+<p>Request to change fields on exactly one resource.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>resource</code></td><td><code>ResourceId</code></td><td>Resource being changed.</td></tr>
+<tr><td><code>expected_revision</code></td><td><code>ResourceRevision</code></td><td>Caller&#39;s last observed revision.</td></tr>
+<tr><td><code>set</code></td><td><code>object</code></td><td>Managed fields to replace.</td></tr>
+</tbody></table></div>
+<h3 id="clienthello"><code>ClientHello</code></h3>
+<p>First message from an application on a new control connection.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td><code>uint16</code></td><td>Protocol major version.</td></tr>
+<tr><td><code>grant_id</code></td><td><code>GrantId</code></td><td>Durable grant being presented.</td></tr>
+<tr><td><code>subject</code></td><td><code>PublicKey</code></td><td>Application public key. It must match the grant subject.</td></tr>
+<tr><td><code>client_nonce</code></td><td>[<code>uint8</code>; 24]</td><td>Fresh client nonce for this connection.</td></tr>
+<tr><td><code>capabilities</code></td><td>list of <code>string</code></td><td>Optional protocol capabilities the client offers.</td></tr>
+</tbody></table></div>
+<h3 id="clientproof"><code>ClientProof</code></h3>
+<p>Client proof of possession of the application key.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Signature over the complete handshake transcript.</td></tr>
+</tbody></table></div>
+<h3 id="commandbody"><code>CommandBody</code></h3>
+<p>Signed contents of an <code>SignedCommand</code>.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>service</code></td><td><code>string</code></td><td>Identifier of the service key of the only node that may apply it.</td></tr>
+<tr><td><code>sequence</code></td><td><code>uint64</code></td><td>Must exceed the sequence of the last command the node applied.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Expiry in Unix seconds.</td></tr>
+<tr><td><code>action</code></td><td><code>OwnerCommand</code></td><td>Action.</td></tr>
+</tbody></table></div>
+<h3 id="contentencoding"><code>ContentEncoding</code></h3>
+<p>Content encoding applied before sealing. Only <code>identity</code> exists; any compression scheme fails to decode.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>identity</code></td><td>Plaintext is stored unchanged.</td></tr>
+</tbody></table></div>
+<h3 id="contentmode"><code>ContentMode</code></h3>
+<p>Where content protection terminates.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>service-terminated</code></td><td>The service or node is the recipient and can decrypt the content.</td></tr>
+<tr><td><code>personal-endpoint</code></td><td>Enrolled user devices are the recipients; a relay cannot decrypt.</td></tr>
+</tbody></table></div>
+<h3 id="dataproof"><code>DataProof</code></h3>
+<p>Proof that the holder of a data channel owns the ticket subject key.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>ticket</code></td><td><code>DataTicket</code></td><td>Presented ticket.</td></tr>
+<tr><td><code>epochs?</code></td><td><code>boolean</code></td><td>Asks for signed epoch notices on this channel.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Signature over the challenge, the ticket, and the carrier exporter.</td></tr>
+</tbody></table></div>
+<h3 id="datareply"><code>DataReply</code></h3>
+<p>Server reply on a data channel.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind=ready</code></td><td>offset: <code>uint64</code>, length: <code>uint64</code></td><td>The channel is open. <code>offset</code> is where bytes start and <code>length</code> is how many will move.</td></tr>
+<tr><td><code>kind=stored</code></td><td>summary: <code>ObjectSummary</code></td><td>An upload was verified and durably stored.</td></tr>
+<tr><td><code>kind=epoch</code></td><td>notice: <code>EpochNotice</code></td><td>Closes a guarded channel whose grant was revoked.</td></tr>
+<tr><td><code>kind=error</code></td><td>code: <code>ErrorCode</code></td><td>The channel was refused.</td></tr>
+</tbody></table></div>
+<h3 id="dataticket"><code>DataTicket</code></h3>
+<p>Ticket presented on a data channel.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind=transfer</code></td><td>ticket: <code>TransferTicket</code></td><td>Object transfer.</td></tr>
+<tr><td><code>kind=stream</code></td><td>ticket: <code>ServiceTicket</code></td><td>Interactive service stream.</td></tr>
+</tbody></table></div>
+<h3 id="decisionbody"><code>DecisionBody</code></h3>
+<p>Signed part of a decision.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td><code>string</code></td><td>Operation identifier.</td></tr>
+<tr><td><code>service</code></td><td><code>string</code></td><td>Node identifier.</td></tr>
+<tr><td><code>grant_id</code></td><td><code>GrantId</code></td><td>Requesting grant.</td></tr>
+<tr><td><code>resource</code></td><td><code>ResourceId</code></td><td>Affected resource.</td></tr>
+<tr><td><code>revision</code></td><td><code>uint64</code></td><td>Affected revision.</td></tr>
+<tr><td><code>digest</code></td><td><code>string</code></td><td>Digest of the whole operation.</td></tr>
+<tr><td><code>approved</code></td><td><code>boolean</code></td><td>Approve or deny.</td></tr>
+<tr><td><code>artifact</code></td><td><code>string</code></td><td>Digest of the accompanying artifact.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Last moment the node accepts this decision.</td></tr>
+</tbody></table></div>
+<h3 id="deliverybody"><code>DeliveryBody</code></h3>
+<p>Signed header body of a service delivery.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td><code>uint16</code></td><td></td></tr>
+<tr><td><code>encoding</code></td><td><code>ContentEncoding</code></td><td></td></tr>
+<tr><td><code>object_id</code></td><td><code>ObjectId</code></td><td></td></tr>
+<tr><td><code>sender</code></td><td><code>base64url</code></td><td>ML-DSA-87 public key. Unpadded base64url.</td></tr>
+<tr><td><code>recipient</code></td><td><code>Recipient</code></td><td></td></tr>
+<tr><td><code>metadata</code></td><td><code>ObjectMetadata</code></td><td></td></tr>
+<tr><td><code>chunk_digests</code></td><td><code>base64url</code></td><td>Bytes. Unpadded base64url.</td></tr>
+</tbody></table></div>
+<h3 id="deliveryrecord"><code>DeliveryRecord</code></h3>
+<p>A queued or completed delivery in an owner report.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>destination</code></td><td><code>string</code></td><td>Destination endpoint.</td></tr>
+<tr><td><code>object_id</code></td><td><code>ObjectId</code></td><td>Object.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Expiry of the object in Unix seconds.</td></tr>
+<tr><td><code>status</code></td><td><code>DeliveryStatus</code></td><td>Progress.</td></tr>
+</tbody></table></div>
+<h3 id="deliveryreport"><code>DeliveryReport</code></h3>
+<p>Owner view of cross-node delivery.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>endpoint</code></td><td><code>string</code> or <code>null</code></td><td>This node&#39;s mesh endpoint.</td></tr>
+<tr><td><code>links</code></td><td>list of <code>PeerLink</code></td><td>Linked peers.</td></tr>
+<tr><td><code>queued</code></td><td>list of <code>DeliveryRecord</code></td><td>Queued deliveries.</td></tr>
+<tr><td><code>delivered</code></td><td>list of <code>DeliveryRecord</code></td><td>Recently completed deliveries.</td></tr>
+<tr><td><code>max_radio_object_bytes</code></td><td><code>uint64</code></td><td>Largest encoded object accepted for a radio path.</td></tr>
+</tbody></table></div>
+<h3 id="deliverystate"><code>DeliveryState</code></h3>
+<p>State of one queued object.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>queued</code></td><td>Waiting for a path or for the next retry.</td></tr>
+<tr><td><code>sending</code></td><td>Segments are in flight.</td></tr>
+<tr><td><code>delivered</code></td><td>The destination confirmed durable storage.</td></tr>
+<tr><td><code>unknown</code></td><td>Neither state is known.</td></tr>
+</tbody></table></div>
+<h3 id="deliverystatus"><code>DeliveryStatus</code></h3>
+<p>Delivery progress reported to senders and owners.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>state</code></td><td><code>DeliveryState</code></td><td>Current state.</td></tr>
+<tr><td><code>sent</code></td><td><code>uint64</code></td><td>Encoded bytes acknowledged by the destination.</td></tr>
+<tr><td><code>attempts</code></td><td><code>uint32</code></td><td>Failed attempts since this process started.</td></tr>
+<tr><td><code>refusal</code></td><td><code>Refusal</code> or <code>null</code></td><td>Most recent refusal.</td></tr>
+</tbody></table></div>
+<h3 id="devicedirectory"><code>DeviceDirectory</code></h3>
+<p>A personal identity&#39;s signed device directory.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>body</code></td><td><code>DeviceDirectoryBody</code></td><td>Signed entries.</td></tr>
+<tr><td><code>signature</code></td><td><code>base64url</code></td><td>Signature by the personal identity key.</td></tr>
+</tbody></table></div>
+<h3 id="devicedirectorybody"><code>DeviceDirectoryBody</code></h3>
+<p>Signed body of a device directory.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>identity</code></td><td><code>base64url</code></td><td>Personal identity signing key.</td></tr>
+<tr><td><code>version</code></td><td><code>uint64</code></td><td>Monotonic directory version. Senders must not use a lower version.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Unix time after which senders must treat the directory as stale.</td></tr>
+<tr><td><code>host</code></td><td><code>DirectoryHost</code> or <code>null</code></td><td>Where content is delivered. Without it the directory stays local.</td></tr>
+<tr><td><code>devices</code></td><td>list of <code>DeviceEntry</code></td><td>Devices eligible for newly wrapped content.</td></tr>
+<tr><td><code>node_devices</code></td><td>list of <code>string</code></td><td>Enrolled devices that the owner explicitly marked as nodes.</td></tr>
+</tbody></table></div>
+<h3 id="deviceentry"><code>DeviceEntry</code></h3>
+<p>One enrolled device in a personal identity&#39;s directory.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>device_id</code></td><td><code>string</code></td><td>Device identifier chosen by the identity owner.</td></tr>
+<tr><td><code>encryption_key</code></td><td><code>base64url</code></td><td>Encryption public key used to wrap content keys.</td></tr>
+</tbody></table></div>
+<h3 id="devicerequest"><code>DeviceRequest</code></h3>
+<p>Public request from a device that wants to join an identity. Its encryption key cannot sign, so the owner authenticates the request by comparing fingerprints out of band.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>device</code></td><td><code>DeviceEntry</code></td><td>The device.</td></tr>
+<tr><td><code>node</code></td><td><code>boolean</code></td><td>Whether the requester is a node rather than a personal device.</td></tr>
+</tbody></table></div>
+<h3 id="directorybinding"><code>DirectoryBinding</code></h3>
+<p>Owner-signed authorization binding a mailbox to one personal identity.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Bound mailbox.</td></tr>
+<tr><td><code>identity</code></td><td><code>PublicKey</code></td><td>Personal identity root key allowed to sign directories for it.</td></tr>
+<tr><td><code>issued_at</code></td><td><code>uint64</code></td><td>Creation time in Unix seconds.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Owner authority signature.</td></tr>
+</tbody></table></div>
+<h3 id="directoryconsent"><code>DirectoryConsent</code></h3>
+<p>Owner consent for one exact directory published over the admin path.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Deadline.</td></tr>
+<tr><td><code>signature</code></td><td><code>base64url</code></td><td>Owner signature.</td></tr>
+</tbody></table></div>
+<h3 id="directoryentry"><code>DirectoryEntry</code></h3>
+<p>Owner summary of one known directory.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>identity</code></td><td><code>string</code></td><td>Identifier of the identity.</td></tr>
+<tr><td><code>version</code></td><td><code>uint64</code></td><td>Version.</td></tr>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Mailbox on the hosting node.</td></tr>
+<tr><td><code>host</code></td><td><code>string</code> or <code>null</code></td><td>Hosting node, when remote or declared.</td></tr>
+<tr><td><code>local</code></td><td><code>boolean</code></td><td>Whether this node hosts it.</td></tr>
+<tr><td><code>devices</code></td><td><code>uint</code></td><td>Number of enrolled devices.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Expiry in Unix seconds.</td></tr>
+</tbody></table></div>
+<h3 id="directoryhost"><code>DirectoryHost</code></h3>
+<p>Node and mailbox that accept content for an identity.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>endpoint</code></td><td><code>string</code></td><td>Mesh endpoint of the hosting node.</td></tr>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Mailbox on that node.</td></tr>
+</tbody></table></div>
+<h3 id="directorymark"><code>DirectoryMark</code></h3>
+<p>What a holder remembers about the newest accepted directory.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>identity</code></td><td><code>string</code></td><td>Identifier of the identity key.</td></tr>
+<tr><td><code>version</code></td><td><code>uint64</code></td><td>Accepted version.</td></tr>
+<tr><td><code>digest</code></td><td><code>string</code></td><td>Digest of the accepted body.</td></tr>
+</tbody></table></div>
+<h3 id="encryptionkey"><code>EncryptionKey</code></h3>
+<p>ML-KEM-1024 public key as bytes.</p>
+<p>[<code>integer</code>; 1568]</p>
+<h3 id="endreason"><code>EndReason</code></h3>
+<p>Why a stream ended or could not start.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>closed</code></td><td>One side closed it in an orderly way.</td></tr>
+<tr><td><code>unavailable</code></td><td>The endpoint is not being hosted.</td></tr>
+<tr><td><code>busy</code></td><td>A concurrency bound is reached.</td></tr>
+<tr><td><code>declined</code></td><td>The host declined the call.</td></tr>
+<tr><td><code>timed-out</code></td><td>Establishment took too long.</td></tr>
+<tr><td><code>idle</code></td><td>No traffic within the idle limit.</td></tr>
+<tr><td><code>expired</code></td><td>The stream or a grant reached the end of its lifetime.</td></tr>
+<tr><td><code>disconnected</code></td><td>A side went away without closing.</td></tr>
+<tr><td><code>revoked</code></td><td>The other side lost its authorization.</td></tr>
+<tr><td><code>withdrawn</code></td><td>The owner withdrew approval for the endpoint or peer.</td></tr>
+<tr><td><code>violation</code></td><td>A side broke the framing or flow-control rules.</td></tr>
+<tr><td><code>no-path</code></td><td>No interactive path leads to the target node.</td></tr>
+<tr><td><code>unsuitable</code></td><td>The path cannot meet the declared requirements.</td></tr>
+<tr><td><code>path-lost</code></td><td>The carrying path was lost.</td></tr>
+</tbody></table></div>
+<h3 id="endpointinfo"><code>EndpointInfo</code></h3>
+<p>One endpoint visible to a caller.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>endpoint</code></td><td><code>ApplicationEndpoint</code></td><td>Approved configuration.</td></tr>
+<tr><td><code>hosted</code></td><td><code>boolean</code></td><td>Whether the host is listening now.</td></tr>
+<tr><td><code>active</code></td><td><code>uint16</code></td><td>Streams in progress.</td></tr>
+</tbody></table></div>
+<h3 id="epochbody"><code>EpochBody</code></h3>
+<p>Signed content of an <code>EpochNotice</code>.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>owner</code></td><td><code>string</code></td><td>Identifier of the owner authority key.</td></tr>
+<tr><td><code>grant_id</code></td><td><code>GrantId</code></td><td>Grant this statement is about.</td></tr>
+<tr><td><code>epoch</code></td><td><code>uint64</code></td><td>Current revocation epoch of the service.</td></tr>
+<tr><td><code>record</code></td><td><code>string</code></td><td>Digest of the accompanying owner record, or empty before the first.</td></tr>
+<tr><td><code>revoked</code></td><td><code>boolean</code></td><td>Whether <code>grant_id</code> is revoked.</td></tr>
+<tr><td><code>binding</code></td><td><code>base64url</code></td><td>Channel this statement was issued on.</td></tr>
+</tbody></table></div>
+<h3 id="epochnotice"><code>EpochNotice</code></h3>
+<p>Service-signed revocation state for one grant on one channel.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>body</code></td><td><code>base64url</code></td><td>Exact signed bytes of an <code>EpochBody</code>.</td></tr>
+<tr><td><code>signature</code></td><td><code>base64url</code></td><td>Service signature over the domain and <code>body</code>.</td></tr>
+<tr><td><code>record</code></td><td><code>RecordEvidence</code> or <code>null</code></td><td>Latest owner-signed record.</td></tr>
+</tbody></table></div>
+<h3 id="errorcode"><code>ErrorCode</code></h3>
+<p>Stable public error category. It never contains internal details or secrets.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>authentication</code></td><td>Authentication failed.</td></tr>
+<tr><td><code>expired</code></td><td>Authorization expired.</td></tr>
+<tr><td><code>revoked</code></td><td>Authorization was revoked.</td></tr>
+<tr><td><code>denied</code></td><td>Operation is not granted.</td></tr>
+<tr><td><code>binding-mismatch</code></td><td>Connection binding mismatch.</td></tr>
+<tr><td><code>invalid</code></td><td>Request was invalid.</td></tr>
+<tr><td><code>conflict</code></td><td>Revision conflict.</td></tr>
+<tr><td><code>approval-required</code></td><td>Owner-presence approval is required.</td></tr>
+<tr><td><code>internal</code></td><td>Internal cryptographic or storage failure.</td></tr>
+<tr><td><code>unsupported</code></td><td>The request needs a protocol capability that was not negotiated.</td></tr>
+</tbody></table></div>
+<h3 id="established"><code>Established</code></h3>
+<p>What both applications learn when a stream is established.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>call</code></td><td><code>string</code></td><td>Random identifier shared by both ends.</td></tr>
+<tr><td><code>service_id</code></td><td><code>string</code></td><td>Endpoint name.</td></tr>
+<tr><td><code>kind</code></td><td><code>ServiceType</code></td><td>Traffic class.</td></tr>
+<tr><td><code>limits</code></td><td><code>RelayLimits</code></td><td>Bounds.</td></tr>
+<tr><td><code>caller</code></td><td><code>string</code></td><td>Caller key identifier claimed by the nodes.</td></tr>
+<tr><td><code>host</code></td><td><code>string</code></td><td>Host key identifier claimed by the nodes.</td></tr>
+<tr><td><code>path</code></td><td><code>PathReport</code></td><td>Path from caller to host.</td></tr>
+</tbody></table></div>
+<h3 id="exchangemessage"><code>ExchangeMessage</code></h3>
+<p>One message carried by <code>TransferClass::Directory</code>.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>type=catalog</code></td><td>catalog: <code>base64url</code></td><td>The sender&#39;s signed catalog of the directories it hosts.</td></tr>
+<tr><td><code>type=fetch</code></td><td>identity: <code>string</code></td><td>Asks for one advertised directory.</td></tr>
+<tr><td><code>type=body</code></td><td>directory: <code>DeviceDirectory</code></td><td>Answers a fetch.</td></tr>
+</tbody></table></div>
+<h3 id="executed"><code>Executed</code></h3>
+<p>Result of an executed operation.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>type=change</code></td><td>outcome: <code>ChangeOutcome</code></td><td>The change was applied.</td></tr>
+<tr><td><code>type=enrollment</code></td><td>version: <code>uint64</code></td><td>The directory was published.</td></tr>
+<tr><td><code>type=grant</code></td><td>grant: <code>Grant</code></td><td>The grant was registered.</td></tr>
+<tr><td><code>type=invitation</code></td><td>invitation: <code>PairingInvitation</code></td><td>The invitation was registered.</td></tr>
+</tbody></table></div>
+<h3 id="fastpath"><code>FastPath</code></h3>
+<p>Whether a direct fast path to the other node was observed. Streams always travel over mesh-link sessions.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>not-applicable</code></td><td>The stream stays on one node.</td></tr>
+<tr><td><code>absent</code></td><td>The daemon observed none.</td></tr>
+<tr><td><code>direct</code></td><td>A direct fast-path session to that node exists.</td></tr>
+<tr><td><code>relayed</code></td><td>Only a relayed fast-path session to that node exists.</td></tr>
+</tbody></table></div>
+<h3 id="grant"><code>Grant</code></h3>
+<p>A signed grant. The signature covers a domain-separated canonical encoding of <code>GrantBody</code>.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>body</code></td><td><code>GrantBody</code></td><td>Signed fields.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Owner signature over the body.</td></tr>
+</tbody></table></div>
+<h3 id="grantbody"><code>GrantBody</code></h3>
+<p>Signed fields of a grant. The grant is not delegable.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>nonce</code></td><td>[<code>uint8</code>; 24]</td><td>Unique cryptographic nonce so renewing a grant does not reuse an id.</td></tr>
+<tr><td><code>subject</code></td><td><code>PublicKey</code></td><td>Public key of the paired application.</td></tr>
+<tr><td><code>issuer</code></td><td><code>PublicKey</code></td><td>Public key of the owner authority that issued the grant.</td></tr>
+<tr><td><code>rules</code></td><td>list of <code>CapabilityRule</code></td><td>Capabilities and their exact resource selectors.</td></tr>
+<tr><td><code>issued_at</code></td><td><code>uint64</code></td><td>Issue time in Unix seconds supplied by the caller.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Exclusive expiry time in Unix seconds.</td></tr>
+<tr><td><code>server?</code></td><td><code>PublicKey</code> or <code>null</code></td><td>Pinned integration service key that presents challenges and signs tickets for this grant. <code>None</code> is the legacy combined owner/service key.</td></tr>
+<tr><td><code>pairing_id?</code></td><td>[<code>uint8</code>; 24] or <code>null</code></td><td>Pairing request completed by this grant, when it was issued through the owner pairing workflow.</td></tr>
+</tbody></table></div>
+<h3 id="grantid"><code>GrantId</code></h3>
+<p>Stable identifier of a signed grant.</p>
+<p><code>string</code></p>
+<h3 id="grantproposal"><code>GrantProposal</code></h3>
+<p>Asks the owner to issue a grant to another application key.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>subject</code></td><td><code>base64url</code></td><td>Application key that would receive the grant.</td></tr>
+<tr><td><code>label</code></td><td><code>string</code></td><td>Description chosen by the requester.</td></tr>
+<tr><td><code>rules</code></td><td>list of <code>CapabilityRule</code></td><td>Requested authority.</td></tr>
+<tr><td><code>lifetime_secs</code></td><td><code>uint64</code></td><td>Requested lifetime.</td></tr>
+</tbody></table></div>
+<h3 id="identityrecord"><code>IdentityRecord</code></h3>
+<p>What a node knows about one identity.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>directory</code></td><td><code>DeviceDirectory</code> or <code>null</code></td><td>Newest verified directory.</td></tr>
+<tr><td><code>advertised</code></td><td><code>DirectoryMark</code> or <code>null</code></td><td>Newest pointer advertised by a linked node. A pointer ahead of <code>directory</code> means the held copy is stale.</td></tr>
+<tr><td><code>local</code></td><td><code>boolean</code></td><td>Whether this node hosts the returned directory.</td></tr>
+</tbody></table></div>
+<h3 id="incomingcall"><code>IncomingCall</code></h3>
+<p>A call waiting for its host.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>call</code></td><td><code>string</code></td><td>Identifier to accept or decline.</td></tr>
+<tr><td><code>caller</code></td><td><code>string</code></td><td>Caller key identifier claimed by the nodes.</td></tr>
+<tr><td><code>via?</code></td><td><code>string</code> or <code>null</code></td><td>Mesh node the call came through.</td></tr>
+</tbody></table></div>
+<h3 id="ingresspolicy"><code>IngressPolicy</code></h3>
+<p>Which objects arriving from other nodes this node stores.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>mailboxes</code></td><td>list of <code>string</code></td><td>Mailboxes hosted here besides enrolled services and bound directories.</td></tr>
+<tr><td><code>peers</code></td><td>list of <code>string</code> or <code>null</code></td><td>Mesh endpoints allowed to deliver. <code>None</code> allows any linked peer.</td></tr>
+<tr><td><code>senders</code></td><td>list of <code>string</code> or <code>null</code></td><td>Object sender identifiers allowed to deliver. <code>None</code> allows any.</td></tr>
+<tr><td><code>peer_quota_bytes</code></td><td><code>uint64</code></td><td>Bytes one peer may occupy in storage.</td></tr>
+<tr><td><code>max_object_bytes</code></td><td><code>uint64</code></td><td>Largest accepted encoded object.</td></tr>
+</tbody></table></div>
+<h3 id="integrationcapability"><code>IntegrationCapability</code></h3>
+<p>A capability available to a paired third-party application.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>network-observe</code></td><td>Read the node summary and permitted capabilities.</td></tr>
+<tr><td><code>interface-read</code></td><td>Read interface desired and observed state.</td></tr>
+<tr><td><code>interface-configure</code></td><td>Change interfaces within the granted resource selectors.</td></tr>
+<tr><td><code>radio-read</code></td><td>Read discovered and configured radios.</td></tr>
+<tr><td><code>radio-configure</code></td><td>Change radio settings allowed by node policy.</td></tr>
+<tr><td><code>peer-read</code></td><td>Read peers and their verified identities.</td></tr>
+<tr><td><code>contact-manage</code></td><td>Manage contact records and trust decisions.</td></tr>
+<tr><td><code>path-read</code></td><td>Read paths, links, and delivery characteristics.</td></tr>
+<tr><td><code>service-read</code></td><td>Read registered service endpoints.</td></tr>
+<tr><td><code>service-register</code></td><td>Register a quantlinks-delivered service endpoint.</td></tr>
+<tr><td><code>object-list</code></td><td>List objects in permitted mailboxes and services.</td></tr>
+<tr><td><code>object-transfer</code></td><td>Retrieve or upload object bytes for permitted objects.</td></tr>
+<tr><td><code>object-send</code></td><td>Send objects to permitted recipients.</td></tr>
+<tr><td><code>directory-resolve</code></td><td>Resolve a signed personal device directory for a mailbox.</td></tr>
+<tr><td><code>directory-publish</code></td><td>Publish a newer signed personal device directory for a mailbox.</td></tr>
+<tr><td><code>access-request</code></td><td>Propose grants and invitations for the owner to approve.</td></tr>
+</tbody></table></div>
+<h3 id="invitationproposal"><code>InvitationProposal</code></h3>
+<p>Asks the owner to create a remote pairing invitation.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>endpoint</code></td><td><code>string</code></td><td>Address remote clients dial.</td></tr>
+<tr><td><code>lifetime_secs</code></td><td><code>uint64</code></td><td>Requested lifetime.</td></tr>
+</tbody></table></div>
+<h3 id="invitationsummary"><code>InvitationSummary</code></h3>
+<p>Non-secret invitation metadata shown by the owner CLI.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>[<code>uint8</code>; 24]</td><td>Invitation identifier.</td></tr>
+<tr><td><code>endpoint</code></td><td><code>string</code></td><td>Endpoint text.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Exclusive expiry.</td></tr>
+</tbody></table></div>
+<h3 id="keywrap"><code>KeyWrap</code></h3>
+<p>A content key wrapped to one recipient device or service key.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>recipient_key_id</code></td><td><code>string</code></td><td>Identifier of the key in the recipient directory.</td></tr>
+<tr><td><code>kem_ciphertext</code></td><td><code>base64url</code></td><td>ML-KEM ciphertext establishing the wrapping secret.</td></tr>
+<tr><td><code>ciphertext</code></td><td><code>base64url</code></td><td>Suite-tagged sealed record containing the wrapped content key.</td></tr>
+</tbody></table></div>
+<h3 id="legkind"><code>LegKind</code></h3>
+<p>Role of one leg.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>application-data</code></td><td>Local IPC between an application and the node on its machine.</td></tr>
+<tr><td><code>headless-relay</code></td><td>Network hop between an application and a headless node relaying it.</td></tr>
+<tr><td><code>mesh</code></td><td>Hop between two mesh nodes.</td></tr>
+</tbody></table></div>
+<h3 id="legtransport"><code>LegTransport</code></h3>
+<p>Transport observed on a leg.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>ipc</code></td><td>Unix socket or named pipe.</td></tr>
+<tr><td><code>quic</code></td><td>QUIC.</td></tr>
+<tr><td><code>mesh-link</code></td><td>Sealed mesh-link session over UDP.</td></tr>
+<tr><td><code>mesh-route</code></td><td>A route known from mesh announcements, unusable for streams.</td></tr>
+<tr><td><code>unknown</code></td><td>The daemon observed no route.</td></tr>
+</tbody></table></div>
+<h3 id="linkcall"><code>LinkCall</code></h3>
+<p>First frame of a stream crossing a mesh link.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>service_id</code></td><td><code>string</code></td><td>Endpoint on the receiving node.</td></tr>
+<tr><td><code>caller</code></td><td><code>string</code></td><td>Caller key identifier.</td></tr>
+<tr><td><code>leg</code></td><td><code>PathLeg</code></td><td>Leg between the caller and the sending node.</td></tr>
+</tbody></table></div>
+<h3 id="nodesettings"><code>NodeSettings</code></h3>
+<p>Owner-controlled node settings.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>sequence</code></td><td><code>uint64</code></td><td>Sequence of the last applied command.</td></tr>
+<tr><td><code>ingress</code></td><td><code>IngressPolicy</code></td><td>Ingress policy.</td></tr>
+<tr><td><code>presence</code></td><td><code>PresencePolicy</code></td><td>Owner presence policy.</td></tr>
+<tr><td><code>relay</code></td><td><code>RelayPolicy</code></td><td>Approved application endpoints.</td></tr>
+</tbody></table></div>
+<h3 id="objectbody"><code>ObjectBody</code></h3>
+<p>Signed object header body. It commits to every chunk by digest.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td><code>uint16</code></td><td>Format version.</td></tr>
+<tr><td><code>encoding</code></td><td><code>ContentEncoding</code></td><td>Content encoding. Compression is unsupported.</td></tr>
+<tr><td><code>recipient</code></td><td><code>Recipient</code></td><td>Protection boundary and recipient mailbox.</td></tr>
+<tr><td><code>sender</code></td><td><code>base64url</code></td><td>Authenticated sender. Delivery relays do not need to decrypt this.</td></tr>
+<tr><td><code>created_at</code></td><td><code>uint64</code></td><td>Creation time in Unix seconds.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Expiry time in Unix seconds; receivers reject content at or after it.</td></tr>
+<tr><td><code>length</code></td><td><code>uint64</code></td><td>Plaintext length, which fixes every chunk position.</td></tr>
+<tr><td><code>manifest</code></td><td><code>SealedRecord</code></td><td>Encrypted object metadata.</td></tr>
+<tr><td><code>chunk_digests</code></td><td><code>base64url</code></td><td>Concatenated SHA-384 digests of the sealed chunks, in order.</td></tr>
+<tr><td><code>key_wraps</code></td><td>list of <code>KeyWrap</code></td><td>Content-key wraps, one per recipient key.</td></tr>
+</tbody></table></div>
+<h3 id="objectdocument"><code>ObjectDocument</code></h3>
+<p>A complete QLO2 object container. Unpadded base64url.</p>
+<p><code>base64url</code></p>
+<h3 id="objectid"><code>ObjectId</code></h3>
+<p>SHA-384 object identifier. Unpadded base64url.</p>
+<p><code>base64url</code></p>
+<h3 id="objectmetadata"><code>ObjectMetadata</code></h3>
+<p>Private metadata visible only to a content key holder.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>filename</code></td><td><code>string</code></td><td>Suggested file name. Receivers treat it as untrusted display text.</td></tr>
+<tr><td><code>media_type</code></td><td><code>string</code></td><td>Suggested media type. Receivers treat it as a hint.</td></tr>
+<tr><td><code>length</code></td><td><code>uint64</code></td><td>Plaintext byte length.</td></tr>
+</tbody></table></div>
+<h3 id="objectsummary"><code>ObjectSummary</code></h3>
+<p>Metadata a relay can expose without the object decryption key.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td><code>ObjectId</code></td><td>Content identifier.</td></tr>
+<tr><td><code>recipient</code></td><td><code>Recipient</code></td><td>Protection boundary and recipient mailbox.</td></tr>
+<tr><td><code>sealed_size</code></td><td><code>uint64</code></td><td>Encrypted object size in bytes.</td></tr>
+<tr><td><code>created_at</code></td><td><code>uint64</code></td><td>Creation time in Unix seconds.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Expiry time in Unix seconds.</td></tr>
+</tbody></table></div>
+<h3 id="observedroute"><code>ObservedRoute</code></h3>
+<p>Route the daemon&#39;s mesh router holds for a destination.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>next_hop</code></td><td><code>string</code></td><td>Next hop.</td></tr>
+<tr><td><code>interface</code></td><td><code>uint32</code></td><td>Local interface.</td></tr>
+<tr><td><code>hops</code></td><td><code>uint8</code></td><td>Announced hop count.</td></tr>
+</tbody></table></div>
+<h3 id="operation"><code>Operation</code></h3>
+<p>The exact operation under review.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>type=change</code></td><td>kind: <code>ResourceKind</code>, change: <code>ChangeRequest</code>, before: <code>object</code></td><td>A resource change at a known revision.</td></tr>
+<tr><td><code>type=enrollment</code></td><td>mailbox: <code>string</code>, replaces: <code>string</code>, before: list of <code>DeviceRequest</code>, directory: <code>DeviceDirectory</code></td><td>Publication of a successor directory.</td></tr>
+<tr><td><code>type=grant</code></td><td>grant: <code>GrantProposal</code></td><td>Issuance of a grant.</td></tr>
+<tr><td><code>type=invitation</code></td><td>invitation: <code>InvitationProposal</code></td><td>Creation of an invitation.</td></tr>
+</tbody></table></div>
+<h3 id="operationbody"><code>OperationBody</code></h3>
+<p>Everything a decision commits to.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td><code>string</code></td><td>Random identifier.</td></tr>
+<tr><td><code>service</code></td><td><code>string</code></td><td>Identifier of the node that will execute the operation.</td></tr>
+<tr><td><code>grant_id</code></td><td><code>GrantId</code></td><td>Grant under which it was requested.</td></tr>
+<tr><td><code>requested_by</code></td><td><code>string</code></td><td>Identifier of the requesting application key.</td></tr>
+<tr><td><code>resource</code></td><td><code>ResourceId</code></td><td>Affected resource.</td></tr>
+<tr><td><code>revision</code></td><td><code>uint64</code></td><td>Revision the operation applies to.</td></tr>
+<tr><td><code>operation</code></td><td><code>Operation</code></td><td>The operation.</td></tr>
+<tr><td><code>requested_at</code></td><td><code>uint64</code></td><td>Creation time.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Time after which no decision is accepted.</td></tr>
+</tbody></table></div>
+<h3 id="operationdecision"><code>OperationDecision</code></h3>
+<p>Owner decision on one pending operation.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>body</code></td><td><code>DecisionBody</code></td><td>Signed content.</td></tr>
+<tr><td><code>artifact</code></td><td><code>Artifact</code></td><td>Artifact matched by <code>body.artifact</code>.</td></tr>
+<tr><td><code>signature</code></td><td><code>base64url</code></td><td>Owner signature.</td></tr>
+</tbody></table></div>
+<h3 id="operationrecord"><code>OperationRecord</code></h3>
+<p>Durable outcome of one idempotent operation, scoped to the calling grant.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>grant_id</code></td><td><code>GrantId</code></td><td>Grant that issued the operation.</td></tr>
+<tr><td><code>key</code></td><td><code>string</code></td><td>Caller-chosen idempotency key.</td></tr>
+<tr><td><code>digest</code></td><td>list of <code>uint8</code></td><td>SHA-384 digest of the exact change request.</td></tr>
+<tr><td><code>outcome</code></td><td><code>ChangeOutcome</code></td><td>Committed outcome returned on replay.</td></tr>
+</tbody></table></div>
+<h3 id="operationstate"><code>OperationState</code></h3>
+<p>Lifecycle of a pending operation.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>state=pending</code></td><td></td><td>Waiting for the owner.</td></tr>
+<tr><td><code>state=applied</code></td><td>result: <code>Executed</code></td><td>Approved and executed.</td></tr>
+<tr><td><code>state=denied</code></td><td></td><td>Denied by the owner.</td></tr>
+<tr><td><code>state=cancelled</code></td><td></td><td>Withdrawn by the requester.</td></tr>
+<tr><td><code>state=expired</code></td><td></td><td>No decision arrived in time.</td></tr>
+<tr><td><code>state=failed</code></td><td>code: <code>ErrorCode</code></td><td>Approved, but execution failed, for example on a stale revision.</td></tr>
+</tbody></table></div>
+<h3 id="operationstatus"><code>OperationStatus</code></h3>
+<p>An operation and its state.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>pending</code></td><td><code>PendingOperation</code></td><td>The operation.</td></tr>
+<tr><td><code>status</code></td><td><code>OperationState</code></td><td>Current state.</td></tr>
+</tbody></table></div>
+<h3 id="operationsummary"><code>OperationSummary</code></h3>
+<p>Compact listing entry.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td><code>string</code></td><td>Operation identifier.</td></tr>
+<tr><td><code>operation</code></td><td><code>string</code></td><td>Operation type.</td></tr>
+<tr><td><code>resource</code></td><td><code>ResourceId</code></td><td>Affected resource.</td></tr>
+<tr><td><code>revision</code></td><td><code>uint64</code></td><td>Affected revision.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Deadline.</td></tr>
+<tr><td><code>stage</code></td><td><code>Stage</code></td><td>Lifecycle stage.</td></tr>
+</tbody></table></div>
+<h3 id="outboundobject"><code>OutboundObject</code></h3>
+<p>One object waiting for durable mesh delivery to a destination endpoint.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>destination</code></td><td><code>string</code></td><td>Destination mesh endpoint text.</td></tr>
+<tr><td><code>object</code></td><td><code>ObjectDocument</code></td><td>Signed encrypted object.</td></tr>
+</tbody></table></div>
+<h3 id="ownercommand"><code>OwnerCommand</code></h3>
+<p>An administrative action only the owner may take.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>command=set-ingress</code></td><td>policy: <code>IngressPolicy</code></td><td>Replaces the ingress policy.</td></tr>
+<tr><td><code>command=set-presence</code></td><td>policy: <code>PresencePolicy</code></td><td>Chooses which further operations go through owner review.</td></tr>
+<tr><td><code>command=set-relay</code></td><td>policy: <code>RelayPolicy</code></td><td>Replaces the approved application endpoints and relay peers.</td></tr>
+<tr><td><code>command=set-remote</code></td><td>listen: <code>string</code> or <code>null</code></td><td>Starts or stops the remote listener.</td></tr>
+</tbody></table></div>
+<h3 id="pairingapproval"><code>PairingApproval</code></h3>
+<p>Result shown by the node after the owner selects the grant.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>transcript</code></td><td><code>PairingTranscript</code></td><td>Confirmed transcript.</td></tr>
+<tr><td><code>grant</code></td><td><code>Grant</code></td><td>Owner-issued grant. Issuance alone does not activate it on a session.</td></tr>
+<tr><td><code>confirmation</code></td><td><code>SignatureBytes</code></td><td>Owner signature over the confirmed transcript and grant id.</td></tr>
+</tbody></table></div>
+<h3 id="pairingceremony"><code>PairingCeremony</code></h3>
+<p>Server-side pairing ceremony. The SAS is never secret; it detects an altered transcript when compared through the owner&#39;s trusted surface.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>transcript</code></td><td><code>PairingTranscript</code></td><td>Transcript to display and confirm.</td></tr>
+<tr><td><code>authenticating_string</code></td><td><code>string</code></td><td>Six decimal digits derived from both keys and nonces.</td></tr>
+</tbody></table></div>
+<h3 id="pairingclientrequest"><code>PairingClientRequest</code></h3>
+<p>Unauthenticated pairing requests accepted at the dedicated pairing endpoint. They grant no capability.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>method=begin</code></td><td>request: <code>PairingRequest</code></td><td>Submit a pairing request and obtain the authenticating string.</td></tr>
+<tr><td><code>method=poll</code></td><td>id: [<code>uint8</code>; 24]</td><td>Poll a pending request for the owner-signed grant.</td></tr>
+<tr><td><code>method=cancel</code></td><td>id: [<code>uint8</code>; 24]</td><td>Cancel a pending request (owner denial remains authoritative).</td></tr>
+</tbody></table></div>
+<h3 id="pairingclientresponse"><code>PairingClientResponse</code></h3>
+<p>Pairing endpoint responses.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind=pending</code></td><td>pending: <code>PendingPairing</code></td><td>Request is waiting for owner approval.</td></tr>
+<tr><td><code>kind=approved</code></td><td>grant: <code>Grant</code></td><td>Owner approved the request; the client verifies the owner signature.</td></tr>
+<tr><td><code>kind=notice</code></td><td>code: <code>ErrorCode</code></td><td>Request was denied, expired, or unknown.</td></tr>
+</tbody></table></div>
+<h3 id="pairinginvitation"><code>PairingInvitation</code></h3>
+<p>Signed admission to submit a remote pairing request. It never grants capabilities; owner approval still produces the grant on the node.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>[<code>uint8</code>; 24]</td><td>Random single-use identifier.</td></tr>
+<tr><td><code>server</code></td><td><code>PublicKey</code></td><td>Pinned owner access public key.</td></tr>
+<tr><td><code>endpoint</code></td><td><code>string</code></td><td>Endpoint text interpreted by the remote transport.</td></tr>
+<tr><td><code>secret</code></td><td>[<code>uint8</code>; 32]</td><td>High-entropy admission secret presented with the request.</td></tr>
+<tr><td><code>service?</code></td><td><code>PublicKey</code> or <code>null</code></td><td>Dedicated service key pinned for the remote node, when remote.</td></tr>
+<tr><td><code>tls_fingerprint?</code></td><td>[<code>uint8</code>; 32] or <code>null</code></td><td>Pinned SHA-384/256-bit TLS certificate fingerprint for remote QUIC.</td></tr>
+<tr><td><code>certificate_der?</code></td><td>list of <code>uint8</code> or <code>null</code></td><td>DER certificate corresponding to the pinned fingerprint, so a remote client can verify it without trust on first use.</td></tr>
+<tr><td><code>issued_at</code></td><td><code>uint64</code></td><td>Creation time in Unix seconds.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Exclusive expiry in Unix seconds.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Owner signature over the invitation.</td></tr>
+</tbody></table></div>
+<h3 id="pairingrequest"><code>PairingRequest</code></h3>
+<p>Client&#39;s unauthenticated request to begin pairing. It grants nothing.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>label</code></td><td><code>string</code></td><td>Requested application label, shown to the owner as untrusted text.</td></tr>
+<tr><td><code>client</code></td><td><code>PublicKey</code></td><td>Application access public key.</td></tr>
+<tr><td><code>nonce</code></td><td>[<code>uint8</code>; 24]</td><td>Client nonce preventing replay of an old transcript.</td></tr>
+</tbody></table></div>
+<h3 id="pairingtranscript"><code>PairingTranscript</code></h3>
+<p>Pairing transcript authenticated by a short string the owner compares on the trusted quantlinks surface and in the requesting application.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>server</code></td><td><code>PublicKey</code></td><td>Node/owner public key that will issue the grant.</td></tr>
+<tr><td><code>client</code></td><td><code>PublicKey</code></td><td>Application public key.</td></tr>
+<tr><td><code>client_nonce</code></td><td>[<code>uint8</code>; 24]</td><td>Client nonce.</td></tr>
+<tr><td><code>server_nonce</code></td><td>[<code>uint8</code>; 24]</td><td>Server nonce.</td></tr>
+</tbody></table></div>
+<h3 id="pathleg"><code>PathLeg</code></h3>
+<p>One observed leg.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind</code></td><td><code>LegKind</code></td><td>Role.</td></tr>
+<tr><td><code>transport</code></td><td><code>LegTransport</code></td><td>Transport.</td></tr>
+<tr><td><code>from</code></td><td><code>string</code></td><td>Application key identifier or node.</td></tr>
+<tr><td><code>to</code></td><td><code>string</code></td><td>Application key identifier or node.</td></tr>
+<tr><td><code>rtt_ms?</code></td><td><code>uint64</code> or <code>null</code></td><td>Measured round-trip time.</td></tr>
+<tr><td><code>route?</code></td><td><code>ObservedRoute</code> or <code>null</code></td><td>What the mesh router separately knows about this destination.</td></tr>
+</tbody></table></div>
+<h3 id="pathreport"><code>PathReport</code></h3>
+<p>The path as observed by the nodes carrying it.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>scope</code></td><td><code>PathScope</code></td><td>Local, remote, or relayed.</td></tr>
+<tr><td><code>delivery</code></td><td><code>ServiceDeliveryClass</code></td><td>Delivery class.</td></tr>
+<tr><td><code>protection</code></td><td><code>Protection</code></td><td>Protection boundary.</td></tr>
+<tr><td><code>legs</code></td><td>list of <code>PathLeg</code></td><td>Legs from caller to host.</td></tr>
+<tr><td><code>relays</code></td><td>list of <code>string</code></td><td>Known intermediaries in order.</td></tr>
+<tr><td><code>unknown_hops</code></td><td><code>boolean</code></td><td>Intermediaries exist that were not observed.</td></tr>
+<tr><td><code>complete</code></td><td><code>boolean</code></td><td>False while part of the path has not been learned.</td></tr>
+<tr><td><code>usable</code></td><td><code>boolean</code></td><td>Whether the known legs can carry an interactive stream.</td></tr>
+<tr><td><code>rtt_ms?</code></td><td><code>uint64</code> or <code>null</code></td><td>Sum of leg round-trip times, when every network leg was measured.</td></tr>
+<tr><td><code>bottleneck?</code></td><td><code>uint8</code> or <code>null</code></td><td>Index of the slowest measured leg.</td></tr>
+<tr><td><code>fast_path</code></td><td><code>FastPath</code></td><td>Fast path availability.</td></tr>
+</tbody></table></div>
+<h3 id="pathrequirements"><code>PathRequirements</code></h3>
+<p>Conditions a caller sets for the path.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>max_rtt_ms?</code></td><td><code>uint64</code> or <code>null</code></td><td>Longest acceptable round-trip time. Unmeasured legs fail this.</td></tr>
+<tr><td><code>widest</code></td><td><code>PathScope</code></td><td>Widest acceptable scope.</td></tr>
+<tr><td><code>max_relays?</code></td><td><code>uint8</code> or <code>null</code></td><td>Most intermediaries.</td></tr>
+<tr><td><code>known_hops</code></td><td><code>boolean</code></td><td>Refuse paths with unobserved intermediaries.</td></tr>
+<tr><td><code>direct_fast_path</code></td><td><code>boolean</code></td><td>Refuse unless a direct fast path to the other node was observed.</td></tr>
+<tr><td><code>end_on_degrade</code></td><td><code>boolean</code></td><td>End an established stream when its path stops qualifying. Otherwise the change is only reported.</td></tr>
+</tbody></table></div>
+<h3 id="pathscope"><code>PathScope</code></h3>
+<p>How far a stream travels.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>local</code></td><td>Both applications share one machine with the node.</td></tr>
+<tr><td><code>remote</code></td><td>One node relays between its applications over the network.</td></tr>
+<tr><td><code>relayed</code></td><td>The stream crosses from one node to another.</td></tr>
+</tbody></table></div>
+<h3 id="peerlink"><code>PeerLink</code></h3>
+<p>Observed state of one linked peer.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>peer</code></td><td><code>string</code></td><td>Mesh endpoint identifier.</td></tr>
+<tr><td><code>rtt_ms</code></td><td><code>uint64</code> or <code>null</code></td><td>Smoothed round-trip time, once measured.</td></tr>
+<tr><td><code>reachable</code></td><td><code>boolean</code></td><td>Whether the peer has answered on this protocol.</td></tr>
+</tbody></table></div>
+<h3 id="pendingoperation"><code>PendingOperation</code></h3>
+<p>One operation awaiting the owner, as shown for review.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>body</code></td><td><code>OperationBody</code></td><td>Reviewed content.</td></tr>
+<tr><td><code>digest</code></td><td><code>string</code></td><td>Digest of <code>body</code>.</td></tr>
+</tbody></table></div>
+<h3 id="pendingpairing"><code>PendingPairing</code></h3>
+<p>A bounded, expiring request waiting for the owner&#39;s decision. Holding one grants no capability and never authorizes a control connection.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td>[<code>uint8</code>; 24]</td><td>Random pending identifier used only by the owner surface.</td></tr>
+<tr><td><code>label</code></td><td><code>string</code></td><td>Display label supplied by the unauthenticated client.</td></tr>
+<tr><td><code>ceremony</code></td><td><code>PairingCeremony</code></td><td>Transcript and authenticating string the owner compares.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Exclusive expiry in Unix seconds.</td></tr>
+</tbody></table></div>
+<h3 id="presencepolicy"><code>PresencePolicy</code></h3>
+<p>Owner-chosen policy for operations beyond the fixed resource rules.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>enrollment</code></td><td><code>boolean</code></td><td>Adding a device to a hosted directory needs owner approval.</td></tr>
+<tr><td><code>grant_requests</code></td><td><code>boolean</code></td><td>Integrations may propose new grants for the owner to approve.</td></tr>
+<tr><td><code>invitation_requests</code></td><td><code>boolean</code></td><td>Integrations may propose remote invitations for the owner to approve.</td></tr>
+</tbody></table></div>
+<h3 id="proposal"><code>Proposal</code></h3>
+<p>What an integration asks for.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>type=change</code></td><td>change: <code>ChangeRequest</code></td><td>A resource change.</td></tr>
+<tr><td><code>type=enrollment</code></td><td>mailbox: <code>string</code>, directory: <code>DeviceDirectory</code></td><td>A signed successor directory that enrolls devices.</td></tr>
+<tr><td><code>type=grant</code></td><td>grant: <code>GrantProposal</code></td><td>A new grant.</td></tr>
+<tr><td><code>type=invitation</code></td><td>invitation: <code>InvitationProposal</code></td><td>A remote invitation.</td></tr>
+</tbody></table></div>
+<h3 id="protection"><code>Protection</code></h3>
+<p>Who can read stream contents.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>end-to-end</code></td><td>Only the two applications hold the keys.</td></tr>
+</tbody></table></div>
+<h3 id="publickey"><code>PublicKey</code></h3>
+<p>ML-DSA-87 public key as bytes.</p>
+<p>[<code>integer</code>; 2592]</p>
+<h3 id="publisheddirectory"><code>PublishedDirectory</code></h3>
+<p>Public published personal device directory.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Personal identity mailbox.</td></tr>
+<tr><td><code>directory</code></td><td><code>DeviceDirectory</code></td><td>Signed directory.</td></tr>
+</tbody></table></div>
+<h3 id="recipient"><code>Recipient</code></h3>
+<p>Address of the object&#39;s recipient collection.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>mode</code></td><td><code>ContentMode</code></td><td>Security boundary for this object.</td></tr>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Service identifier or personal identity identifier.</td></tr>
+</tbody></table></div>
+<h3 id="recordevidence"><code>RecordEvidence</code></h3>
+<p>Compact carriage of an owner-signed <code>RevocationEpoch</code>.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>epoch</code></td><td><code>uint64</code></td><td>Epoch number.</td></tr>
+<tr><td><code>revoked</code></td><td>list of <code>GrantId</code></td><td>Every revoked grant.</td></tr>
+<tr><td><code>issued_at</code></td><td><code>uint64</code></td><td>Creation time in Unix seconds.</td></tr>
+<tr><td><code>signature</code></td><td><code>base64url</code></td><td>Owner signature.</td></tr>
+</tbody></table></div>
+<h3 id="refusal"><code>Refusal</code></h3>
+<p>Why a peer refused a transfer.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>denied</code></td><td>The receiver does not host the mailbox or policy excludes the sender.</td></tr>
+<tr><td><code>quota</code></td><td>The peer or node quota is exhausted.</td></tr>
+<tr><td><code>busy</code></td><td>Too many transfers are active.</td></tr>
+<tr><td><code>invalid</code></td><td>The content failed verification.</td></tr>
+<tr><td><code>unavailable</code></td><td>Storage failed; retry later.</td></tr>
+</tbody></table></div>
+<h3 id="registeredservice"><code>RegisteredService</code></h3>
+<p>Durable public registration of one interactive service endpoint.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>service_id</code></td><td><code>string</code></td><td>Service identifier.</td></tr>
+<tr><td><code>owner</code></td><td><code>PublicKey</code></td><td>Owning application public key.</td></tr>
+<tr><td><code>mode</code></td><td><code>ServiceStreamMode</code></td><td>Built-in service behavior.</td></tr>
+</tbody></table></div>
+<h3 id="relayanswer"><code>RelayAnswer</code></h3>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>host</code></td><td><code>base64url</code></td><td>ML-DSA-87 public key. Unpadded base64url.</td></tr>
+<tr><td><code>encapsulated</code></td><td><code>base64url</code></td><td>Bytes. Unpadded base64url.</td></tr>
+</tbody></table></div>
+<h3 id="relayhello"><code>RelayHello</code></h3>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>terms</code></td><td><code>Terms</code></td><td></td></tr>
+<tr><td><code>caller</code></td><td><code>base64url</code></td><td>ML-DSA-87 public key. Unpadded base64url.</td></tr>
+<tr><td><code>ephemeral</code></td><td><code>base64url</code></td><td>Bytes. Unpadded base64url.</td></tr>
+<tr><td><code>fresh</code></td><td>[<code>uint8</code>; 32]</td><td></td></tr>
+</tbody></table></div>
+<h3 id="relaylimits"><code>RelayLimits</code></h3>
+<p>Per-endpoint and per-stream bounds.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>max_clients</code></td><td><code>uint16</code></td><td>Simultaneous streams on this endpoint.</td></tr>
+<tr><td><code>max_frame_bytes</code></td><td><code>uint32</code></td><td>Largest data frame.</td></tr>
+<tr><td><code>window_bytes</code></td><td><code>uint32</code></td><td>Bytes in flight per direction before the receiver returns credit.</td></tr>
+<tr><td><code>idle_secs</code></td><td><code>uint32</code></td><td>A stream carrying nothing for this long ends.</td></tr>
+<tr><td><code>lifetime_secs</code></td><td><code>uint32</code></td><td>A stream ends after this long regardless of traffic.</td></tr>
+</tbody></table></div>
+<h3 id="relaypolicy"><code>RelayPolicy</code></h3>
+<p>Owner-approved relay configuration. The default approves nothing.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>endpoints</code></td><td>list of <code>ApplicationEndpoint</code></td><td>Endpoints hosted on this node.</td></tr>
+<tr><td><code>peers</code></td><td>list of <code>string</code></td><td>Mesh nodes this node exchanges streams with in either direction.</td></tr>
+</tbody></table></div>
+<h3 id="relayreply"><code>RelayReply</code></h3>
+<p>Replies other than a stream ticket.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>result=endpoints</code></td><td>endpoints: list of <code>EndpointInfo</code></td><td>Visible endpoints.</td></tr>
+<tr><td><code>result=path</code></td><td>path: <code>PathReport</code></td><td>Current path.</td></tr>
+<tr><td><code>result=declined</code></td><td></td><td>The call was refused by its host.</td></tr>
+<tr><td><code>result=refused</code></td><td>reason: <code>EndReason</code></td><td>The request cannot be served. Nothing was stored for later.</td></tr>
+</tbody></table></div>
+<h3 id="relayrequest"><code>RelayRequest</code></h3>
+<p>Requests under the <code>application-relay</code> capability.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>op=list</code></td><td></td><td>Lists approved endpoints this grant may use.</td></tr>
+<tr><td><code>op=host</code></td><td>service_id: <code>string</code></td><td>Asks for the listener channel of an endpoint.</td></tr>
+<tr><td><code>op=accept</code></td><td>service_id: <code>string</code>, call: <code>string</code></td><td>Asks for the channel of one announced call.</td></tr>
+<tr><td><code>op=decline</code></td><td>service_id: <code>string</code>, call: <code>string</code></td><td>Refuses one announced call.</td></tr>
+<tr><td><code>op=open</code></td><td>service_id: <code>string</code>, node?: <code>string</code> or <code>null</code>, requires: <code>PathRequirements</code></td><td>Asks for a channel to an endpoint.</td></tr>
+<tr><td><code>op=probe</code></td><td>service_id: <code>string</code>, node?: <code>string</code> or <code>null</code></td><td>Reports the path an open would take now.</td></tr>
+</tbody></table></div>
+<h3 id="remotepairinghello"><code>RemotePairingHello</code></h3>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>invitation</code></td><td><code>PairingInvitation</code></td><td></td></tr>
+<tr><td><code>secret</code></td><td>[<code>uint8</code>; 32]</td><td></td></tr>
+<tr><td><code>request</code></td><td><code>PairingRequest</code></td><td></td></tr>
+<tr><td><code>proof</code></td><td><code>SignatureBytes</code></td><td></td></tr>
+</tbody></table></div>
+<h3 id="request"><code>Request</code></h3>
+<p>Authenticated control requests. Every operation is authorized again against the live session and current revocation state.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>method=list-resources</code></td><td>kind: <code>ResourceKind</code></td><td>List resources of one kind visible to the grant.</td></tr>
+<tr><td><code>method=get-resource</code></td><td>id: <code>ResourceId</code></td><td>Read one authorized resource.</td></tr>
+<tr><td><code>method=apply-change</code></td><td>change: <code>ChangeRequest</code>, idempotency_key: <code>string</code> or <code>null</code></td><td>Apply a typed change through the transport adapter.</td></tr>
+<tr><td><code>method=set-secret</code></td><td>resource: <code>ResourceId</code>, field: <code>string</code>, value: <code>base64url</code></td><td>Write a declared secret. The value is never echoed or projected.</td></tr>
+<tr><td><code>method=watch</code></td><td>kind: <code>ResourceKind</code>, after: <code>uint64</code></td><td>Resume a bounded resource watch.</td></tr>
+<tr><td><code>method=list-objects</code></td><td>mailbox: <code>string</code></td><td>List encrypted object summaries in an authorized mailbox.</td></tr>
+<tr><td><code>method=register-service</code></td><td>service_id: <code>string</code>, mode: <code>ServiceStreamMode</code></td><td>Register an interactive service endpoint.</td></tr>
+<tr><td><code>method=open-service</code></td><td>service_id: <code>string</code></td><td>Open an interactive stream to a registered service.</td></tr>
+<tr><td><code>method=propose-operation</code></td><td>proposal: <code>Proposal</code></td><td>Ask the owner to approve one operation.</td></tr>
+<tr><td><code>method=get-operation</code></td><td>id: <code>string</code></td><td>Read an operation requested under this grant.</td></tr>
+<tr><td><code>method=cancel-operation</code></td><td>id: <code>string</code></td><td>Withdraw an operation that is still pending.</td></tr>
+<tr><td><code>method=relay</code></td><td>request: <code>RelayRequest</code></td><td>Application relay control.</td></tr>
+<tr><td><code>method=list-operations</code></td><td></td><td>List recent operations requested under this grant.</td></tr>
+<tr><td><code>method=publish-directory</code></td><td>mailbox: <code>string</code>, directory: <code>DeviceDirectory</code></td><td>Publish a newer signed personal device directory. Requires a <code>DirectoryPublish</code> grant and rejects non-increasing versions.</td></tr>
+<tr><td><code>method=resolve-directory</code></td><td>mailbox: <code>string</code></td><td>Resolve the latest signed device directory for a mailbox.</td></tr>
+<tr><td><code>method=get-revocation-epoch</code></td><td></td><td>Read the latest owner-signed revocation epoch record.</td></tr>
+<tr><td><code>method=send-object</code></td><td>destination: <code>string</code>, object: <code>ObjectDocument</code></td><td>Store an encrypted object locally and schedule idempotent delivery to a destination mesh endpoint. The node needs no content key.</td></tr>
+<tr><td><code>method=request-write</code></td><td>object_id: <code>ObjectId</code>, mailbox: <code>string</code>, length: <code>uint64</code>, destination: <code>string</code> or <code>null</code></td><td>Request a one-use ticket to stream an encoded object over a data channel. Repeating the request for the same object resumes it. Requires the <code>streaming-upload</code> capability.</td></tr>
+<tr><td><code>method=request-read</code></td><td>object_id: <code>ObjectId</code>, mailbox: <code>string</code>, offset: <code>uint64</code>, length: <code>uint64</code></td><td>Request a one-use ticket for a bounded object read. A zero <code>length</code> asks for the rest of the object.</td></tr>
+<tr><td><code>method=delivery-status</code></td><td>destination: <code>string</code>, object_id: <code>ObjectId</code></td><td>Reports progress of an object queued for another node.</td></tr>
+<tr><td><code>method=watch-epoch</code></td><td>after: <code>uint64</code>, wait_millis: <code>uint64</code></td><td>Wait until revocation state moves past <code>after</code>.</td></tr>
+<tr><td><code>method=resolve-identity</code></td><td>identity: <code>string</code></td><td>Resolves a personal identity by key identifier across linked nodes.</td></tr>
+<tr><td><code>method=attenuate</code></td><td>rules: list of <code>CapabilityRule</code></td><td>Keeps only <code>rules</code> for the rest of this session.</td></tr>
+<tr><td><code>method=close</code></td><td></td><td>End this session.</td></tr>
+</tbody></table></div>
+<h3 id="resourceevent"><code>ResourceEvent</code></h3>
+<p>A projected change. Only resources visible to the receiving grant are returned by <code>ResourceStore::changes_since</code>.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>sequence</code></td><td><code>uint64</code></td><td>Monotonic event sequence.</td></tr>
+<tr><td><code>snapshot</code></td><td><code>ResourceSnapshot</code></td><td>Resource after the change.</td></tr>
+<tr><td><code>changed_fields</code></td><td>list of <code>string</code></td><td>Names of fields that changed. Secret field names are omitted.</td></tr>
+</tbody></table></div>
+<h3 id="resourceid"><code>ResourceId</code></h3>
+<p>An opaque resource identifier assigned by quantlinks.</p>
+<p><code>string</code></p>
+<h3 id="resourcekind"><code>ResourceKind</code></h3>
+<p>The kind of a resource visible through the integration contract.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>node</code></td><td>Node summary.</td></tr>
+<tr><td><code>radio</code></td><td>Attached or configured radio.</td></tr>
+<tr><td><code>interface</code></td><td>A network interface.</td></tr>
+<tr><td><code>link</code></td><td>A physical or logical link between interfaces and peers.</td></tr>
+<tr><td><code>peer</code></td><td>A verified peer identity.</td></tr>
+<tr><td><code>path</code></td><td>An observed path to a peer.</td></tr>
+<tr><td><code>service</code></td><td>A registered service endpoint.</td></tr>
+<tr><td><code>mailbox</code></td><td>A mailbox or hosted object collection.</td></tr>
+<tr><td><code>object</code></td><td>An individual downloadable object.</td></tr>
+</tbody></table></div>
+<h3 id="resourcerecordstate"><code>ResourceRecordState</code></h3>
+<p>Durable form of one resource. Secrets are intentionally absent.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind</code></td><td><code>ResourceKind</code></td><td>Resource kind.</td></tr>
+<tr><td><code>schema</code></td><td><code>ResourceSchema</code></td><td>Typed field policy.</td></tr>
+<tr><td><code>snapshot</code></td><td><code>ResourceSnapshot</code></td><td>Desired revision, desired fields, and last observation.</td></tr>
+</tbody></table></div>
+<h3 id="resourcerevision"><code>ResourceRevision</code></h3>
+<p>Monotonic revision of one resource&#39;s desired state.</p>
+<p><code>uint64</code></p>
+<h3 id="resourceschema"><code>ResourceSchema</code></h3>
+<p>A service-defined set of fields that an integration client may change.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>managed_fields</code></td><td>list of <code>string</code></td><td>Fields managed through typed public operations.</td></tr>
+<tr><td><code>secret_fields</code></td><td>list of <code>string</code></td><td>Fields that are write-only and never included in a snapshot.</td></tr>
+<tr><td><code>sensitivity?</code></td><td>map of <code>Sensitivity</code></td><td>Sensitivity of each managed field. A managed field without a declaration counts as sensitive.</td></tr>
+</tbody></table></div>
+<h3 id="resourceselector"><code>ResourceSelector</code></h3>
+<p>Restricts a capability to one resource or to every present and future resource of a kind selected by the owner.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind</code></td><td><code>ResourceKind</code></td><td>Resource kind.</td></tr>
+<tr><td><code>id</code></td><td><code>ResourceId</code> or <code>null</code></td><td>A particular resource, or <code>None</code> for the whole granted kind.</td></tr>
+</tbody></table></div>
+<h3 id="resourcesnapshot"><code>ResourceSnapshot</code></h3>
+<p>Public desired and observed state of a resource.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td><code>ResourceId</code></td><td>Opaque resource identifier.</td></tr>
+<tr><td><code>kind</code></td><td><code>ResourceKind</code></td><td>Resource kind.</td></tr>
+<tr><td><code>revision</code></td><td><code>ResourceRevision</code></td><td>Committed desired revision.</td></tr>
+<tr><td><code>desired</code></td><td><code>object</code></td><td>Desired settings visible to this client.</td></tr>
+<tr><td><code>observed</code></td><td><code>object</code></td><td>Last observed state. Observation never advances the desired revision.</td></tr>
+</tbody></table></div>
+<h3 id="response"><code>Response</code></h3>
+<p>Responses to authenticated requests.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind=resources</code></td><td>resources: list of <code>ResourceSnapshot</code>, sequence: <code>uint64</code></td><td>Resources visible to the caller.</td></tr>
+<tr><td><code>kind=resource</code></td><td>snapshot: <code>ResourceSnapshot</code> or <code>null</code></td><td>One resource, or none when it is not visible.</td></tr>
+<tr><td><code>kind=change</code></td><td>outcome: <code>ChangeOutcome</code></td><td>Committed change outcome.</td></tr>
+<tr><td><code>kind=secret-set</code></td><td>length: <code>uint</code></td><td>Secret write metadata.</td></tr>
+<tr><td><code>kind=watch</code></td><td>result: <code>WatchResult</code></td><td>Projected watch result.</td></tr>
+<tr><td><code>kind=objects</code></td><td>objects: list of <code>ObjectSummary</code></td><td>Encrypted object summaries.</td></tr>
+<tr><td><code>kind=operation</code></td><td>operation: <code>OperationStatus</code></td><td>An operation subject to owner approval.</td></tr>
+<tr><td><code>kind=operations</code></td><td>operations: list of <code>OperationSummary</code></td><td>Recent operations of the caller&#39;s grant.</td></tr>
+<tr><td><code>kind=directory-published</code></td><td>version: <code>uint64</code></td><td>Directory publication accepted.</td></tr>
+<tr><td><code>kind=directory</code></td><td>directory: <code>DeviceDirectory</code> or <code>null</code></td><td>Latest signed device directory, if any.</td></tr>
+<tr><td><code>kind=revocation-epoch</code></td><td>record: <code>RevocationEpoch</code> or <code>null</code></td><td>Latest owner-signed revocation epoch record.</td></tr>
+<tr><td><code>kind=service-registered</code></td><td>service_id: <code>string</code></td><td>Service endpoint registered.</td></tr>
+<tr><td><code>kind=service-ticket</code></td><td>ticket: <code>ServiceTicket</code>, delivery: <code>ServiceDeliveryClass</code></td><td>Interactive service stream ticket.</td></tr>
+<tr><td><code>kind=object-stored</code></td><td>summary: <code>ObjectSummary</code></td><td>Stored object acknowledgement.</td></tr>
+<tr><td><code>kind=ticket</code></td><td>ticket: <code>TransferTicket</code></td><td>One-use transfer ticket.</td></tr>
+<tr><td><code>kind=delivery-status</code></td><td>status: <code>DeliveryStatus</code></td><td>Cross-node delivery progress.</td></tr>
+<tr><td><code>kind=identity</code></td><td>record: <code>IdentityRecord</code></td><td>Answer to <code>Request::ResolveIdentity</code>.</td></tr>
+<tr><td><code>kind=relay</code></td><td>reply: <code>RelayReply</code></td><td>Outcome of an application relay operation.</td></tr>
+<tr><td><code>kind=attenuated</code></td><td>rules: list of <code>CapabilityRule</code></td><td>The session was narrowed.</td></tr>
+<tr><td><code>kind=closed</code></td><td></td><td>Session closed.</td></tr>
+<tr><td><code>kind=epoch-notice</code></td><td>notice: <code>EpochNotice</code></td><td>Signed revocation state. A revoked grant receives only this response.</td></tr>
+<tr><td><code>kind=error</code></td><td>code: <code>ErrorCode</code></td><td>Request was refused. Messages carry a closed category only.</td></tr>
+</tbody></table></div>
+<h3 id="review"><code>Review</code></h3>
+<p>Owner-facing rendering of one pending operation.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>id</code></td><td><code>string</code></td><td>Operation identifier.</td></tr>
+<tr><td><code>operation</code></td><td><code>string</code></td><td>Operation type.</td></tr>
+<tr><td><code>resource</code></td><td><code>string</code></td><td>Affected resource.</td></tr>
+<tr><td><code>revision</code></td><td><code>uint64</code></td><td>Affected revision.</td></tr>
+<tr><td><code>requested_by</code></td><td><code>string</code></td><td>Requesting application key identifier.</td></tr>
+<tr><td><code>grant_id</code></td><td><code>string</code></td><td>Grant of the requester.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Deadline.</td></tr>
+<tr><td><code>digest</code></td><td><code>string</code></td><td>Digest the reviewer confirms.</td></tr>
+<tr><td><code>approved</code></td><td><code>boolean</code></td><td>Whether the owner is about to approve.</td></tr>
+<tr><td><code>lines</code></td><td>list of <code>ReviewLine</code></td><td>Exact values.</td></tr>
+</tbody></table></div>
+<h3 id="reviewline"><code>ReviewLine</code></h3>
+<p>One exact field value under review.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>field</code></td><td><code>string</code></td><td>Field name.</td></tr>
+<tr><td><code>before</code></td><td>any JSON value</td><td>Current value.</td></tr>
+<tr><td><code>after</code></td><td>any JSON value</td><td>Proposed value.</td></tr>
+</tbody></table></div>
+<h3 id="revocationepoch"><code>RevocationEpoch</code></h3>
+<p>Owner-signed statement that every grant in <code>revoked</code> is no longer usable at or after this epoch. Clients persist the greatest accepted epoch.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>epoch</code></td><td><code>uint64</code></td><td>Strictly monotonic epoch number.</td></tr>
+<tr><td><code>revoked</code></td><td>list of <code>GrantId</code></td><td>Revoked grant identifiers at this epoch.</td></tr>
+<tr><td><code>issued_at</code></td><td><code>uint64</code></td><td>Creation time in Unix seconds.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Owner authority signature.</td></tr>
+</tbody></table></div>
+<h3 id="sealedrecord"><code>SealedRecord</code></h3>
+<p>A random nonce and authenticated ciphertext.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>ciphertext</code></td><td><code>base64url</code></td><td>Suite-tagged sealed record containing its random nonce and tag.</td></tr>
+</tbody></table></div>
+<h3 id="sensitivity"><code>Sensitivity</code></h3>
+<p>Who may change a managed field.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>routine</code></td><td>Any client holding the write capability.</td></tr>
+<tr><td><code>owner-approval</code></td><td>The owner must approve each change.</td></tr>
+</tbody></table></div>
+<h3 id="serverchallenge"><code>ServerChallenge</code></h3>
+<p>Server challenge proving control of the owner authority and supplying freshness for the channel binding.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>server</code></td><td><code>PublicKey</code></td><td>Dedicated integration service public key presenting this challenge.</td></tr>
+<tr><td><code>owner</code></td><td><code>PublicKey</code></td><td>Owner authority public key pinned by the client. Legacy services use the same key for both roles.</td></tr>
+<tr><td><code>server_nonce</code></td><td>[<code>uint8</code>; 24]</td><td>Fresh server nonce.</td></tr>
+<tr><td><code>capabilities</code></td><td>list of <code>string</code></td><td>Offered capabilities the server accepted, in offered order.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Service signature over the hello, owner, server key, and nonce.</td></tr>
+</tbody></table></div>
+<h3 id="servicedeliveryclass"><code>ServiceDeliveryClass</code></h3>
+<p>Interaction class reported to clients. There is no silent fallback to store-and-forward for an interactive service.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>interactive</code></td><td>Interactive reliable ordered stream.</td></tr>
+</tbody></table></div>
+<h3 id="serviceenrollment"><code>ServiceEnrollment</code></h3>
+<p>Owner-signed enrollment of a node-held service encryption key.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Bound mailbox and public encryption key.</td></tr>
+<tr><td><code>public_key</code></td><td><code>EncryptionKey</code></td><td>Public ML-KEM-1024 key used by senders for service-terminated objects.</td></tr>
+<tr><td><code>issued_at</code></td><td><code>uint64</code></td><td>Creation time in Unix seconds.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Owner authority signature.</td></tr>
+</tbody></table></div>
+<h3 id="servicepublic"><code>ServicePublic</code></h3>
+<p>Public service mailbox metadata shown by the owner CLI/UI.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Service mailbox identifier.</td></tr>
+<tr><td><code>public_key</code></td><td><code>EncryptionKey</code></td><td>Public encryption key for for senders.</td></tr>
+<tr><td><code>key_id</code></td><td><code>string</code></td><td>Stable key identifier used in object recipient key wraps.</td></tr>
+</tbody></table></div>
+<h3 id="servicestreammode"><code>ServiceStreamMode</code></h3>
+<p>Built-in service behavior. Payloads remain opaque to the node.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>echo</code></td><td>Echo opaque frames with backpressure; useful for connectivity and end-to-end encrypted live streams.</td></tr>
+<tr><td><code>relay</code></td><td>Pair two authorized streams and relay opaque frames between them.</td></tr>
+<tr><td><code>application</code></td><td>Owner-approved endpoint hosted by one application and reached through <code>crate::relay</code>.</td></tr>
+</tbody></table></div>
+<h3 id="serviceticket"><code>ServiceTicket</code></h3>
+<p>Signed authorization for one interactive service data channel.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>ticket_id</code></td><td>[<code>uint8</code>; 24]</td><td>Single-use random identifier.</td></tr>
+<tr><td><code>server_epoch</code></td><td>[<code>uint8</code>; 24]</td><td>Daemon boot generation.</td></tr>
+<tr><td><code>grant_id</code></td><td><code>GrantId</code></td><td>Grant authorizing the stream.</td></tr>
+<tr><td><code>subject</code></td><td><code>PublicKey</code></td><td>Device/application key authenticating the stream.</td></tr>
+<tr><td><code>service_id</code></td><td><code>string</code></td><td>Service identifier.</td></tr>
+<tr><td><code>delivery</code></td><td><code>ServiceDeliveryClass</code></td><td>Interaction delivery class.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Exclusive expiry in Unix seconds.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Integration service signature.</td></tr>
+</tbody></table></div>
+<h3 id="servicetype"><code>ServiceType</code></h3>
+<p>Bounded class of interactive traffic an endpoint carries.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>generic</code></td><td>Unspecified interactive traffic.</td></tr>
+<tr><td><code>messages</code></td><td>Chat and other short messages.</td></tr>
+<tr><td><code>control</code></td><td>Commands and their replies.</td></tr>
+<tr><td><code>live-media</code></td><td>Live audio or video.</td></tr>
+</tbody></table></div>
+<h3 id="sessionid"><code>SessionId</code></h3>
+<p>Opaque session identifier.</p>
+<p><code>string</code></p>
+<h3 id="signaturebytes"><code>SignatureBytes</code></h3>
+<p>ML-DSA-87 signature as bytes.</p>
+<p>[<code>integer</code>; 4627]</p>
+<h3 id="signedcommand"><code>SignedCommand</code></h3>
+<p>An owner command with its signature over the exact encoded body.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>body</code></td><td><code>base64url</code></td><td>Compact JSON <code>CommandBody</code>.</td></tr>
+<tr><td><code>signature</code></td><td><code>base64url</code></td><td>Owner signature.</td></tr>
+</tbody></table></div>
+<h3 id="stage"><code>Stage</code></h3>
+<p>Coarse lifecycle state.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>pending</code></td><td>Waiting for the owner.</td></tr>
+<tr><td><code>applied</code></td><td>Executed.</td></tr>
+<tr><td><code>denied</code></td><td>Denied by the owner.</td></tr>
+<tr><td><code>cancelled</code></td><td>Withdrawn.</td></tr>
+<tr><td><code>expired</code></td><td>Timed out.</td></tr>
+<tr><td><code>failed</code></td><td>Execution failed.</td></tr>
+</tbody></table></div>
+<h3 id="streamchallenge"><code>StreamChallenge</code></h3>
+<p>Fresh challenge for a data channel.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>nonce</code></td><td>[<code>uint8</code>; 24]</td><td>Random connection nonce.</td></tr>
+</tbody></table></div>
+<h3 id="streamframe"><code>StreamFrame</code></h3>
+<p>One bounded frame on an interactive service stream.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>kind=data</code></td><td>data: <code>base64url</code></td><td>Opaque application payload; the node never interprets it.</td></tr>
+<tr><td><code>kind=close</code></td><td></td><td>Orderly end of stream.</td></tr>
+<tr><td><code>kind=epoch</code></td><td>notice: <code>EpochNotice</code></td><td>Sent only by the server on a guarded stream that was revoked.</td></tr>
+</tbody></table></div>
+<h3 id="terms"><code>Terms</code></h3>
+<p>Terms both applications agree on inside the handshake.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>version</code></td><td><code>uint8</code></td><td></td></tr>
+<tr><td><code>call</code></td><td><code>string</code></td><td></td></tr>
+<tr><td><code>service_id</code></td><td><code>string</code></td><td></td></tr>
+<tr><td><code>kind</code></td><td><code>ServiceType</code></td><td></td></tr>
+<tr><td><code>limits</code></td><td><code>RelayLimits</code></td><td></td></tr>
+<tr><td><code>host</code></td><td><code>string</code></td><td></td></tr>
+</tbody></table></div>
+<h3 id="transferpurpose"><code>TransferPurpose</code></h3>
+<p>Kind of authorized byte access.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Value</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>read</code></td><td>Download bytes in the named range.</td></tr>
+<tr><td><code>write</code></td><td>Upload bytes in the named range.</td></tr>
+</tbody></table></div>
+<h3 id="transferticket"><code>TransferTicket</code></h3>
+<p>Signed authorization for a data connection. It is not sufficient by itself: the data connection must also prove possession of <code>subject</code> and present a live grant to the server.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>ticket_id</code></td><td>[<code>uint8</code>; 24]</td><td>Single-use random ticket identifier.</td></tr>
+<tr><td><code>server_epoch</code></td><td>[<code>uint8</code>; 24]</td><td>Daemon boot generation that issued this ticket. Tickets from an earlier process are rejected even if their signature and lifetime are still valid.</td></tr>
+<tr><td><code>grant_id</code></td><td><code>GrantId</code></td><td>Grant authorizing the transfer.</td></tr>
+<tr><td><code>subject</code></td><td><code>PublicKey</code></td><td>Device or application public key that must authenticate the data channel.</td></tr>
+<tr><td><code>object_id</code></td><td><code>ObjectId</code></td><td>Object being transferred.</td></tr>
+<tr><td><code>mailbox</code></td><td><code>string</code></td><td>Mailbox whose grant permits the object.</td></tr>
+<tr><td><code>offset</code></td><td><code>uint64</code></td><td>Inclusive start offset in the sealed object representation.</td></tr>
+<tr><td><code>length</code></td><td><code>uint64</code></td><td>Number of bytes permitted.</td></tr>
+<tr><td><code>purpose</code></td><td><code>TransferPurpose</code></td><td>Direction of transfer.</td></tr>
+<tr><td><code>expires_at</code></td><td><code>uint64</code></td><td>Exclusive expiry in Unix seconds.</td></tr>
+<tr><td><code>signature</code></td><td><code>SignatureBytes</code></td><td>Server signature over all ticket fields.</td></tr>
+</tbody></table></div>
+<h3 id="watchresult"><code>WatchResult</code></h3>
+<p>Result of resuming a watch.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Variant</th><th scope="col">Fields</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>Events</code></td><td>Events: list of <code>ResourceEvent</code></td><td>Retained events after the supplied sequence.</td></tr>
+<tr><td><code>Reset</code></td><td>Reset: list of <code>ResourceSnapshot</code></td><td>The requested history is no longer retained; start from this snapshot.</td></tr>
+</tbody></table></div>
+<h3 id="welcome"><code>Welcome</code></h3>
+<p>Established session notice.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Field</th><th scope="col">Type</th><th scope="col">Meaning</th></tr></thead><tbody>
+<tr><td><code>session_id</code></td><td><code>SessionId</code></td><td>Session identifier. The channel binding remains local to both ends.</td></tr>
+<tr><td><code>epoch?</code></td><td><code>EpochNotice</code> or <code>null</code></td><td>Signed revocation state when <code>revocation-epoch</code> was negotiated. A notice marked revoked refuses the handshake and carries no session.</td></tr>
+</tbody></table></div>
+
+      </article>
+      <nav class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#capabilities">Capabilities</a></li>
+<li><a class="toc-link" href="#messages">Messages</a></li>
+<li><a class="toc-link" href="#transport">Transport</a></li>
+<li><a class="toc-link" href="#limits">Limits</a></li>
+<li><a class="toc-link" href="#domain-separators">Domain separators</a></li>
+<li><a class="toc-link" href="#types">Types</a></li>
+<li><a class="toc-link toc-link-sub" href="#accesssnapshot">AccessSnapshot</a></li>
+<li><a class="toc-link toc-link-sub" href="#adminbundle">AdminBundle</a></li>
+<li><a class="toc-link toc-link-sub" href="#adminexport">AdminExport</a></li>
+<li><a class="toc-link toc-link-sub" href="#adminrequest">AdminRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#adminresponse">AdminResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#applicationendpoint">ApplicationEndpoint</a></li>
+<li><a class="toc-link toc-link-sub" href="#artifact">Artifact</a></li>
+<li><a class="toc-link toc-link-sub" href="#capabilityrule">CapabilityRule</a></li>
+<li><a class="toc-link toc-link-sub" href="#changeoutcome">ChangeOutcome</a></li>
+<li><a class="toc-link toc-link-sub" href="#changerequest">ChangeRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#clienthello">ClientHello</a></li>
+<li><a class="toc-link toc-link-sub" href="#clientproof">ClientProof</a></li>
+<li><a class="toc-link toc-link-sub" href="#commandbody">CommandBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#contentencoding">ContentEncoding</a></li>
+<li><a class="toc-link toc-link-sub" href="#contentmode">ContentMode</a></li>
+<li><a class="toc-link toc-link-sub" href="#dataproof">DataProof</a></li>
+<li><a class="toc-link toc-link-sub" href="#datareply">DataReply</a></li>
+<li><a class="toc-link toc-link-sub" href="#dataticket">DataTicket</a></li>
+<li><a class="toc-link toc-link-sub" href="#decisionbody">DecisionBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#deliverybody">DeliveryBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#deliveryrecord">DeliveryRecord</a></li>
+<li><a class="toc-link toc-link-sub" href="#deliveryreport">DeliveryReport</a></li>
+<li><a class="toc-link toc-link-sub" href="#deliverystate">DeliveryState</a></li>
+<li><a class="toc-link toc-link-sub" href="#deliverystatus">DeliveryStatus</a></li>
+<li><a class="toc-link toc-link-sub" href="#devicedirectory">DeviceDirectory</a></li>
+<li><a class="toc-link toc-link-sub" href="#devicedirectorybody">DeviceDirectoryBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#deviceentry">DeviceEntry</a></li>
+<li><a class="toc-link toc-link-sub" href="#devicerequest">DeviceRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#directorybinding">DirectoryBinding</a></li>
+<li><a class="toc-link toc-link-sub" href="#directoryconsent">DirectoryConsent</a></li>
+<li><a class="toc-link toc-link-sub" href="#directoryentry">DirectoryEntry</a></li>
+<li><a class="toc-link toc-link-sub" href="#directoryhost">DirectoryHost</a></li>
+<li><a class="toc-link toc-link-sub" href="#directorymark">DirectoryMark</a></li>
+<li><a class="toc-link toc-link-sub" href="#encryptionkey">EncryptionKey</a></li>
+<li><a class="toc-link toc-link-sub" href="#endreason">EndReason</a></li>
+<li><a class="toc-link toc-link-sub" href="#endpointinfo">EndpointInfo</a></li>
+<li><a class="toc-link toc-link-sub" href="#epochbody">EpochBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#epochnotice">EpochNotice</a></li>
+<li><a class="toc-link toc-link-sub" href="#errorcode">ErrorCode</a></li>
+<li><a class="toc-link toc-link-sub" href="#established">Established</a></li>
+<li><a class="toc-link toc-link-sub" href="#exchangemessage">ExchangeMessage</a></li>
+<li><a class="toc-link toc-link-sub" href="#executed">Executed</a></li>
+<li><a class="toc-link toc-link-sub" href="#fastpath">FastPath</a></li>
+<li><a class="toc-link toc-link-sub" href="#grant">Grant</a></li>
+<li><a class="toc-link toc-link-sub" href="#grantbody">GrantBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#grantid">GrantId</a></li>
+<li><a class="toc-link toc-link-sub" href="#grantproposal">GrantProposal</a></li>
+<li><a class="toc-link toc-link-sub" href="#identityrecord">IdentityRecord</a></li>
+<li><a class="toc-link toc-link-sub" href="#incomingcall">IncomingCall</a></li>
+<li><a class="toc-link toc-link-sub" href="#ingresspolicy">IngressPolicy</a></li>
+<li><a class="toc-link toc-link-sub" href="#integrationcapability">IntegrationCapability</a></li>
+<li><a class="toc-link toc-link-sub" href="#invitationproposal">InvitationProposal</a></li>
+<li><a class="toc-link toc-link-sub" href="#invitationsummary">InvitationSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#keywrap">KeyWrap</a></li>
+<li><a class="toc-link toc-link-sub" href="#legkind">LegKind</a></li>
+<li><a class="toc-link toc-link-sub" href="#legtransport">LegTransport</a></li>
+<li><a class="toc-link toc-link-sub" href="#linkcall">LinkCall</a></li>
+<li><a class="toc-link toc-link-sub" href="#nodesettings">NodeSettings</a></li>
+<li><a class="toc-link toc-link-sub" href="#objectbody">ObjectBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#objectdocument">ObjectDocument</a></li>
+<li><a class="toc-link toc-link-sub" href="#objectid">ObjectId</a></li>
+<li><a class="toc-link toc-link-sub" href="#objectmetadata">ObjectMetadata</a></li>
+<li><a class="toc-link toc-link-sub" href="#objectsummary">ObjectSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#observedroute">ObservedRoute</a></li>
+<li><a class="toc-link toc-link-sub" href="#operation">Operation</a></li>
+<li><a class="toc-link toc-link-sub" href="#operationbody">OperationBody</a></li>
+<li><a class="toc-link toc-link-sub" href="#operationdecision">OperationDecision</a></li>
+<li><a class="toc-link toc-link-sub" href="#operationrecord">OperationRecord</a></li>
+<li><a class="toc-link toc-link-sub" href="#operationstate">OperationState</a></li>
+<li><a class="toc-link toc-link-sub" href="#operationstatus">OperationStatus</a></li>
+<li><a class="toc-link toc-link-sub" href="#operationsummary">OperationSummary</a></li>
+<li><a class="toc-link toc-link-sub" href="#outboundobject">OutboundObject</a></li>
+<li><a class="toc-link toc-link-sub" href="#ownercommand">OwnerCommand</a></li>
+<li><a class="toc-link toc-link-sub" href="#pairingapproval">PairingApproval</a></li>
+<li><a class="toc-link toc-link-sub" href="#pairingceremony">PairingCeremony</a></li>
+<li><a class="toc-link toc-link-sub" href="#pairingclientrequest">PairingClientRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#pairingclientresponse">PairingClientResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#pairinginvitation">PairingInvitation</a></li>
+<li><a class="toc-link toc-link-sub" href="#pairingrequest">PairingRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#pairingtranscript">PairingTranscript</a></li>
+<li><a class="toc-link toc-link-sub" href="#pathleg">PathLeg</a></li>
+<li><a class="toc-link toc-link-sub" href="#pathreport">PathReport</a></li>
+<li><a class="toc-link toc-link-sub" href="#pathrequirements">PathRequirements</a></li>
+<li><a class="toc-link toc-link-sub" href="#pathscope">PathScope</a></li>
+<li><a class="toc-link toc-link-sub" href="#peerlink">PeerLink</a></li>
+<li><a class="toc-link toc-link-sub" href="#pendingoperation">PendingOperation</a></li>
+<li><a class="toc-link toc-link-sub" href="#pendingpairing">PendingPairing</a></li>
+<li><a class="toc-link toc-link-sub" href="#presencepolicy">PresencePolicy</a></li>
+<li><a class="toc-link toc-link-sub" href="#proposal">Proposal</a></li>
+<li><a class="toc-link toc-link-sub" href="#protection">Protection</a></li>
+<li><a class="toc-link toc-link-sub" href="#publickey">PublicKey</a></li>
+<li><a class="toc-link toc-link-sub" href="#publisheddirectory">PublishedDirectory</a></li>
+<li><a class="toc-link toc-link-sub" href="#recipient">Recipient</a></li>
+<li><a class="toc-link toc-link-sub" href="#recordevidence">RecordEvidence</a></li>
+<li><a class="toc-link toc-link-sub" href="#refusal">Refusal</a></li>
+<li><a class="toc-link toc-link-sub" href="#registeredservice">RegisteredService</a></li>
+<li><a class="toc-link toc-link-sub" href="#relayanswer">RelayAnswer</a></li>
+<li><a class="toc-link toc-link-sub" href="#relayhello">RelayHello</a></li>
+<li><a class="toc-link toc-link-sub" href="#relaylimits">RelayLimits</a></li>
+<li><a class="toc-link toc-link-sub" href="#relaypolicy">RelayPolicy</a></li>
+<li><a class="toc-link toc-link-sub" href="#relayreply">RelayReply</a></li>
+<li><a class="toc-link toc-link-sub" href="#relayrequest">RelayRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#remotepairinghello">RemotePairingHello</a></li>
+<li><a class="toc-link toc-link-sub" href="#request">Request</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourceevent">ResourceEvent</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourceid">ResourceId</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourcekind">ResourceKind</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourcerecordstate">ResourceRecordState</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourcerevision">ResourceRevision</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourceschema">ResourceSchema</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourceselector">ResourceSelector</a></li>
+<li><a class="toc-link toc-link-sub" href="#resourcesnapshot">ResourceSnapshot</a></li>
+<li><a class="toc-link toc-link-sub" href="#response">Response</a></li>
+<li><a class="toc-link toc-link-sub" href="#review">Review</a></li>
+<li><a class="toc-link toc-link-sub" href="#reviewline">ReviewLine</a></li>
+<li><a class="toc-link toc-link-sub" href="#revocationepoch">RevocationEpoch</a></li>
+<li><a class="toc-link toc-link-sub" href="#sealedrecord">SealedRecord</a></li>
+<li><a class="toc-link toc-link-sub" href="#sensitivity">Sensitivity</a></li>
+<li><a class="toc-link toc-link-sub" href="#serverchallenge">ServerChallenge</a></li>
+<li><a class="toc-link toc-link-sub" href="#servicedeliveryclass">ServiceDeliveryClass</a></li>
+<li><a class="toc-link toc-link-sub" href="#serviceenrollment">ServiceEnrollment</a></li>
+<li><a class="toc-link toc-link-sub" href="#servicepublic">ServicePublic</a></li>
+<li><a class="toc-link toc-link-sub" href="#servicestreammode">ServiceStreamMode</a></li>
+<li><a class="toc-link toc-link-sub" href="#serviceticket">ServiceTicket</a></li>
+<li><a class="toc-link toc-link-sub" href="#servicetype">ServiceType</a></li>
+<li><a class="toc-link toc-link-sub" href="#sessionid">SessionId</a></li>
+<li><a class="toc-link toc-link-sub" href="#signaturebytes">SignatureBytes</a></li>
+<li><a class="toc-link toc-link-sub" href="#signedcommand">SignedCommand</a></li>
+<li><a class="toc-link toc-link-sub" href="#stage">Stage</a></li>
+<li><a class="toc-link toc-link-sub" href="#streamchallenge">StreamChallenge</a></li>
+<li><a class="toc-link toc-link-sub" href="#streamframe">StreamFrame</a></li>
+<li><a class="toc-link toc-link-sub" href="#terms">Terms</a></li>
+<li><a class="toc-link toc-link-sub" href="#transferpurpose">TransferPurpose</a></li>
+<li><a class="toc-link toc-link-sub" href="#transferticket">TransferTicket</a></li>
+<li><a class="toc-link toc-link-sub" href="#watchresult">WatchResult</a></li>
+<li><a class="toc-link toc-link-sub" href="#welcome">Welcome</a></li>
+</ul></nav>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 1.4.1</p>
+    </div>
+    <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
+  </div>
+</footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -17,6 +17,7 @@ pub const MAX_STREAM_TICKET_LIFETIME_SECS: u64 = 300;
 
 /// Built-in service behavior. Payloads remain opaque to the node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ServiceStreamMode {
     /// Echo opaque frames with backpressure; useful for connectivity and
@@ -51,6 +52,7 @@ pub(crate) struct RelayPaired {
 /// Interaction class reported to clients. There is no silent fallback to
 /// store-and-forward for an interactive service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ServiceDeliveryClass {
     /// Interactive reliable ordered stream.
@@ -59,6 +61,7 @@ pub enum ServiceDeliveryClass {
 
 /// Signed authorization for one interactive service data channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceTicket {
     /// Single-use random identifier.
     pub ticket_id: [u8; 24],
@@ -164,12 +167,14 @@ impl ServiceTicket {
 
 /// One bounded frame on an interactive service stream.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum StreamFrame {
     /// Opaque application payload; the node never interprets it.
     Data {
         /// Bounded frame payload.
         #[serde(with = "crate::wire::bytes")]
+        #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
         data: Vec<u8>,
     },
     /// Orderly end of stream.
@@ -247,6 +252,7 @@ pub fn service_resource_id(service_id: &str) -> Result<crate::ResourceId, Access
 
 /// Fresh challenge for a data channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct StreamChallenge {
     /// Random connection nonce.
     pub nonce: [u8; 24],

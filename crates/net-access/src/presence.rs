@@ -54,6 +54,7 @@ fn digest<T: Serialize>(domain: &[u8], value: &T) -> Result<String, AccessError>
 
 /// Owner-chosen policy for operations beyond the fixed resource rules.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct PresencePolicy {
     /// Adding a device to a hosted directory needs owner approval.
@@ -66,10 +67,15 @@ pub struct PresencePolicy {
 
 /// Asks the owner to issue a grant to another application key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct GrantProposal {
     /// Application key that would receive the grant.
     #[serde(with = "crate::wire::public_key")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::schema::public_key")
+    )]
     pub subject: PublicKey,
     /// Description chosen by the requester.
     pub label: String,
@@ -97,6 +103,7 @@ impl GrantProposal {
 
 /// Asks the owner to create a remote pairing invitation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct InvitationProposal {
     /// Address remote clients dial.
@@ -126,6 +133,7 @@ impl InvitationProposal {
 
 /// What an integration asks for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Proposal {
     /// A resource change.
@@ -179,6 +187,7 @@ fn new_devices(held: &[DeviceRequest], next: &DeviceDirectory) -> Vec<DeviceRequ
 
 /// The exact operation under review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Operation {
     /// A resource change at a known revision.
@@ -284,6 +293,7 @@ impl Operation {
 
 /// Everything a decision commits to.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct OperationBody {
     /// Random identifier.
@@ -308,6 +318,7 @@ pub struct OperationBody {
 
 /// One operation awaiting the owner, as shown for review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct PendingOperation {
     /// Reviewed content.
@@ -476,6 +487,7 @@ impl PendingOperation {
 
 /// One exact field value under review.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ReviewLine {
     /// Field name.
     pub field: String,
@@ -487,6 +499,7 @@ pub struct ReviewLine {
 
 /// Owner-facing rendering of one pending operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Review {
     /// Operation identifier.
     pub id: String,
@@ -560,6 +573,7 @@ impl<F: FnOnce() -> Result<KeyPair, AccessError>> PresenceProvider for Passphras
 
 /// Owner-signed record produced alongside an approval.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Artifact {
     /// The operation needs nothing more.
@@ -590,6 +604,7 @@ pub struct NodeIdentity {
 
 /// Owner decision on one pending operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct OperationDecision {
     /// Signed content.
@@ -598,11 +613,13 @@ pub struct OperationDecision {
     pub artifact: Artifact,
     /// Owner signature.
     #[serde(with = "crate::wire::signature")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::signature"))]
     pub signature: SignatureBytes,
 }
 
 /// Signed part of a decision.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DecisionBody {
     /// Operation identifier.
@@ -804,12 +821,14 @@ impl OperationDecision {
 
 /// Owner consent for one exact directory published over the admin path.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct DirectoryConsent {
     /// Deadline.
     pub expires_at: u64,
     /// Owner signature.
     #[serde(with = "crate::wire::signature")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::signature"))]
     pub signature: SignatureBytes,
 }
 
@@ -863,6 +882,7 @@ impl DirectoryConsent {
 
 /// Result of an executed operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "kebab-case")]
 pub enum Executed {
     /// The change was applied.
@@ -889,6 +909,7 @@ pub enum Executed {
 
 /// Lifecycle of a pending operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum OperationState {
     /// Waiting for the owner.
@@ -913,6 +934,7 @@ pub enum OperationState {
 
 /// An operation and its state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OperationStatus {
     /// The operation.
     pub pending: PendingOperation,
@@ -922,6 +944,7 @@ pub struct OperationStatus {
 
 /// Coarse lifecycle state.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Stage {
     /// Waiting for the owner.
@@ -940,6 +963,7 @@ pub enum Stage {
 
 /// Compact listing entry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OperationSummary {
     /// Operation identifier.
     pub id: String,

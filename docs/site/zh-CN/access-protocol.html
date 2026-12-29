@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN" dir="ltr" data-machine-translation="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="description" content="跨平台后量子点对点网络与服务栈">
+<title>访问协议 — quantlinks 文档</title>
+<link rel="stylesheet" href="../site.css">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<script defer src="../zh-CN/search-index.js"></script>
+<script defer src="../site.js"></script>
+</head>
+<body class="ql-docs" data-page="access-protocol" data-copy="复制" data-copied="已复制" data-search-empty="没有匹配的页面。" data-search-results="结果：{count}">
+<a class="skip" href="#content">跳到内容</a>
+<header class="site-header" role="banner">
+  <div class="header-inner">
+    <button class="icon-btn nav-toggle" type="button" aria-label="菜单" aria-controls="site-sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg>
+    </button>
+    <a class="brand" href="../zh-CN/index.html">
+      <img class="brand-logo" src="../assets/logo.svg" alt="" width="38" height="38">
+      <span class="brand-copy"><span class="brand-title">quantlinks 文档</span><span class="brand-tagline">跨平台后量子点对点网络与服务栈</span></span>
+    </a>
+    <div class="header-actions">
+      <div class="search" role="search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        <label class="sr-only" for="site-search">搜索文档</label>
+        <input id="site-search" class="search-input" type="search" placeholder="搜索文档" aria-label="搜索文档" aria-keyshortcuts="/ Control+K Meta+K" aria-controls="search-results" autocomplete="off" spellcheck="false">
+        <kbd class="search-shortcut" aria-hidden="true">/</kbd>
+        <div id="search-results" class="search-results" hidden></div>
+        <div id="search-status" class="sr-only" role="status" aria-live="polite"></div>
+      </div>
+      <button class="icon-btn theme-toggle" type="button" aria-label="切换颜色主题" title="切换颜色主题" aria-pressed="false">
+        <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10m0-15h1v3h-2V2zm0 17h1v3h-2v-3zM2 11h3v2H2zm17 0h3v2h-3zM4.93 4.93l1.41-1.41 2.12 2.12-1.41 1.41zm11.03 11.03 1.41-1.41 2.12 2.12-1.41 1.41zM4.93 19.07l2.12-2.12 1.41 1.41-2.12 2.12zm11.03-11.03 2.12-2.12 1.41 1.41-2.12 2.12z"/></svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </button>
+      <a class="icon-btn repo-link" href="https://github.com/quantlinks/quantlinks" aria-label="GitHub 仓库" title="GitHub 仓库">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/></svg>
+      </a>
+    </div>
+  </div>
+</header>
+<div class="sidebar-overlay"></div>
+<div class="site-layout">
+  <aside class="sidebar" id="site-sidebar">
+    <nav class="sidebar-nav" aria-label="文档导航">
+<section class="nav-section"><p class="section-label">开始使用</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/index.html">首页</a></li>
+<li><a class="nav-link" href="../zh-CN/comparison.html">quantlinks 对比</a></li>
+<li><a class="nav-link" href="../zh-CN/quickstart.html">快速开始</a></li>
+<li><a class="nav-link" href="../zh-CN/app-guide.html">使用应用</a></li>
+<li><a class="nav-link" href="../zh-CN/install.html">安装</a></li>
+<li><a class="nav-link" href="../zh-CN/two-node-tutorial.html">双节点演练</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">使用场景</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/use-cases.html">使用场景</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/encrypted-chat.html">加密聊天</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/file-transfer.html">直接文件传输</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/decentralized-web.html">去中心化网站托管与浏览</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/private-group-vpn.html">私人与群组 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/sandboxed-services.html">沙箱化用户贡献服务</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/voice-and-video.html">语音与视频</a></li>
+<li><a class="nav-link" href="../zh-CN/use-cases/constrained-and-dtn.html">受限与容迟链路</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-network-guide.html">使用 RNode 和 KISS 调制解调器搭建网状网络</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">指南</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/user-guide.html">用户指南</a></li>
+<li><a class="nav-link" href="../zh-CN/features.html">功能</a></li>
+<li><a class="nav-link" href="../zh-CN/settings-reference.html">设置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/networking-guide.html">网络、路由与 VPN</a></li>
+<li><a class="nav-link" href="../zh-CN/identity-guide.html">身份、密钥保管与能力</a></li>
+<li><a class="nav-link" href="../zh-CN/content-guide.html">内容、同步与媒体</a></li>
+<li><a class="nav-link" href="../zh-CN/plugins-guide.html">插件</a></li>
+<li><a class="nav-link" href="../zh-CN/constrained-guide.html">受限与容迟运行</a></li>
+<li><a class="nav-link" href="../zh-CN/radio-hardware.html">LoRa 无线电台硬件指南</a></li>
+<li><a class="nav-link" href="../zh-CN/observability-guide.html">可观测性与诊断</a></li>
+<li><a class="nav-link" href="../zh-CN/troubleshooting.html">故障排查</a></li>
+<li><a class="nav-link" href="../zh-CN/policy.html">策略与网络范围</a></li>
+<li><a class="nav-link" href="../zh-CN/limits.html">限制与约束</a></li>
+<li><a class="nav-link" href="../zh-CN/roles.html">节点角色</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">参考</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/cli-reference.html">CLI 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/configuration-guide.html">配置指南</a></li>
+<li><a class="nav-link" href="../zh-CN/config-reference.html">配置参考</a></li>
+<li><a class="nav-link" href="../zh-CN/api-reference.html">API 参考</a></li>
+<li><a class="nav-link" href="../zh-CN/access-protocol.html" aria-current="page">访问协议</a></li>
+<li><a class="nav-link" href="../zh-CN/access-reference.html">访问协议参考</a></li>
+<li><a class="nav-link" href="../zh-CN/ui-guide.html">应用内控制平面指南</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">运维手册</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/runbooks/relay-operation.html">中继运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/identity-rotation.html">身份轮换</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/orphaned-route-recovery.html">孤立路由恢复</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/incident-response.html">事件响应</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/telemetry-collector.html">遥测收集器运行</a></li>
+<li><a class="nav-link" href="../zh-CN/runbooks/support-sharing.html">私有支持共享</a></li>
+</ul></section>
+<section class="nav-section"><p class="section-label">文档</p><ul class="nav-list"><li><a class="nav-link" href="../zh-CN/operator-guide.html">运维指南</a></li>
+<li><a class="nav-link" href="../zh-CN/programs.html">程序与工具</a></li>
+<li><a class="nav-link" href="../zh-CN/verification.html">验证</a></li>
+<li><a class="nav-link" href="../zh-CN/threat-model.html">威胁模型</a></li>
+<li><a class="nav-link" href="../zh-CN/security.html">安全策略</a></li>
+<li><a class="nav-link" href="../zh-CN/update-signing.html">更新签名</a></li>
+<li><a class="nav-link" href="../zh-CN/release-engineering.html">发布工程</a></li>
+<li><a class="nav-link" href="../zh-CN/release-process.html">发布流程</a></li>
+<li><a class="nav-link" href="../zh-CN/mesh-links-design.html">网状网络、链路、遥测与支持设计</a></li>
+<li><a class="nav-link" href="../zh-CN/documentation-guide.html">文档指南</a></li>
+</ul></section>
+
+    </nav>
+    <div class="sidebar-footer">
+      <nav class="languages" aria-label="语言">
+        <p class="section-label">语言</p>
+        <ul class="language-list"><li><a class="language-link" href="../en/access-protocol.html" lang="en">English</a></li>
+<li><a class="language-link" href="../fr/access-protocol.html" lang="fr">Français</a></li>
+<li><a class="language-link" href="../zh-CN/access-protocol.html" lang="zh-CN" aria-current="true">简体中文</a></li>
+<li><a class="language-link" href="../ar/access-protocol.html" lang="ar">العربية</a></li>
+<li><a class="language-link" href="../es/access-protocol.html" lang="es">Español</a></li>
+</ul>
+      </nav>
+    </div>
+  </aside>
+  <main class="main" id="content" tabindex="-1">
+    <div class="site-alert" role="note"><span class="site-alert-icon" aria-hidden="true">i</span><p>机器生成的界面翻译；文章正文仍为英文，待人工审核。</p></div>
+<div class="content-wrap">
+      <article class="article" lang="en" dir="ltr">
+<h1>Third-party access and object delivery</h1>
+<p>This document specifies version 2 of the protocol third-party applications use to reach a quantlinks node. It is separate from the owner <code>net-api</code> session API. The <a href="access-reference.html">reference</a> and the JSON Schema in <code>docs/access-schema.json</code> define every message. Executable examples are in <code>docs/vectors/access-v2.json</code>.</p>
+<h2 id="planes-and-keys">Planes and keys</h2>
+<p>Four planes stay apart:</p>
+<ul>
+<li><strong>Owner administration</strong> creates authority. The owner access key signs grants, revocations, invitations, and commands. It lives in an owner&#39;s keystore and the node holds only its public half.</li>
+<li><strong>Application control</strong> carries bounded requests from a paired application and answers them within that application&#39;s grant.</li>
+<li><strong>Application data</strong> moves bulk bytes and streams on channels opened one at a time with a single-use ticket.</li>
+<li><strong>Mesh delivery</strong> carries sealed objects and relayed streams between nodes.</li>
+</ul>
+<p>Each key has one purpose. The owner access key issues authority. The node&#39;s service key answers handshakes and signs tickets, deliveries, and epoch notices. An application key authenticates one application. Content encryption keys belong to devices or enrolled services. An access grant confers no <code>net-api</code> session and no right to decrypt.</p>
+<p>A grant names capabilities and exact resource identifiers or owner-selected resource classes. Grants cannot be delegated. A session is derived from a grant for one authenticated connection and is bound to a SHA-384 digest of the handshake transcript. Authorization checks that binding, session expiry, grant expiry, and revocation for every request.</p>
+<h2 id="wire-format">Wire format</h2>
+<h3 id="encoding">Encoding</h3>
+<ul>
+<li>Signatures are ML-DSA-87, key agreement is ML-KEM-1024, digests are SHA-384, and sealing is AES-256-GCM. Integers outside JSON are big-endian. Times are Unix seconds.</li>
+<li>The identifier of a signing key is the lowercase hex SHA-384 of its public bytes. The identifier of an encryption key uses the first 16 digest bytes.</li>
+<li>Fields the schema marks <code>base64url</code> use the URL-safe alphabet of RFC 4648 without padding. Decoders reject padding and stray bits. Other keys, signatures, and nonces are JSON arrays of byte values.</li>
+<li>Canonical JSON has no whitespace and writes object fields in the schema&#39;s <code>x-order</code>. A required field with a <code>default</code> is written even when the sender left it out. A field outside <code>required</code> is left out when it is null, false, or an empty map. Map keys and set members (<code>uniqueItems</code>) are sorted by their UTF-8 bytes. Strings escape only quotes, backslashes, and control characters.</li>
+<li>Every signature and domain-separated digest starts with its separator and one zero byte. Below, <code>S(name)</code> means <code>quantlinks.</code> + <code>name</code> + <code>\0</code>.</li>
+</ul>
+<h3 id="framing-and-endpoints">Framing and endpoints</h3>
+<p>A frame is a u32 length and one JSON value. Empty frames and frames over the limit end the connection. Limits are listed in the reference.</p>
+<p>On Unix the control socket is <code>access/control</code> inside the node&#39;s state directory. Pairing uses <code>netd-access-pairing.sock</code> and administration <code>netd-access-admin.sock</code> in the same directory. Each of those two exchanges one newline-terminated JSON request and reply per connection. On Windows the control pipe is <code>\\.\pipe\quantlinks-access-</code> followed by the 16-digit hex FNV-1a 64 hash of the bytes of that control path.</p>
+<h3 id="handshake-and-negotiation">Handshake and negotiation</h3>
+<ol>
+<li>The client sends <code>ClientHello</code> with <code>version</code> 2, its grant id and key, a fresh nonce, and up to 64 capability names of at most 64 bytes.</li>
+<li>The server refuses any other version by closing. It keeps the offered capabilities it supports, once each and in the offered order, and ignores the rest. It signs <code>S(integration.challenge.v1)</code> + <code>[hello, owner, server, [server_nonce, capabilities]]</code>.</li>
+<li>The client checks that <code>owner</code> and <code>server</code> match its grant and that every chosen capability was offered. It signs <code>S(integration.proof.v1)</code> + <code>[hello, server_nonce, capabilities]</code>. Over QUIC the message continues with <code>\0exporter\0</code> and the raw exporter.</li>
+<li>The server answers with <code>Welcome</code>, or closes. The session binding is SHA-384 of <code>S(integration.binding.v1)</code> + the proof message, again followed over QUIC by <code>\0exporter\0</code> and the exporter.</li>
+</ol>
+<p>Each <code>Request</code> then receives one <code>Response</code>. A method that needs a capability the session did not negotiate returns <code>unsupported</code> before anything changes. A request that cannot be decoded, including one with an unknown method, closes the connection without effect. <code>close</code> ends the session.</p>
+<h3 id="errors">Errors</h3>
+<p>Errors carry a stable <code>code</code>:</p>
+<ul>
+<li><code>authentication</code>, <code>binding-mismatch</code>: a proof, signature, or binding failed.</li>
+<li><code>expired</code>: the session or grant lapsed. Open a new session or obtain a grant.</li>
+<li><code>revoked</code>: the grant is gone for good. Sessions with <code>revocation-epoch</code> receive a signed <code>epoch-notice</code> instead.</li>
+<li><code>denied</code>: the rules in force do not allow the request.</li>
+<li><code>invalid</code>: the request breaks a rule of its method.</li>
+<li><code>conflict</code>: state changed underneath, or a relay limit applies. Read again before retrying.</li>
+<li><code>approval-required</code>: the owner must approve and <code>approvals</code> was not agreed.</li>
+<li><code>unsupported</code>: the capability was not negotiated.</li>
+<li><code>internal</code>: a cryptographic or storage failure on the node.</li>
+</ul>
+<p>An error response leaves the session open.</p>
+<h3 id="signed-authority">Signed authority</h3>
+<p>Brackets denote compact JSON arrays. Fields taken into an array keep their canonical order.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Record</th><th scope="col">Signed bytes after the separator</th></tr></thead><tbody>
+<tr><td>Grant (<code>integration.grant.v1</code>)</td><td><code>GrantBody</code></td></tr>
+<tr><td>Revocation (<code>integration.revocation.v1</code>)</td><td>every field but <code>signature</code>, as an array</td></tr>
+<tr><td>Transfer ticket (<code>integration.ticket.v1</code>)</td><td>as above</td></tr>
+<tr><td>Stream ticket (<code>integration.stream-ticket.v1</code>)</td><td>as above</td></tr>
+<tr><td>Invitation (<code>integration.invitation.v1</code>)</td><td>as above</td></tr>
+<tr><td>Service enrollment (<code>integration.service-enrollment.v1</code>)</td><td>as above</td></tr>
+<tr><td>Directory binding (<code>integration.directory-binding.v1</code>)</td><td>as above</td></tr>
+<tr><td>Pairing approval (<code>integration.pairing.v1</code>)</td><td><code>PairingTranscript</code>, then the grant id</td></tr>
+<tr><td>Remote pairing (<code>access.pairing-proof.v2</code>)</td><td><code>[invitation id, PairingRequest, exporter]</code></td></tr>
+<tr><td>Owner command (<code>access.command.v1</code>)</td><td>the exact bytes of <code>body</code></td></tr>
+<tr><td>Directory consent (<code>access.directory-consent.v1</code>)</td><td><code>[service id, mailbox, DirectoryMark, expires_at]</code></td></tr>
+</tbody></table></div>
+<p>A grant id is the hex of the first 24 bytes of the SHA-384 of the grant&#39;s signed bytes. A grant is invalid at or after <code>expires_at</code>. A rule needs at least one selector of a kind its capability applies to:</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Capabilities</th><th scope="col">Kinds</th></tr></thead><tbody>
+<tr><td><code>network-observe</code></td><td><code>node</code>, <code>interface</code>, <code>link</code></td></tr>
+<tr><td><code>interface-read</code>, <code>interface-configure</code></td><td><code>interface</code></td></tr>
+<tr><td><code>radio-read</code>, <code>radio-configure</code></td><td><code>radio</code></td></tr>
+<tr><td><code>peer-read</code>, <code>contact-manage</code></td><td><code>peer</code></td></tr>
+<tr><td><code>path-read</code></td><td><code>path</code></td></tr>
+<tr><td><code>access-request</code></td><td><code>node</code></td></tr>
+<tr><td><code>service-read</code>, <code>service-register</code></td><td><code>service</code></td></tr>
+<tr><td><code>object-list</code>, <code>directory-resolve</code>, <code>directory-publish</code></td><td><code>mailbox</code></td></tr>
+<tr><td><code>object-transfer</code>, <code>object-send</code></td><td><code>object</code>, <code>mailbox</code></td></tr>
+</tbody></table></div>
+<p>An <code>object</code> selector names <code>object:</code> followed by the object id in hex.</p>
+<p>A revocation record has an epoch above zero and at most 4096 grants. Its digest is the SHA-384 of its signed bytes. An owner command holds at most 512 KiB and may expire at most seven days ahead.</p>
+<h2 id="attenuation">Attenuation</h2>
+<p>Because grants cannot be delegated, attenuation narrows one session. A client that negotiated <code>session-attenuation</code> sends <code>attenuate</code> with at most 64 rules of at most 64 selectors. Each selector must lie inside a selector now in force for the same capability: the same kind, and the same id unless the held selector covers the whole kind. Otherwise the answer is <code>denied</code> and nothing changes. An empty list is allowed.</p>
+<p>Narrowing lasts for the life of the session and only goes further down. The grant and other sessions keep their authority. A narrowed session sees only pending operations it could have proposed. Tickets issued before narrowing stay valid for the one use they were issued for, so narrow first. <code>ReconnectingClient</code> repeats the narrowing on every new session before sending another request.</p>
+<h2 id="pairing-and-transport">Pairing and transport</h2>
+<p>Pairing produces a six-digit authenticating string. Take the SHA-384 of <code>S(integration.sas.v1)</code> + <code>PairingTranscript</code>, fold its first eight bytes into a wrapping u32 as <code>v = v * 257 + byte</code>, and print <code>v % 1000000</code>. The client checks that the transcript&#39;s <code>server</code> is the owner it trusts and recomputes the code. The owner compares the string on the trusted quantlinks surface and in the application before issuing the grant. There is no trust on first use. The client accepts a grant only for its own key and pairing id.</p>
+<p>Over QUIC the applicant opens with <code>RemotePairingHello</code> and then polls with <code>PairingClientRequest</code> for up to 300 seconds.</p>
+<p>Local and remote carriers expose the same protocol and authorization. A challenge or proof that fails ends the connection. The remote listener is disabled by default, requires explicit owner configuration, rejects zero-RTT for authorization, and applies admission limits before parsing or signature work (see Transport admission and binding).</p>
+<h2 id="resources-and-observations">Resources and observations</h2>
+<p>A resource has an opaque identifier and a committed desired revision. Changes specify the revision the caller saw and fields managed by a typed operation. Unknown, unmanaged, and secret fields are rejected. Secrets use a separate write-only operation and never appear in snapshots, change events, errors, or audit.</p>
+<p>Observation updates do not advance the desired revision. Watch history is bounded; a client whose sequence has fallen out declines to guess and receives a fresh filtered snapshot. Resource authorization filters snapshots and events before they enter a client queue.</p>
+<h2 id="content-termination">Content termination</h2>
+<p>A <code>service-terminated</code> object names a service or node as recipient. Such a node can decrypt it. The application downloads plaintext through the protected data channel in a delivery signed by the node&#39;s service key, so the server is inside the content trust boundary.</p>
+<p>A <code>personal-endpoint</code> object names a personal identity mailbox. Senders verify a signed device directory and wrap a fresh object content key with ML-KEM-1024 to each listed device key. The sender signs the object header, which commits to every chunk, so any range can be verified on its own.</p>
+<p>A relay may verify storage, enforce quotas, and return ciphertext without knowing a device decryption key. Removing a device from a later directory version prevents new wraps to it. It does not revoke ciphertext or keys already obtained by that device; recovery must be explicit.</p>
+<h3 id="object-containers">Object containers</h3>
+<p>A container is a 12-byte preamble, a header body, a signature, and the chunks back to back. The preamble is the magic, the u32 body length (at most 512 KiB), and the u32 signature length (4627). Bodies must be canonical JSON with <code>version</code> 2. Content holds 1 byte to 64 MiB in chunks of 256 KiB, the last one possibly shorter. <code>chunk_digests</code> concatenates the SHA-384 of each chunk as stored.</p>
+<p><code>encoding</code> must be <code>identity</code>. Compression is unsupported, and a container naming any other encoding is rejected even when correctly signed. Lengths are therefore fixed by the header and nothing expands after decryption.</p>
+<p><strong>Objects</strong> (<code>QLO2</code>) carry an <code>ObjectBody</code> signed by <code>sender</code> under <code>S(integration.object.v2)</code>. The object id is the SHA-384 of the signed bytes followed by the signature. <code>mailbox</code> holds 1 to 256 bytes without control characters. Receivers refuse objects created more than 300 seconds ahead and objects at or after <code>expires_at</code>.</p>
+<p>Every sealed record is the suite id <code>00 01</code>, kind <code>05</code>, <code>00</code>, the u32 length of what follows, a random 12-byte nonce, the ciphertext, and the 16-byte tag. That adds 36 bytes. The associated data given to AES-GCM is <code>00 01 05</code> followed by the context below.</p>
+<ul>
+<li>The manifest and the chunks use one fresh 32-byte content key. Their context is <code>S(integration.record.v2)</code>, <code>manifest</code> or <code>chunk</code>, <code>\0</code>, the u64 content length, the u64 chunk index (0 for the manifest), and the <code>Recipient</code>.</li>
+<li>The manifest seals <code>ObjectMetadata</code> of at most 8 KiB. <code>filename</code> holds 1 to 512 bytes without control characters, <code>media_type</code> at most 128 printable ASCII characters, and <code>length</code> must equal the header&#39;s. Receivers must not treat <code>filename</code> as a path.</li>
+<li>Each of 1 to 64 wraps encapsulates to one ML-KEM-1024 key and seals the content key under the shared secret, with context <code>S(integration.wrap.v2)</code> + <code>[Recipient, recipient_key_id]</code>.</li>
+</ul>
+<p><strong>Deliveries</strong> (<code>QLS2</code>) carry a <code>DeliveryBody</code> signed by the node&#39;s service key under <code>S(integration.service-delivery.v2)</code>. Their chunks are plaintext and <code>object_id</code> names the object they came from.</p>
+<h2 id="data-transfer">Data transfer</h2>
+<p><code>request-read</code>, <code>request-write</code>, <code>open-service</code>, and the relay operations produce a ticket signed by the service key for one object, mailbox, byte range, direction, application key, and short lifetime. <code>request-read</code> with length 0 asks for the rest of the container. The ticket is not a bearer credential. The client checks that it matches the request.</p>
+<p>Locally a data channel follows the response on the control connection. Unix sends one zero byte carrying a single socket through <code>SCM_RIGHTS</code>. Windows sends a frame of at most 1 KiB holding <code>{&quot;pipe&quot;, &quot;token&quot;}</code>. The client checks that <code>pipe</code> starts with <code>quantlinks-access-data-</code>, opens <code>\\.\pipe\</code> + <code>pipe</code>, and writes the same frame. Over QUIC the client opens a new data connection.</p>
+<ol>
+<li>The server sends <code>StreamChallenge</code>.</li>
+<li>The client answers with <code>DataProof</code>, signing <code>S(integration.data-proof.v2)</code> + <code>[nonce, DataTicket, exporter]</code> where <code>exporter</code> is null locally, followed by <code>\0epochs</code> when <code>epochs</code> is set.</li>
+<li>The server verifies the ticket and proof, consumes the ticket, checks the live grant, and answers with <code>DataReply</code> <code>ready</code> or <code>error</code>.</li>
+<li>Downloads are the raw bytes of the range, split into 256 KiB segments. Uploads are the raw bytes from <code>ready.offset</code> to the end, and the server answers <code>stored</code> once the object is verified and durable. An interrupted upload may be parked, so the next <code>ready</code> can start later than zero. <code>open-service</code> streams exchange <code>StreamFrame</code> values holding up to 64 KiB.</li>
+</ol>
+<p>Authorization is checked again for every segment. A resumed transfer needs a new ticket. The process receiving a file chooses its own temporary path, verifies the final object, and adopts it atomically.</p>
+<h2 id="cross-node-delivery">Cross-node delivery</h2>
+<p>A queued object names the 32-character mesh endpoint of its destination. Between UDP peers it travels inside the sealed mesh-link session.</p>
+<p>Each payload is <code>QLA2</code>, a kind byte, and fixed big-endian fields:</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Kind</th><th scope="col">Name</th><th scope="col">Fields</th></tr></thead><tbody>
+<tr><td>1, 2</td><td>Ping, Pong</td><td>u64 stamp</td></tr>
+<tr><td>3</td><td>Offer</td><td>48-byte object id, u32 total</td></tr>
+<tr><td>4</td><td>Accept</td><td>16-byte transfer id</td></tr>
+<tr><td>5</td><td>Data</td><td>id, u8 class, u32 total, u32 index, segment</td></tr>
+<tr><td>6</td><td>Ack</td><td>id, u32 next, 16-byte bitmap</td></tr>
+<tr><td>7</td><td>Receipt</td><td>48-byte object id</td></tr>
+<tr><td>8</td><td>Done</td><td>id</td></tr>
+<tr><td>9</td><td>Refuse</td><td>id, u8 reason</td></tr>
+<tr><td>10</td><td>Unknown</td><td>id</td></tr>
+<tr><td>11</td><td>Stream</td><td>opaque bytes, used by application relay</td></tr>
+</tbody></table></div>
+<p>Segments hold 1180 bytes; only the last may be shorter. Classes are object (1), directory (2), and control (3). An object transfer id is the first 16 bytes of the object id, and data is accepted only after an offer. Bit <code>i</code> of an ack bitmap, least significant bit first, marks segment <code>next + 1 + i</code>. Refusals count from zero: denied, quota, busy, invalid, unavailable. Vectors are in <code>docs/vectors/access-v2.json</code>.</p>
+<p>The receiver sends a receipt after the object is durably stored. The sender accepts it only from the destination and otherwise retries with backoff until the object expires. Clients that negotiated <code>delivery</code> can ask for progress.</p>
+<p>Radio carries at most 256 KiB per encoded object through the resource path.</p>
+<p>Ingress is closed by default. An object is admitted when its mailbox is an enrolled service or a bound device directory and it is wrapped to one of those keys, or when the owner listed the mailbox. <code>quantlinks-access ingress-set &lt;policy.json&gt;</code> sets <code>mailboxes</code>, <code>peers</code>, <code>senders</code>, <code>peer_quota_bytes</code>, and <code>max_object_bytes</code>. <code>delivery</code> and <code>settings</code> show the current state. Owner commands are signed over their exact bytes, bound to one node&#39;s service key, expire, and carry an increasing sequence.</p>
+<p><code>object-send</code> and <code>object-transfer</code> accept <code>mailbox</code> selectors as well as <code>object</code> selectors.</p>
+<h2 id="revocation-epochs">Revocation epochs</h2>
+<p>Each owner-signed revocation record lists every grant revoked so far. The daemon refuses a record that omits an earlier revocation, and refuses different content at an epoch it already holds.</p>
+<p>Clients that negotiate <code>revocation-epoch</code> receive an epoch notice signed by the service key. Its <code>body</code> is the exact signed JSON, prefixed for signing with <code>quantlinks.integration.epoch-notice.v2</code> and a zero byte, and names the owner, the grant, the epoch, the digest of the accompanying owner record, whether the grant is revoked, and the channel binding. Notices travel in <code>welcome.epoch</code>, in an <code>epoch-notice</code> response after revocation, and on data channels whose proof sets <code>epochs</code>. A revoked client that proves possession of its key gets a notice in place of a session, with an empty <code>session_id</code>. <code>watch-epoch</code> waits up to 20 seconds for a change.</p>
+<p><code>record</code> in a notice is the hex digest of the accompanying record, or empty when there is none. A notice is at most 4 KiB. Clients reject one whose <code>owner</code>, <code>grant_id</code>, or <code>binding</code> is not theirs, whose record is ahead of its epoch, or whose <code>revoked</code> flag contradicts a record of the same epoch.</p>
+<p>On a guarded data channel the binding is the SHA-384 digest of the proof message, which ends in a zero byte and <code>epochs</code>. An <code>epoch</code> reply precedes <code>ready</code>. Each download segment starts with a zero byte, or a one byte followed by that final <code>epoch</code> reply. Uploads end with an <code>epoch</code> reply, streams with an <code>epoch</code> frame, and relayed streams with a Notice frame. The daemon cancels live data channels as soon as a revocation is committed. A channel that was busy may close without its final notice, so the SDK asks once more on the control session after losing one.</p>
+<p>Every SDK constructor takes an <code>AccessClientState</code> directory, which pairing initializes. The tracker is re-read under a file lock and written atomically. A lower epoch, a conflicting record, a bad signature, or a missing or damaged tracker ends every channel of that grant. A background session follows new epochs while the client is connected, and <code>ReconnectingClient</code> retries only carrier loss and session expiry.</p>
+<h2 id="personal-identities-and-directories">Personal identities and directories</h2>
+<p>A personal identity is an ML-DSA-87 root key kept in a passphrase keystore on one of the owner&#39;s devices. Each device keeps its own ML-KEM-1024 content key. An identity identifier is the lowercase hex SHA-384 digest of the root public key.</p>
+<p>A directory body holds <code>identity</code>, <code>version</code>, <code>expires_at</code>, <code>host</code> (an <code>endpoint</code> and <code>mailbox</code>, or null), up to 32 <code>devices</code>, and <code>node_devices</code>. Keys and the signature are unpadded base64url. The signed bytes are <code>quantlinks.integration.directory.v2</code>, a zero byte, and the compact JSON body in that field order. The directory digest is the SHA-384 of those bytes. An expired directory is not used to encrypt, and one expiring more than 366 days ahead is refused.</p>
+<p>A joining device produces a public request. The owner compares its fingerprint, the first 16 bytes of the SHA-384 digest over <code>quantlinks.integration.device-request.v2</code>, a zero byte, and the compact JSON request. Requests marked <code>node</code> also need explicit consent.</p>
+<p><code>quantlinks-access identity-init</code>, <code>identity-show</code>, <code>device-request</code>, <code>device-inspect</code>, <code>device-enroll</code>, <code>device-remove</code>, <code>device-recover</code>, and <code>identity-publish</code> manage this lifecycle in a <code>--home</code> directory outside the daemon state. Recovery replaces every enrolled device. In all cases removed devices keep access to content encrypted to them earlier.</p>
+<p>A node advertises up to ten hosted directories in its signed service catalog as descriptors with ids <code>directory:N</code>, kind <code>other</code>, and locator <code>qldir://&lt;identity&gt;/&lt;version&gt;/&lt;digest&gt;</code>. Linked nodes send that catalog, then fetch each newer body. Exchange messages are JSON of at most 256 KiB tagged by <code>type</code>: <code>catalog</code>, <code>fetch</code>, or <code>body</code>. A node keeps a body only if it asked for it, the catalog came from its signer, and the body names that same peer as host. Learned directories never open a local mailbox.</p>
+<p>Clients that negotiate <code>identities</code> call <code>resolve-identity</code>. It needs the directory resolve capability on the <code>mailbox</code> resource equal to the identity identifier. The answer carries the newest directory and the newest advertised pointer. <code>DirectoryResolver</code> records the newest mark of each identity in the client state before use and refuses lower versions, conflicting bodies, expired directories, and directories behind an advertised pointer.</p>
+<h3 id="headless-administration">Headless administration</h3>
+<p><code>offline-init</code> creates the owner key on a separate device and <code>trust-owner</code> installs only its public key on the node. <code>admin-export</code> captures public node state. <code>offline-sign --export FILE --bundle OUT -- &lt;command&gt;</code> runs a CLI command against that export and writes its signed requests to a bundle, which <code>admin-submit</code> applies on the node. Bundles accept only requests that carry a signature and hold no secret.</p>
+<h2 id="owner-approval">Owner approval</h2>
+<p>Each managed field in a resource schema is declared <code>routine</code> or <code>owner-approval</code>. A field without a declaration needs approval. These fields always need it: <code>verified</code> and <code>blocked</code> on peers, and <code>region_preset</code>, <code>frequency_hz</code>, <code>bandwidth_khz</code>, <code>tx_power_dbm</code>, <code>spreading_factor</code>, <code>coding_rate</code>, <code>device</code>, and <code>kind</code> on radios.</p>
+<p>When a change touches such a field, a client that negotiated <code>approvals</code> receives an <code>operation</code> response in state <code>pending</code> instead of an applied change. Other clients receive <code>approval-required</code>.</p>
+<p>The owner may extend review with <code>quantlinks-access presence-set FILE</code>. Each key defaults to false:</p>
+<ul>
+<li><code>enrollment</code>: adding a device to a hosted directory needs approval. Publishing a directory through the admin endpoint then needs a <code>DirectoryConsent</code> signed for that exact directory, which the CLI adds when given the owner passphrase. Removals stay immediate.</li>
+<li><code>grant_requests</code> and <code>invitation_requests</code>: clients holding the <code>access-request</code> capability on node resource <code>node</code> may propose a grant or a remote invitation.</li>
+</ul>
+<p><code>propose-operation</code> submits a <code>change</code>, <code>enrollment</code>, <code>grant</code>, or <code>invitation</code>. <code>get-operation</code>, <code>cancel-operation</code>, and <code>list-operations</code> reach only operations requested under the caller&#39;s grant. A client may hold four open operations and a node 32. A decision is due within 300 seconds.</p>
+<p>A pending operation holds <code>id</code>, <code>service</code>, <code>grant_id</code>, <code>requested_by</code>, <code>resource</code>, <code>revision</code>, <code>operation</code>, <code>requested_at</code>, and <code>expires_at</code>. Its digest is the hex SHA-384 over <code>quantlinks.access.operation.v2</code>, a zero byte, and the compact JSON body in that order. The <code>type</code> field comes first inside <code>operation</code>.</p>
+<p><code>pending-operations</code> and the desktop review panel recompute the digest and show each current and proposed value. <code>approve-operation ID --digest DIGEST</code> and <code>deny-operation</code> sign only the operation the owner reviewed, given at least 16 digits of its digest. Signing goes through a <code>PresenceProvider</code>. The default provider unlocks the passphrase keystore.</p>
+<p>A decision signs <code>id</code>, <code>service</code>, <code>grant_id</code>, <code>resource</code>, <code>revision</code>, <code>digest</code>, <code>approved</code>, <code>artifact</code>, and <code>expires_at</code> with the domain <code>quantlinks.access.operation-decision.v2</code>. <code>artifact</code> is the digest, in the same domain, of the accompanying grant or invitation, or of <code>{&quot;type&quot;:&quot;none&quot;}</code>. The node checks the signature and every binding, consumes the decision, then checks the requester&#39;s grant and the revision again before executing. Replay, alteration, expiry, cancellation, revocation, and a stale revision all leave the resource unchanged. Pending operations live in memory and are dropped on restart, so a captured decision cannot be reused afterwards.</p>
+<p><code>remote-enable</code> and <code>remote-disable</code> are owner-signed commands.</p>
+<h2 id="application-relay-and-path-reporting">Application relay and path reporting</h2>
+<p><code>quantlinks-access relay-set FILE</code> approves application endpoints with an owner-signed command. <code>endpoints</code> lists <code>service_id</code>, <code>host</code> (the key identifier of the hosting application), <code>kind</code>, optional <code>limits</code>, and <code>shared</code>. <code>peers</code> lists the mesh nodes streams may be exchanged with. Both nodes must list each other, and the endpoint must be <code>shared</code>.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Kind</th><th scope="col">Clients</th><th scope="col">Frame</th><th scope="col">Window</th><th scope="col">Idle</th><th scope="col">Window ceiling</th><th scope="col">Idle ceiling</th></tr></thead><tbody>
+<tr><td><code>generic</code></td><td>8</td><td>16 KiB</td><td>256 KiB</td><td>120 s</td><td>1 MiB</td><td>3600 s</td></tr>
+<tr><td><code>messages</code></td><td>16</td><td>8 KiB</td><td>64 KiB</td><td>600 s</td><td>256 KiB</td><td>3600 s</td></tr>
+<tr><td><code>control</code></td><td>4</td><td>4 KiB</td><td>64 KiB</td><td>60 s</td><td>128 KiB</td><td>600 s</td></tr>
+<tr><td><code>live-media</code></td><td>8</td><td>8 KiB</td><td>128 KiB</td><td>30 s</td><td>512 KiB</td><td>120 s</td></tr>
+</tbody></table></div>
+<p>An endpoint serves 1 to 64 clients with frames of 2 to 64 KiB, at most half the window, windows from 64 KiB, and lifetimes up to one day. A node carries 64 streams, 16 per grant, and 16 per peer. Establishment has 15 seconds.</p>
+<p>Clients that negotiated <code>application-relay</code> send the <code>relay</code> method with an <code>op</code>. <code>host</code>, <code>accept</code>, and <code>decline</code> need <code>service-register</code> and the approved host key on <code>service:ID</code>. <code>open</code> and <code>probe</code> need <code>service-read</code> on <code>service:ID</code>, or on <code>service:ID@NODE</code> for another node. <code>list</code> shows the endpoints the caller may use. <code>host</code>, <code>accept</code>, and <code>open</code> return a single-use service ticket for a data channel. A refusal the node can explain is a <code>relay</code> reply of result <code>refused</code>. Streams are never stored for later.</p>
+<h3 id="relay-frames">Relay frames</h3>
+<p>After the data handshake each frame is a u32 big-endian length, which counts the tag, then a tag byte and a nonempty body.</p>
+<div class="table-wrap" role="region" aria-label="可滚动表格" tabindex="0"><table><thead><tr><th scope="col">Tag</th><th scope="col">Name</th><th scope="col">Body</th></tr></thead><tbody>
+<tr><td>1</td><td>Data</td><td>opaque bytes</td></tr>
+<tr><td>2</td><td>Credit</td><td>u32 above zero</td></tr>
+<tr><td>3</td><td>End</td><td>u8 reason</td></tr>
+<tr><td>4</td><td>Ready</td><td>JSON</td></tr>
+<tr><td>5</td><td>Path</td><td>JSON</td></tr>
+<tr><td>6</td><td>Listening</td><td>JSON</td></tr>
+<tr><td>7</td><td>Incoming</td><td>JSON</td></tr>
+<tr><td>8</td><td>Notice</td><td>signed epoch notice</td></tr>
+<tr><td>9</td><td>Call</td><td>JSON, between nodes only</td></tr>
+</tbody></table></div>
+<p>Reasons count from zero: <code>closed</code>, <code>unavailable</code>, <code>busy</code>, <code>declined</code>, <code>timed-out</code>, <code>idle</code>, <code>expired</code>, <code>disconnected</code>, <code>revoked</code>, <code>withdrawn</code>, <code>violation</code>, <code>no-path</code>, <code>unsuitable</code>, <code>path-lost</code>. Applications send Data, Credit, <code>closed</code>, and, from a host, <code>declined</code>. Other reasons from an application become <code>disconnected</code>.</p>
+<p>Each data frame costs its length in credit, at least 512. The receiver returns credit once the application takes the data. Exceeding the window or returning too much ends the stream. <code>closed</code> delivers queued data first; every other end discards it. The node re-checks authorization for every frame. On mesh links streams take turns one segment at a time.</p>
+<h3 id="end-to-end-protection">End-to-end protection</h3>
+<p>Handshake messages travel in data frames behind a byte that is 1 while more follows and 0 on the last part. Each message, at most 24 KiB, is an ML-DSA-87 signature followed by compact JSON.</p>
+<ol>
+<li>The caller signs <code>quantlinks.access.relay-hello.v1</code>, a zero byte, and JSON <code>terms</code>, <code>caller</code>, <code>ephemeral</code>, <code>fresh</code>. <code>terms</code> holds <code>version</code> (1), <code>call</code>, <code>service_id</code>, <code>kind</code>, <code>limits</code>, and <code>host</code>. <code>ephemeral</code> is a fresh ML-KEM-1024 key.</li>
+<li>The host checks the terms against <code>Ready</code> and answers with JSON <code>host</code>, <code>encapsulated</code>, signed under <code>quantlinks.access.relay-reply.v1</code>, a zero byte, and the SHA-384 of the first message.</li>
+<li>The transcript is SHA-384 of that context and the second message. HKDF-SHA-384 with the transcript as salt and <code>quantlinks.access.relay.v1/</code> plus <code>caller</code>, <code>host</code>, or <code>export</code> yields three 32-byte keys.</li>
+<li>Records seal one type byte (0 confirm, 1 data, 2 close) with AES-256-GCM. Associated data is <code>quantlinks.access.relay-record.v1</code>, a zero byte, the transcript, and the u64 position. The caller confirms first, then the host.</li>
+</ol>
+<p>An end that reports <code>closed</code> without an authenticated close record counts as disconnected. A caller that pins no host key trusts the node to name it.</p>
+<p>Between nodes relay frames fill the Stream kind: a 16-byte id, a type, and either <code>1 u32 sequence</code> with up to 1200 bytes, <code>2 u32 next, u64 bitmap</code>, <code>3</code> liveness, or <code>4 u8 reason</code>.</p>
+<h3 id="path-reports">Path reports</h3>
+<p>A report lists legs of kind <code>application-data</code>, <code>headless-relay</code>, or <code>mesh</code>. Scope, relays, unknown hops, usability, total time, and bottleneck are derived from those legs, and receivers reject a summary that contradicts them. <code>fast_path</code> states what the daemon observed for the peer&#39;s host; streams themselves always use mesh-link sessions.</p>
+<p><code>requires</code> may set <code>max_rtt_ms</code>, <code>widest</code>, <code>max_relays</code>, <code>known_hops</code>, <code>direct_fast_path</code>, and <code>end_on_degrade</code>. An unmeasured leg fails a time limit. Later changes, including time changes of half and at least 50 ms, are sent as Path frames. With <code>end_on_degrade</code> a change that fails the requirements ends the stream.</p>
+<p><code>LiveMedia</code> in the SDK carries <code>net-media</code> frames, keyed from the exported secret, over a <code>live-media</code> stream. The sender drops a frame before sealing when credit does not arrive in time.</p>
+<h2 id="transport-admission-and-binding">Transport admission and binding</h2>
+<p>Control, data, and pairing travel on <code>quantlinks/access-control/2</code>, <code>quantlinks/access-data/2</code>, and <code>quantlinks/access-pairing/2</code>. Older ALPNs are refused. Each QUIC connection carries exactly one bidirectional stream. On a data connection the client first sends one zero byte. The client&#39;s TLS configuration trusts only the pinned certificate under the name <code>quantlinks-access</code>.</p>
+<p>Every proof sent over QUIC covers the 48-byte TLS exporter for label <code>EXPORTER-quantlinks-access-v1</code> and context <code>quantlinks.integration.v1</code>. A QUIC channel without an exporter is refused. A remote applicant signs its pairing request the same way. The server sends no session tickets, stores no sessions, and accepts no early data. Migration, multipath, NAT traversal, datagrams, and observed-address reports are off.</p>
+<p>The listener answers every new connection with a stateless retry before it spends any handshake state. A source is one IPv4 address or one IPv6 /64.</p>
+<p>These are the default limits for remote and local listeners:</p>
+<ul>
+<li>Connections: 192 remote (64 per source), 128 local.</li>
+<li>Reserved for control: 48 remote (16 per source), 32 local.</li>
+<li>Pairing connections: 8 remote.</li>
+<li>Unfinished handshakes: 32 (12 per remote source). A quarter of them is kept for control.</li>
+<li>Handshake rate: 128 per second remote (48 per source), 256 local.</li>
+<li>Signature operations before authentication: four at a time and 512 per second remote, 1024 local. Each rate allows a burst of two seconds.</li>
+<li>Whole handshake deadline: 10 seconds from the first proven packet.</li>
+<li>Frames before authentication: 128 KiB. Polls on a pairing connection: 1 KiB. Bytes are allocated as they arrive.</li>
+<li>QUIC buffers: 1 MiB per connection in each direction, 32 KiB of handshake data, and at most 2 MiB queued before admission.</li>
+</ul>
+<p>A connection refused by these limits closes. Clients treat an explicit refusal as a transport failure and may retry later. An idle control connection closes when its 300-second session ends, and any disconnect removes the session.</p>
+<p>The remote listener starts off. The daemon stores the owner&#39;s signed <code>SetRemote</code> command and verifies its signature and node binding again at every start. Only the address in that command is restored. An address that failed to bind when requested is forgotten. One that is unavailable at a later start leaves the listener off, keeps the command, and is recorded in the audit log.</p>
+<p>Locally, Unix hands each data channel over as an unnamed socket pair through <code>SCM_RIGHTS</code>. Windows announces a fresh single-instance pipe and a one-time token on the control pipe. Every pipe has the DACL <code>D:P(A;;FA;;;SY)(A;;FA;;;OW)</code> and rejects remote clients. The server accepts a data pipe connection only from the process that holds the control pipe, and the client checks that the same server process answers.</p>
+<h2 id="conformance">Conformance</h2>
+<p><code>docs/access-schema.json</code> and <code>docs/access-reference.md</code> are generated from the message types. <code>cargo run -p quantlinks-net-release --bin quantlinks-docs -- references --root . --write</code> refreshes them, and CI fails when they drift.</p>
+<p>Each vector in <code>docs/vectors/access-v2.json</code> has a <code>kind</code>, an <code>input</code>, and an <code>expected</code> result. Keys and binary containers at the top level of an <code>input</code> are usually lowercase hex, and embedded messages keep their wire encoding. The private device keys in <code>object-open</code> vectors exist only for testing. The kinds <code>admission</code>, <code>admission-source</code>, <code>config-intent</code>, <code>delivery-envelope</code>, <code>exchange-message</code>, <code>ingress</code>, <code>operation-review</code>, <code>relay-link</code>, <code>relay-policy</code>, and <code>store-key</code> describe node behavior and do not bind clients.</p>
+<p><code>crates/access-conformance</code> is a second client written from this document, the schema, and the vectors. It shares only cryptographic primitives with <code>net-access</code>. <code>quantlinks-conformance vectors FILE</code> checks the vectors, and <code>quantlinks-conformance scenario NETD</code> starts a given <code>netd</code> binary with temporary state and runs the reference scenario: pairing, negotiation, personal and service objects, a stream, attenuation, restart, and revocation. The scenario needs Unix sockets.</p>
+<h2 id="components">Components</h2>
+<p><code>netd</code> serves the protocol and projects node, interface, and radio resources from its committed configuration and live state. Authority, resources, the object index, the outbox, and revocation epochs commit in one transaction, and containers are stored beside that database. <code>quantlinks-access</code> is the owner CLI (see <a href="programs.html">programs</a>). The <code>quantlinks-access-client</code> crate is the Rust SDK.</p>
+
+      </article>
+      <nav class="toc" aria-label="本页内容"><p class="toc-title">本页内容</p><ul class="toc-list"><li><a class="toc-link" href="#planes-and-keys">Planes and keys</a></li>
+<li><a class="toc-link" href="#wire-format">Wire format</a></li>
+<li><a class="toc-link toc-link-sub" href="#encoding">Encoding</a></li>
+<li><a class="toc-link toc-link-sub" href="#framing-and-endpoints">Framing and endpoints</a></li>
+<li><a class="toc-link toc-link-sub" href="#handshake-and-negotiation">Handshake and negotiation</a></li>
+<li><a class="toc-link toc-link-sub" href="#errors">Errors</a></li>
+<li><a class="toc-link toc-link-sub" href="#signed-authority">Signed authority</a></li>
+<li><a class="toc-link" href="#attenuation">Attenuation</a></li>
+<li><a class="toc-link" href="#pairing-and-transport">Pairing and transport</a></li>
+<li><a class="toc-link" href="#resources-and-observations">Resources and observations</a></li>
+<li><a class="toc-link" href="#content-termination">Content termination</a></li>
+<li><a class="toc-link toc-link-sub" href="#object-containers">Object containers</a></li>
+<li><a class="toc-link" href="#data-transfer">Data transfer</a></li>
+<li><a class="toc-link" href="#cross-node-delivery">Cross-node delivery</a></li>
+<li><a class="toc-link" href="#revocation-epochs">Revocation epochs</a></li>
+<li><a class="toc-link" href="#personal-identities-and-directories">Personal identities and directories</a></li>
+<li><a class="toc-link toc-link-sub" href="#headless-administration">Headless administration</a></li>
+<li><a class="toc-link" href="#owner-approval">Owner approval</a></li>
+<li><a class="toc-link" href="#application-relay-and-path-reporting">Application relay and path reporting</a></li>
+<li><a class="toc-link toc-link-sub" href="#relay-frames">Relay frames</a></li>
+<li><a class="toc-link toc-link-sub" href="#end-to-end-protection">End-to-end protection</a></li>
+<li><a class="toc-link toc-link-sub" href="#path-reports">Path reports</a></li>
+<li><a class="toc-link" href="#transport-admission-and-binding">Transport admission and binding</a></li>
+<li><a class="toc-link" href="#conformance">Conformance</a></li>
+<li><a class="toc-link" href="#components">Components</a></li>
+</ul></nav>
+    </div>
+  </main>
+</div>
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-meta">
+      <a class="footer-brand" href="../zh-CN/index.html"><img src="../assets/logo.svg" alt="" width="22" height="22"><span>quantlinks 文档</span></a>
+      <p>quantlinks 文档版本 1.4.1</p>
+    </div>
+    <p class="translation-note">机器生成的界面翻译；文章正文仍为英文，待人工审核。</p>
+  </div>
+</footer>
+<div id="copy-status" class="sr-only" role="status" aria-live="polite"></div>
+</body>
+</html>

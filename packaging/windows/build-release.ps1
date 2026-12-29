@@ -52,13 +52,19 @@ if ($env:USE_CARGO_AUDITABLE -eq "1") {
 } else {
     $cargoArgs += @("build")
 }
-$workspaceArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "-p", "quantlinks-node-daemon", "-p", "quantlinks-netctl", "-p", "quantlinks-net-release", "-p", "quantlinks-net-obs", "-p", "quantlinks-net-telemetry-collector", "-p", "quantlinks-net-policy", "-p", "quantlinks-net-vpn", "--features", "quantlinks-net-vpn/wintun-embed,quantlinks-node-daemon/hardware")
+$workspaceArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "-p", "quantlinks-node-daemon", "-p", "quantlinks-netctl", "-p", "quantlinks-accessctl", "-p", "quantlinks-net-release", "-p", "quantlinks-net-obs", "-p", "quantlinks-net-telemetry-collector", "-p", "quantlinks-net-policy", "-p", "quantlinks-net-vpn", "--features", "quantlinks-net-vpn/wintun-embed,quantlinks-node-daemon/hardware")
 & cargo @workspaceArgs
 if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
 # The Tauri shell lives in its own locked workspace and consumes the built frontend bundle.
+# Declare the owner CLI as a Tauri sidecar. The overlay keeps plain builds working without it.
+$sidecarDir = "crates\net-ui\src-tauri\binaries"
+New-Item -ItemType Directory -Force -Path $sidecarDir | Out-Null
+Copy-Item -Force -LiteralPath (Join-Path $TargetRoot "$Target\release\quantlinks-access.exe") -Destination (Join-Path $sidecarDir "quantlinks-access-$Target.exe")
+$env:TAURI_CONFIG = Get-Content -Raw -LiteralPath "crates\net-ui\src-tauri\tauri.sidecar.conf.json"
 $desktopArgs = $cargoArgs + @("--locked", "--release", "--target", $Target, "--manifest-path", "crates\net-ui\src-tauri\Cargo.toml")
 & cargo @desktopArgs
 if ($LASTEXITCODE -ne 0) { throw "desktop cargo build failed" }
+Remove-Item Env:TAURI_CONFIG
 
 function Get-PeMachine([string]$Path) {
     $bytes = [System.IO.File]::ReadAllBytes($Path)
@@ -71,7 +77,7 @@ function Get-PeMachine([string]$Path) {
 
 $binDir = Join-Path $TargetRoot "$Target\release"
 $requiredBins = @(
-    "netd.exe", "netctl.exe", "net-release.exe", "quantlinks-desktop.exe",
+    "netd.exe", "netctl.exe", "quantlinks-access.exe", "net-release.exe", "quantlinks-desktop.exe",
     "quantlinks-transport.exe", "quantlinks-relay.exe", "quantlinks-gateway.exe",
     "quantlinks-bootstrap.exe", "quantlinks-propagation.exe", "quantlinks-identity.exe",
     "quantlinks-update-server.exe", "quantlinks-telemetry-collector.exe",
@@ -146,6 +152,8 @@ if ($null -ne $python) {
 if ($LASTEXITCODE -ne 0) { throw "deterministic archive creation failed" }
 & (Join-Path $binOut "netd.exe") --help | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "netd.exe smoke check failed" }
+& (Join-Path $binOut "quantlinks-access.exe") --help | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "quantlinks-access.exe smoke check failed" }
 & (Join-Path $binOut "quantlinks-desktop.exe") --help | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "quantlinks-desktop.exe smoke check failed" }
 & (Join-Path $binOut "quantlinks-telemetry-ingest.exe") --help | Out-Null

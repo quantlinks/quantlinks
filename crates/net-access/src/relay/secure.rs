@@ -33,6 +33,7 @@ pub const RECORD_OVERHEAD: usize = SEALED_OVERHEAD + 1;
 
 /// Terms both applications agree on inside the handshake.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 struct Terms {
     version: u8,
@@ -57,22 +58,36 @@ impl Terms {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct Hello {
+#[cfg_attr(feature = "schema", schemars(rename = "RelayHello"))]
+pub(crate) struct Hello {
     terms: Terms,
     #[serde(with = "crate::wire::public_key")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::schema::public_key")
+    )]
     caller: PublicKey,
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     ephemeral: Vec<u8>,
     fresh: [u8; 32],
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct Reply {
+#[cfg_attr(feature = "schema", schemars(rename = "RelayAnswer"))]
+pub(crate) struct Reply {
     #[serde(with = "crate::wire::public_key")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::schema::public_key")
+    )]
     host: PublicKey,
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     encapsulated: Vec<u8>,
 }
 

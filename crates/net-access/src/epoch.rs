@@ -21,6 +21,7 @@ const MAX_NOTICE_BODY: usize = 4096;
 
 /// Signed content of an [`EpochNotice`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct EpochBody {
     /// Identifier of the owner authority key.
@@ -35,18 +36,22 @@ pub struct EpochBody {
     pub revoked: bool,
     /// Channel this statement was issued on.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub binding: Vec<u8>,
 }
 
 /// Service-signed revocation state for one grant on one channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct EpochNotice {
     /// Exact signed bytes of an [`EpochBody`].
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub body: Vec<u8>,
     /// Service signature over the domain and `body`.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub signature: Vec<u8>,
     /// Latest owner-signed record.
     pub record: Option<Box<RecordEvidence>>,
@@ -54,6 +59,7 @@ pub struct EpochNotice {
 
 /// Compact carriage of an owner-signed [`RevocationEpoch`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct RecordEvidence {
     /// Epoch number.
@@ -64,6 +70,7 @@ pub struct RecordEvidence {
     pub issued_at: u64,
     /// Owner signature.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub signature: Vec<u8>,
 }
 
@@ -171,6 +178,7 @@ impl EpochNotice {
 
 /// Greatest revocation state a client has accepted from one service.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct EpochMark {
     /// Greatest accepted epoch.

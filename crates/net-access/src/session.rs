@@ -16,6 +16,7 @@ pub const MAX_SESSION_LIFETIME_SECS: u64 = 24 * 60 * 60;
 
 /// Opaque session identifier.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct SessionId(String);
 
 impl SessionId {
@@ -58,6 +59,7 @@ pub struct SessionAuthority {
     owner: Option<PublicKey>,
     grants: HashMap<String, StoredGrant>,
     sessions: HashMap<String, Session>,
+    scopes: HashMap<String, Grant>,
     revocation_epoch: u64,
     revocation_record: Option<RevocationEpoch>,
 }
@@ -70,6 +72,7 @@ impl SessionAuthority {
             owner: Some(owner),
             grants: HashMap::new(),
             sessions: HashMap::new(),
+            scopes: HashMap::new(),
             revocation_epoch: 0,
             revocation_record: None,
         }
@@ -119,6 +122,7 @@ impl SessionAuthority {
         }
         self.sessions
             .retain(|_, session| session.grant_id != *grant_id);
+        self.drop_scopes();
         Ok(())
     }
 
@@ -182,6 +186,7 @@ impl SessionAuthority {
                 .get(session.grant_id.as_str())
                 .is_some_and(|grant| !grant.revoked)
         });
+        self.drop_scopes();
         Ok(self.revocation_epoch)
     }
 
@@ -307,10 +312,14 @@ impl SessionAuthority {
         if record.grant.body.subject != session.subject {
             return Err(AccessError::Authentication);
         }
-        if !record.grant.allows(capability, kind, resource) {
+        let grant = self
+            .scopes
+            .get(session_id.as_str())
+            .unwrap_or(&record.grant);
+        if !grant.allows(capability, kind, resource) {
             return Err(AccessError::Denied);
         }
-        Ok(&record.grant)
+        Ok(grant)
     }
 
     /// Returns the grant behind a live, correctly bound session without
@@ -346,7 +355,33 @@ impl SessionAuthority {
         if now >= record.grant.body.expires_at {
             return Err(AccessError::Expired);
         }
-        Ok(&record.grant)
+        Ok(self
+            .scopes
+            .get(session_id.as_str())
+            .unwrap_or(&record.grant))
+    }
+
+    /// Narrows one session for the rest of its life.
+    pub fn narrow_session(
+        &mut self,
+        session_id: &SessionId,
+        channel_binding: &[u8; 48],
+        rules: &[crate::CapabilityRule],
+        now: u64,
+    ) -> Result<&Grant, AccessError> {
+        let granted = self
+            .grant_for(session_id, channel_binding, now)?
+            .narrowed(rules)?;
+        Ok(self
+            .scopes
+            .entry(session_id.as_str().to_owned())
+            .insert_entry(granted)
+            .into_mut())
+    }
+
+    fn drop_scopes(&mut self) {
+        let sessions = &self.sessions;
+        self.scopes.retain(|id, _| sessions.contains_key(id));
     }
 
     /// Revalidates a durable grant for a data-channel operation without a
@@ -521,6 +556,7 @@ impl SessionAuthority {
     /// Closes one session without affecting its durable grant.
     pub fn close_session(&mut self, session_id: &SessionId) {
         self.sessions.remove(session_id.as_str());
+        self.scopes.remove(session_id.as_str());
     }
 
     pub(crate) fn session_count(&self) -> usize {
@@ -530,12 +566,14 @@ impl SessionAuthority {
     /// Removes expired sessions.
     pub fn expire_sessions(&mut self, now: u64) {
         self.sessions.retain(|_, session| now < session.expires_at);
+        self.drop_scopes();
     }
 }
 
 /// Owner-signed statement that every grant in `revoked` is no longer usable
 /// at or after this epoch. Clients persist the greatest accepted epoch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RevocationEpoch {
     /// Strictly monotonic epoch number.
     pub epoch: u64,

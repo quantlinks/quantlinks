@@ -64,6 +64,7 @@
     reason = "integration tests use concise fixtures and assertions"
 )]
 
+mod contract;
 mod delivery;
 mod foundations;
 mod identities;

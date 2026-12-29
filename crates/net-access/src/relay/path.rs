@@ -15,6 +15,7 @@ const MAX_LABEL: usize = 96;
 
 /// Role of one leg.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum LegKind {
     /// Local IPC between an application and the node on its machine.
@@ -27,6 +28,7 @@ pub enum LegKind {
 
 /// Transport observed on a leg.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum LegTransport {
     /// Unix socket or named pipe.
@@ -43,6 +45,7 @@ pub enum LegTransport {
 
 /// Route the daemon's mesh router holds for a destination.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ObservedRoute {
     /// Next hop.
@@ -55,6 +58,7 @@ pub struct ObservedRoute {
 
 /// One observed leg.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct PathLeg {
     /// Role.
@@ -75,6 +79,7 @@ pub struct PathLeg {
 
 /// How far a stream travels.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum PathScope {
     /// Both applications share one machine with the node.
@@ -88,6 +93,7 @@ pub enum PathScope {
 
 /// Who can read stream contents.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum Protection {
     /// Only the two applications hold the keys.
@@ -97,6 +103,7 @@ pub enum Protection {
 /// Whether a direct fast path to the other node was observed. Streams
 /// always travel over mesh-link sessions.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum FastPath {
     /// The stream stays on one node.
@@ -121,6 +128,7 @@ pub struct RouteObservation {
 
 /// The path as observed by the nodes carrying it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct PathReport {
     /// Local, remote, or relayed.
@@ -336,6 +344,7 @@ impl PathReport {
 
 /// Conditions a caller sets for the path.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct PathRequirements {
     /// Longest acceptable round-trip time. Unmeasured legs fail this.

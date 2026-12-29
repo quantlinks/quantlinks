@@ -101,7 +101,7 @@ Fuzz_CRATES = {
 KANI_CRATES = {"quantlinks-net-transport-proto", "quantlinks-net-auth", "quantlinks-net-blobs", "quantlinks-net-constrained"}
 SANITIZER_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-local-ipc", "quantlinks-net-api", "quantlinks-net-obs", "quantlinks-net-supervisor", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
 PRIVILEGED_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-resolver", "quantlinks-net-vpn", "quantlinks-node-daemon", "quantlinks-net-access"}
-VERIFICATION_CRATES = {"quantlinks-net-verification", "quantlinks-net-policy", "quantlinks-net-envelope", "quantlinks-net-air", "quantlinks-net-constrained", "quantlinks-net-dtn", "quantlinks-net-transport-proto", "quantlinks-net-crypto", "quantlinks-net-obs", "quantlinks-net-transport-io", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
+VERIFICATION_CRATES = {"quantlinks-access-conformance", "quantlinks-net-access", "quantlinks-net-verification", "quantlinks-net-policy", "quantlinks-net-envelope", "quantlinks-net-air", "quantlinks-net-constrained", "quantlinks-net-dtn", "quantlinks-net-transport-proto", "quantlinks-net-crypto", "quantlinks-net-obs", "quantlinks-net-transport-io", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
 SYSTEM_INTEGRATION_CRATES = {"quantlinks-node-daemon", "quantlinks-net-supervisor", "quantlinks-net-api", "quantlinks-netctl", "quantlinks-net-release", "quantlinks-net-verification", "quantlinks-net-ui"}
 DOCS_PREFIXES = ("docs/",)
 DOCS_FILES = {
@@ -211,10 +211,12 @@ def classify(
         }
 
     workflow_change = any_path(*WORKFLOW_PREFIXES)
+    if any_path("docs/access-schema.json", "docs/vectors/access-v2.json") and "quantlinks-access-conformance" in dirs.values():
+        packages = sorted(set(packages) | {"quantlinks-access-conformance"})
     if workflow_change and "quantlinks-node-daemon" in dirs.values():
         packages = sorted(set(packages) | {"quantlinks-node-daemon"})
     lanes["rust"] = bool(packages)
-    lanes["docs"] = any_path(*DOCS_PREFIXES) or any(path in DOCS_FILES for path in changed) or any_path("crates/net-release/")
+    lanes["docs"] = any_path(*DOCS_PREFIXES) or any(path in DOCS_FILES for path in changed) or any_path("crates/net-release/", "crates/net-access/src/")
     lanes["ui"] = (
         any_path(*UI_PREFIXES)
         or any(path in UI_FILES for path in changed)

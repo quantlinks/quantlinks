@@ -83,6 +83,8 @@
 <li><a class="nav-link" href="../en/configuration-guide.html">Configuration guide</a></li>
 <li><a class="nav-link" href="../en/config-reference.html">Configuration reference</a></li>
 <li><a class="nav-link" href="../en/api-reference.html">API reference</a></li>
+<li><a class="nav-link" href="../en/access-protocol.html">Access protocol</a></li>
+<li><a class="nav-link" href="../en/access-reference.html">Access protocol reference</a></li>
 <li><a class="nav-link" href="../en/ui-guide.html">In-app control-plane guide</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Runbooks</p><ul class="nav-list"><li><a class="nav-link" href="../en/runbooks/relay-operation.html">Relay operation</a></li>
@@ -144,7 +146,7 @@
 <li>Workspace <code>rust-version</code> must not exceed the toolchain bundled with pinned Kani (<code>KANI_RUST_VERSION</code> in <code>scripts/verify/kani.sh</code>); <code>scripts/verify/check-kani-compat.py</code> runs in lint policy/pre-commit and in <code>kani.sh</code>, and pre-commit runs the proofs when local Kani setup is present. Kani injects a synthetic macro override crate, so <code>kani.sh</code> allows <code>macro-use-extern-crate</code> for that run only.</li>
 </ul>
 <h2 id="conformance-vectors">Conformance vectors</h2>
-<p><code>docs/vectors/</code> publishes CC BY 4.0 JSON vectors for gateway, relay, bootstrap, propagation, and media roles (<code>quantlinks-conformance-v1</code>) plus a v2 <code>services-v2.json</code> file and <code>schema-v2.json</code> covering HTTP/3 gateway request/headers/errors, QUIC control-auth/anti-amplification/0-RTT rejection/replay, E0 SCHC/ceremony, DTN bundle/custody/replay, media bundles, update manifest/delta/counter anti-rollback, and plugin WIT/resource boundaries (<code>quantlinks-conformance-v2</code>). Negative, tamper, and replay vectors are included. <code>net-verification</code> verifies all vectors against the reference implementation in CI and release guards; <code>docs/vectors/README.md</code> documents third-party instructions and schema metadata. Vectors never contain private keys or platform-specific secrets.</p>
+<p><code>docs/vectors/</code> publishes CC BY 4.0 JSON vectors for gateway, relay, bootstrap, propagation, and media roles (<code>quantlinks-conformance-v1</code>) plus a v2 <code>services-v2.json</code> file and <code>schema-v2.json</code> covering HTTP/3 gateway request/headers/errors, QUIC control-auth/anti-amplification/0-RTT rejection/replay, E0 SCHC/ceremony, DTN bundle/custody/replay, media bundles, update manifest/delta/counter anti-rollback, and plugin WIT/resource boundaries (<code>quantlinks-conformance-v2</code>), and <code>access-v2.json</code> for the <a href="access-protocol.html">access protocol</a>. Negative, tamper, and replay vectors are included. <code>net-verification</code> verifies all vectors against the reference implementation in CI and release guards; <code>docs/vectors/README.md</code> documents third-party instructions and schema metadata. Vectors never contain private keys or platform-specific secrets.</p>
 <h2 id="threat-model-and-open-risks">Threat model and open risks</h2>
 <p><code>docs/threat-model.md</code> is synchronized with the architecture&#39;s residual-risk list and identifies which risks are mitigated by these verification gates versus tracked engineering limitations (hardware energy measurements, noq/libcrux/ Wasmtime maturity, media UX, locale quality, and regulatory configuration accuracy).</p>
 <h2 id="verification-coverage">Verification coverage</h2>

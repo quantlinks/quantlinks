@@ -62,6 +62,7 @@ fn node_of(
 /// Public node state for signing on another device. It is not trusted: the
 /// signer's commands are bound to fixed rules and checked by the node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AdminExport {
     version: u16,
@@ -125,6 +126,7 @@ impl AdminExport {
 
 /// Signed administration requests for one node.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct AdminBundle {
     version: u16,

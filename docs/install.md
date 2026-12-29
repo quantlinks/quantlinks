@@ -107,7 +107,7 @@ registered through the bundled `SMAppService` helper
 
 Run the installer from an elevated prompt. It:
 
-- copies `netd.exe`, `netctl.exe`, the desktop app, role binaries, and
+- copies `netd.exe`, `netctl.exe`, `quantlinks-access.exe`, the desktop app, role binaries, and
   architecture-matched `wintun.dll` to `Program Files\quantlinks`;
 - registers `p2p://` links and Start Menu/Desktop shortcuts;
 - creates the `quantlinks-netd` SCM service with crash recovery and Wintun

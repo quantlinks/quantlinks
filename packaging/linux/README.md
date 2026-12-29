@@ -3,7 +3,7 @@
 `build-release.sh` builds reproducible Linux release binaries and stages
 installable packages under `dist/linux/`:
 
-- `quantlinks-linux-<target>.tar.gz` with `bin/` (netd, netctl, net-release,
+- `quantlinks-linux-<target>.tar.gz` with `bin/` (netd, netctl, quantlinks-access, net-release,
   role entrypoints, update server, telemetry collector, desktop binary),
   systemd units, desktop entry/MIME registration, icons, licenses, and docs.
 - `quantlinks_<version>_<arch>.deb` when `dpkg-deb` is available (required when

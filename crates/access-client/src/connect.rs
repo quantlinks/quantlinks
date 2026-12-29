@@ -223,6 +223,7 @@ pub struct ReconnectingClient {
     state: AccessClientState,
     client: Option<AccessClient>,
     attempts: u32,
+    scope: Option<Vec<net_access::CapabilityRule>>,
 }
 
 impl ReconnectingClient {
@@ -241,12 +242,20 @@ impl ReconnectingClient {
             state: state.clone(),
             client: Some(client),
             attempts: 4,
+            scope: None,
         })
     }
 
     /// Sets how many times [`Self::retry`] reconnects before giving up.
     pub fn set_attempts(&mut self, attempts: u32) {
         self.attempts = attempts;
+    }
+
+    /// Narrows this and every later session of this client.
+    pub fn attenuate(&mut self, rules: Vec<net_access::CapabilityRule>) -> Result<(), AccessError> {
+        self.once(|client| client.attenuate(&rules))?;
+        self.scope = Some(rules);
+        Ok(())
     }
 
     /// Returns the live session, reconnecting with backoff when needed.
@@ -257,7 +266,14 @@ impl ReconnectingClient {
                 .endpoint
                 .connect(&self.grant, self.application.duplicate()?, &self.state)
             {
-                Ok(client) => self.client = Some(client),
+                Ok(mut client) => match self.scope.as_ref().map(|rules| client.attenuate(rules)) {
+                    Some(Err(error)) if retryable(&error) && attempt < self.attempts => {
+                        attempt += 1;
+                        pause(attempt);
+                    }
+                    Some(Err(error)) => return Err(error),
+                    _ => self.client = Some(client),
+                },
                 Err(AccessError::Transport(_)) if attempt < self.attempts => {
                     attempt += 1;
                     pause(attempt);

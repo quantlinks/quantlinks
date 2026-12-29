@@ -85,6 +85,8 @@ pub mod protocol;
 pub mod relay;
 pub mod remote;
 pub mod resource;
+#[cfg(feature = "schema")]
+pub mod schema;
 pub mod session;
 pub mod state;
 pub mod store;

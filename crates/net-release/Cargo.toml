@@ -27,6 +27,7 @@ name = "quantlinks-docs"
 path = "src/bin/quantlinks-docs.rs"
 
 [dependencies]
+net-access = { package = "quantlinks-net-access", path = "../net-access", version = "1.4.1", features = ["schema"] }
 net-api = { package = "quantlinks-net-api", path = "../net-api", version = "1.4.1" }
 net-config = { package = "quantlinks-net-config", path = "../net-config", version = "1.4.1" }
 net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.4.1" }

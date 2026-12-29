@@ -15,6 +15,7 @@ use crate::session::RevocationEpoch;
 
 /// Requests accepted by the daemon's user-scoped owner administration endpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "method", rename_all = "kebab-case")]
 pub enum AdminRequest {
     /// Return pinned keys, epoch, and local endpoint information.
@@ -98,6 +99,7 @@ pub enum AdminRequest {
 
 /// Responses from the owner administration endpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum AdminResponse {
     /// Runtime identity information.
@@ -183,6 +185,7 @@ pub enum AdminResponse {
 
 /// Non-secret invitation metadata shown by the owner CLI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct InvitationSummary {
     /// Invitation identifier.
     pub id: [u8; 24],
@@ -195,6 +198,7 @@ pub struct InvitationSummary {
 /// Unauthenticated pairing requests accepted at the dedicated pairing
 /// endpoint. They grant no capability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "method", rename_all = "kebab-case")]
 pub enum PairingClientRequest {
     /// Submit a pairing request and obtain the authenticating string.
@@ -216,6 +220,7 @@ pub enum PairingClientRequest {
 
 /// Pairing endpoint responses.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum PairingClientResponse {
     /// Request is waiting for owner approval.
@@ -245,6 +250,7 @@ impl From<&AccessError> for PairingClientResponse {
 
 /// Owner-signed enrollment of a node-held service encryption key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServiceEnrollment {
     /// Bound mailbox and public encryption key.
     pub mailbox: String,
@@ -313,6 +319,7 @@ fn service_enrollment_bytes(enrollment: &ServiceEnrollment) -> Result<Vec<u8>, A
 
 /// Public service mailbox metadata shown by the owner CLI/UI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServicePublic {
     /// Service mailbox identifier.
     pub mailbox: String,
@@ -324,6 +331,7 @@ pub struct ServicePublic {
 
 /// Owner-signed authorization binding a mailbox to one personal identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DirectoryBinding {
     /// Bound mailbox.
     pub mailbox: String,

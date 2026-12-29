@@ -72,6 +72,16 @@ and `help`.
 - Raw tokens, chains, and keys are never printed. `netctl` never elevates
   privileges.
 
+## `quantlinks-access`
+
+Owner CLI for third-party access, personal identities, and approvals. It pairs
+applications, revokes grants, reviews pending operations, and manages delivery,
+relay, and remote listener policy. Signing commands unlock a
+passphrase-protected keystore; the node receives only public keys and signed
+records. Every release package installs it beside `netd`. See
+[cli-reference.md](cli-reference.md#quantlinks-access) for commands and
+[access-protocol.md](access-protocol.md) for the protocol.
+
 ## Dedicated role binaries
 
 All accept `--state-dir DIR` (default `quantlinks-role-state`), `--socket NAME`,
@@ -146,8 +156,9 @@ quantlinks-docs references --root PATH [--write|--check]
 quantlinks-docs build --root PATH --output PATH [--write|--check]
 ```
 
-It generates `docs/api-reference.md`, `docs/config-reference.md`, and
-`docs/config-schema.json`; validates locales, policy classes, runbooks, and
+It generates `docs/api-reference.md`, `docs/config-reference.md`,
+`docs/config-schema.json`, `docs/access-reference.md`, and
+`docs/access-schema.json`; validates locales, policy classes, runbooks, and
 in-app documentation anchors; and builds the localized static site.
 
 ## `quantlinks-verify`
@@ -162,6 +173,17 @@ This is workspace verification tooling: the binary and `docs/vectors` are not
 installed by release packages. From a source checkout run it with
 `cargo run --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors`.
 
+## `quantlinks-conformance`
+
+```sh
+quantlinks-conformance vectors FILE
+quantlinks-conformance scenario NETD
+```
+
+Independent client for the access protocol. It checks published vectors or
+runs the reference scenario against a `netd` binary on Unix. It is workspace
+tooling and is not installed by release packages.
+
 ## `quantlinks-desktop`
 
 Tauri v2 desktop shell embedding the shared frontend. It accepts `--state-dir`,
@@ -169,8 +191,11 @@ Tauri v2 desktop shell embedding the shared frontend. It accepts `--state-dir`,
 `--diagnostics-url name=http://host:port/path` for optional service probes, and
 `--diagnostics-smoke` for a headless diagnostics check.
 It registers `p2p://` links, tray connection-state icons and tooltips, and
-system notifications; the renderer holds no keys or tokens. The shell's only
-data bridge is the local `netctl` API client. With no state flags it uses the
+system notifications; the renderer holds no keys or tokens. The shell reaches
+the node through the local `netctl` API client and runs owner access commands
+through `quantlinks-access`. It looks for that program in
+`QUANTLINKS_ACCESS_BIN`, then beside its own executable, then on `PATH`. Release
+builds bundle it as a Tauri sidecar. With no state flags it uses the
 per-user data directory (`~/.local/share/quantlinks` on Linux,
 `~/Library/Application Support/quantlinks` on macOS, `%LOCALAPPDATA%\quantlinks`
 on Windows), reuses a reachable node, and otherwise starts the sibling

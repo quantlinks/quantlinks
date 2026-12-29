@@ -1,0 +1,30 @@
+[package]
+name = "quantlinks-access-conformance"
+version = "1.4.1"
+description = "Independent conformance client for the quantlinks access protocol, written from its published schema and vectors"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+keywords.workspace = true
+categories.workspace = true
+readme = "README.md"
+publish = false
+
+[lib]
+name = "access_conformance"
+
+[[bin]]
+name = "quantlinks-conformance"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.22.1"
+net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.4.1" }
+serde_json = "1.0.157"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", default-features = false, features = ["net", "std"] }
+
+[lints]
+workspace = true

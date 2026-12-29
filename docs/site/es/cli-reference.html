@@ -83,6 +83,8 @@
 <li><a class="nav-link" href="../es/configuration-guide.html">Guía de configuración</a></li>
 <li><a class="nav-link" href="../es/config-reference.html">Referencia de configuración</a></li>
 <li><a class="nav-link" href="../es/api-reference.html">Referencia de API</a></li>
+<li><a class="nav-link" href="../es/access-protocol.html">Protocolo de acceso</a></li>
+<li><a class="nav-link" href="../es/access-reference.html">Referencia del protocolo de acceso</a></li>
 <li><a class="nav-link" href="../es/ui-guide.html">Guía integrada del plano de control</a></li>
 </ul></section>
 <section class="nav-section"><p class="section-label">Manuales operativos</p><ul class="nav-list"><li><a class="nav-link" href="../es/runbooks/relay-operation.html">Operación de retransmisión</a></li>
@@ -263,6 +265,49 @@
 <span class="tok-command">netctl</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-flag">--role</span> desktop <span class="tok-flag">--confirm</span> plugins install \
   <span class="tok-flag">--manifest</span> plugin.toml <span class="tok-flag">--wasm</span> plugin.wasm <span class="tok-flag">--token-chain</span> <span class="tok-operator">&lt;</span>HEX<span class="tok-operator">&gt;</span>
 </code></pre></div>
+<h2 id="quantlinks-access"><code>quantlinks-access</code></h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-access &lt;command&gt; --state-dir DIR [options]
+  init --passphrase-file FILE
+  status
+  pending
+  approve &lt;pending-hex&gt; --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]
+  deny &lt;pending-hex&gt;
+  revoke &lt;grant-id&gt; --passphrase-file FILE
+  invite &lt;endpoint&gt; --passphrase-file FILE [--seconds N]
+  invitations
+  enroll-service &lt;mailbox&gt; --passphrase-file FILE
+  services
+  publish-directory &lt;mailbox&gt; &lt;file&gt; [--passphrase-file FILE]
+  delivery
+  settings
+  ingress-set &lt;policy.json&gt; --passphrase-file FILE
+  remote-status
+Personal identity (keys stay in --home DIR on your own device; output is JSON)
+  identity-init &lt;device-id&gt; --home DIR --passphrase-file FILE [--mailbox NAME] [--host ENDPOINT | --state-dir DIR] [--days N]
+  identity-show --home DIR
+  device-request &lt;device-id&gt; --home DIR --passphrase-file FILE [--out FILE] [--node]
+  device-inspect &lt;request&gt;
+  device-enroll &lt;request&gt; --fingerprint SHOWN-ON-DEVICE --home DIR --passphrase-file FILE [--allow-node] [--days N]
+  device-remove &lt;device-id&gt; --home DIR --passphrase-file FILE
+  device-recover [&lt;request&gt; --fingerprint F] --acknowledge-prior-content --home DIR --passphrase-file FILE [--after-version N]
+  identity-publish --home DIR [--days N --mailbox NAME --host ENDPOINT --passphrase-file FILE to reissue] [--out FILE] [--state-dir DIR [--owner-passphrase-file FILE] [--attach]]
+  directories --state-dir DIR
+Headless administration
+  offline-init &lt;owner.pub&gt; --owner-dir DIR --passphrase-file FILE   (owner device)
+  trust-owner &lt;owner.pub&gt; --state-dir DIR                         (node)
+  admin-export &lt;export&gt; --state-dir DIR                           (node)
+  offline-sign --owner-dir DIR --export FILE --bundle FILE -- &lt;command&gt; [args]
+  admin-submit &lt;bundle&gt; --state-dir DIR                           (node)
+Owner approvals and relay policy
+  pending-operations                       exact values awaiting review
+  approve-operation &lt;id&gt; --digest REVIEWED --passphrase-file FILE
+  deny-operation &lt;id&gt; --digest REVIEWED --passphrase-file FILE
+  presence-set &lt;policy.json&gt; --passphrase-file FILE   {enrollment, grant_requests, invitation_requests}
+  relay-set &lt;policy.json&gt; --passphrase-file FILE      {endpoints, peers}
+  remote-enable &lt;addr&gt; --passphrase-file FILE
+  remote-disable --passphrase-file FILE
+</code></pre></div>
+<p>Owner access CLI. <code>--grant</code> takes a capability and a resource kind from the <a href="access-protocol.html">access protocol</a>, such as <code>object-list:mailbox:inbox</code>. Omitting the resource covers the whole kind.</p>
 <h2 id="quantlinks-policy-sign"><code>quantlinks-policy-sign</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-policy-sign keygen --out PATH [--force]
 quantlinks-policy-sign sign --input POLICY.json --key KEYFILE [--out SIGNED.json] [--force]
@@ -322,11 +367,15 @@ net-release trust-root --ml-dsa-key-hex-file PATH \
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-docs references --root PATH [--write|--check]
 quantlinks-docs build --root PATH --output PATH [--write|--check]
 </code></pre></div>
-<p>Generates/validates API/config references and builds or checks the localized static docs site. Choose either <code>--write</code> or <code>--check</code>.</p>
+<p>Generates/validates API/config/access references and builds or checks the localized static docs site. Choose either <code>--write</code> or <code>--check</code>.</p>
 <h2 id="quantlinks-verify"><code>quantlinks-verify</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-verify conformance [--vectors DIR]
 </code></pre></div>
 <p>Validates published v1 role and v2 service-boundary vectors (default <code>docs/vectors</code>) and prints a JSON report; mismatches exit non-zero.</p>
+<h2 id="quantlinks-conformance"><code>quantlinks-conformance</code></h2>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-conformance vectors FILE
+quantlinks-conformance scenario NETD
+</code></pre></div>
 <h2 id="quantlinks-update-server"><code>quantlinks-update-server</code></h2>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">text</span><button type="button" class="copy-button" data-copy-button aria-label="Copiar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copiar</span></button></div><pre tabindex="0"><code class="language-text">quantlinks-update-server [--root DIR] [--listen ADDR:PORT] [--once] [--smoke] [--help]
 </code></pre></div>
@@ -346,7 +395,7 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
 <h2 id="desktop-and-packaging-helpers">Desktop and packaging helpers</h2>
 <ul>
 <li><code>quantlinks-desktop</code> — Tauri v2 shell; <code>--state-dir</code>, <code>--role</code>, <code>--session-file</code>, repeatable <code>--diagnostics-url NAME=URL</code>, <code>--diagnostics-smoke</code>; <code>--help</code>/<code>--version</code> work without a window.</li>
-<li><code>scripts/release/build-desktop.sh</code> — locked Tauri build against the shipped frontend bundle.</li>
+<li><code>scripts/release/build-desktop.sh [TARGET [TARGET_DIR [SIDECAR]]]</code> — locked Tauri build against the shipped frontend bundle. <code>SIDECAR</code> is a <code>quantlinks-access</code> binary to bundle.</li>
 <li><code>scripts/release/live-e2e.sh</code> — Playwright Chromium E2E against real loopback <code>netd --web</code>.</li>
 <li><code>scripts/dev.sh</code> — contributor development helper (not part of the installed production workflow): build/run the current branch using isolated <code>.dev/</code> state; commands <code>build</code>, <code>run</code>, <code>desktop</code>, <code>stop</code>, <code>clean</code> (<code>--dry-run</code>, <code>--all</code>).</li>
 <li><code>scripts/lint.sh</code> — gates <code>all</code>, <code>rust</code>, <code>ast-grep</code>, <code>semgrep</code>, <code>deny</code>, <code>typos</code>, <code>secrets</code>, <code>assets</code>, <code>whitepaper</code>, <code>docs</code>, <code>policy</code>, <code>kani</code>, <code>ui</code>, <code>shell</code>, <code>live-e2e</code>.</li>
@@ -359,12 +408,14 @@ quantlinks-docs build --root PATH --output PATH [--write|--check]
       <nav class="toc" aria-label="En esta página"><p class="toc-title">En esta página</p><ul class="toc-list"><li><a class="toc-link" href="#netctl">netctl</a></li>
 <li><a class="toc-link toc-link-sub" href="#commands">Commands</a></li>
 <li><a class="toc-link toc-link-sub" href="#examples">Examples</a></li>
+<li><a class="toc-link" href="#quantlinks-access">quantlinks-access</a></li>
 <li><a class="toc-link" href="#quantlinks-policy-sign">quantlinks-policy-sign</a></li>
 <li><a class="toc-link" href="#netd">netd</a></li>
 <li><a class="toc-link" href="#dedicated-role-entrypoints">Dedicated role entrypoints</a></li>
 <li><a class="toc-link" href="#net-release">net-release</a></li>
 <li><a class="toc-link" href="#quantlinks-docs">quantlinks-docs</a></li>
 <li><a class="toc-link" href="#quantlinks-verify">quantlinks-verify</a></li>
+<li><a class="toc-link" href="#quantlinks-conformance">quantlinks-conformance</a></li>
 <li><a class="toc-link" href="#quantlinks-update-server">quantlinks-update-server</a></li>
 <li><a class="toc-link" href="#quantlinks-telemetry-collector">quantlinks-telemetry-collector</a></li>
 <li><a class="toc-link" href="#quantlinks-telemetry-ingest">quantlinks-telemetry-ingest</a></li>

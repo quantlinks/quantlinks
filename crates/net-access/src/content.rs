@@ -29,6 +29,7 @@ pub const MAX_OBJECT_CHUNKS: usize = 256;
 
 /// Where content protection terminates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ContentMode {
     /// The service or node is the recipient and can decrypt the content.
@@ -39,6 +40,7 @@ pub enum ContentMode {
 
 /// Address of the object's recipient collection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Recipient {
     /// Security boundary for this object.
@@ -442,6 +444,7 @@ fn assemble(header: Vec<u8>, chunks: &[Vec<u8>]) -> Vec<u8> {
 /// Content encoding applied before sealing. Only `identity` exists; any
 /// compression scheme fails to decode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ContentEncoding {
     /// Plaintext is stored unchanged.
@@ -450,16 +453,22 @@ pub enum ContentEncoding {
 
 /// Signed header body of a service delivery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-struct DeliveryBody {
+pub(crate) struct DeliveryBody {
     version: u16,
     encoding: ContentEncoding,
     object_id: ObjectId,
     #[serde(with = "crate::wire::public_key")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::schema::public_key")
+    )]
     sender: PublicKey,
     recipient: Recipient,
     metadata: ObjectMetadata,
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     chunk_digests: Vec<u8>,
 }
 
@@ -626,29 +635,35 @@ impl ServiceObjectDelivery {
 
 /// A random nonce and authenticated ciphertext.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct SealedRecord {
     /// Suite-tagged sealed record containing its random nonce and tag.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub ciphertext: Vec<u8>,
 }
 
 /// A content key wrapped to one recipient device or service key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct KeyWrap {
     /// Identifier of the key in the recipient directory.
     pub recipient_key_id: String,
     /// ML-KEM ciphertext establishing the wrapping secret.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub kem_ciphertext: Vec<u8>,
     /// Suite-tagged sealed record containing the wrapped content key.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub ciphertext: Vec<u8>,
 }
 
 /// Private metadata visible only to a content key holder.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ObjectMetadata {
     /// Suggested file name. Receivers treat it as untrusted display text.
     pub filename: String,
@@ -660,6 +675,7 @@ pub struct ObjectMetadata {
 
 /// Signed object header body. It commits to every chunk by digest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ObjectBody {
     /// Format version.
@@ -670,6 +686,10 @@ pub struct ObjectBody {
     pub recipient: Recipient,
     /// Authenticated sender. Delivery relays do not need to decrypt this.
     #[serde(with = "crate::wire::public_key")]
+    #[cfg_attr(
+        feature = "schema",
+        schemars(schema_with = "crate::schema::public_key")
+    )]
     pub sender: PublicKey,
     /// Creation time in Unix seconds.
     pub created_at: u64,
@@ -681,6 +701,7 @@ pub struct ObjectBody {
     pub manifest: SealedRecord,
     /// Concatenated SHA-384 digests of the sealed chunks, in order.
     #[serde(with = "crate::wire::bytes")]
+    #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
     pub chunk_digests: Vec<u8>,
     /// Content-key wraps, one per recipient key.
     pub key_wraps: Vec<KeyWrap>,

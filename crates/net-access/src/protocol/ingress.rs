@@ -33,6 +33,7 @@ pub(super) struct Routes {
 
 /// A queued or completed delivery in an owner report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeliveryRecord {
     /// Destination endpoint.
     pub destination: String,
@@ -46,6 +47,7 @@ pub struct DeliveryRecord {
 
 /// Owner view of cross-node delivery.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct DeliveryReport {
     /// This node's mesh endpoint.
     pub endpoint: Option<String>,

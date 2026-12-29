@@ -157,6 +157,18 @@ impl AccessClient {
         }
     }
 
+    /// Narrows this session to `rules` for the rest of its life. A session
+    /// opened later starts again from the full grant, except through
+    /// [`ReconnectingClient::attenuate`].
+    pub fn attenuate(&mut self, rules: &[net_access::CapabilityRule]) -> Result<(), AccessError> {
+        match self.call(Request::Attenuate {
+            rules: rules.to_vec(),
+        })? {
+            Response::Attenuated { rules: kept } if kept == rules => Ok(()),
+            _ => Err(unexpected()),
+        }
+    }
+
     /// Optional protocol capabilities agreed with the server.
     #[must_use]
     pub fn capabilities(&self) -> &[String] {

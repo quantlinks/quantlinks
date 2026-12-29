@@ -9,6 +9,8 @@ cd "$root"
 
 target="${1:-}"
 output_dir="${2:-target/desktop}"
+# Optional prebuilt quantlinks-access binary to bundle as a Tauri sidecar.
+sidecar="${3:-}"
 source_date_epoch="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 export LC_ALL=C TZ=UTC CARGO_INCREMENTAL=0 SOURCE_DATE_EPOCH="$source_date_epoch"
 export RUSTFLAGS="${RUSTFLAGS:-} -C debuginfo=0 --remap-path-prefix=${root}=/workspace"
@@ -34,9 +36,28 @@ case "$output_dir" in
   /*) desktop_target_dir="$output_dir" ;;
   *) desktop_target_dir="$root/$output_dir" ;;
 esac
-CARGO_TARGET_DIR="$desktop_target_dir" cargo "${args[@]}"
 if [[ -n "$target" ]]; then
-  echo "$desktop_target_dir/$target/release/quantlinks-desktop"
+  built_dir="$desktop_target_dir/$target/release"
 else
-  echo "$desktop_target_dir/release/quantlinks-desktop"
+  built_dir="$desktop_target_dir/release"
 fi
+if [[ -n "$sidecar" ]]; then
+  if [[ ! -x "$sidecar" ]]; then
+    echo "error: missing sidecar binary $sidecar" >&2
+    exit 1
+  fi
+  triple="${target:-$(rustc -vV | awk '/^host:/ {print $2}')}"
+  # The overlay keeps the sidecar out of tauri.conf.json, so plain builds need no binary.
+  mkdir -p crates/net-ui/src-tauri/binaries
+  install -m 0755 "$sidecar" "crates/net-ui/src-tauri/binaries/quantlinks-access-$triple"
+  # tauri-build stages the sidecar beside the desktop binary.
+  TAURI_CONFIG="$(cat crates/net-ui/src-tauri/tauri.sidecar.conf.json)" \
+    CARGO_TARGET_DIR="$desktop_target_dir" cargo "${args[@]}"
+  if [[ ! -x "$built_dir/quantlinks-access" ]]; then
+    echo "error: tauri-build did not stage $built_dir/quantlinks-access" >&2
+    exit 1
+  fi
+else
+  CARGO_TARGET_DIR="$desktop_target_dir" cargo "${args[@]}"
+fi
+echo "$built_dir/quantlinks-desktop"

@@ -412,7 +412,9 @@ fn parse_capability(text: &str) -> Result<IntegrationCapability, CliError> {
         "directories.resolve" | "directory-resolve" => IntegrationCapability::DirectoryResolve,
         "directories.publish" | "directory-publish" => IntegrationCapability::DirectoryPublish,
         "access.request" | "access-request" => IntegrationCapability::AccessRequest,
-        _ => return Err(CliError::from("unknown capability")),
+        // The spelling published in the protocol schema.
+        _ => serde_json::from_value(serde_json::Value::from(text))
+            .map_err(|_| CliError::from("unknown capability"))?,
     })
 }
 

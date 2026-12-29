@@ -24,8 +24,9 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release)
 fi
 for target in x86_64-apple-darwin aarch64-apple-darwin; do
-  cargo "${cargo_args[@]}" --target "$target" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
-  scripts/release/build-desktop.sh "$target" "target/desktop-${target}" >/dev/null
+  cargo "${cargo_args[@]}" --target "$target" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-accessctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
+  scripts/release/build-desktop.sh "$target" "target/desktop-${target}" \
+    "target/${target}/release/quantlinks-access" >/dev/null
 done
 
 # fast-apple-datapath is intentionally not enabled on release builds.
@@ -36,7 +37,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" \
   "$dist/bin" "$dist/share/quantlinks/launchd" "$dist/share/quantlinks/licenses" \
   "$dist/share/quantlinks/docs"
 binaries=(
-  netd netctl net-release quantlinks-transport quantlinks-relay quantlinks-gateway
+  netd netctl quantlinks-access net-release quantlinks-transport quantlinks-relay quantlinks-gateway
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity
   quantlinks-update-server quantlinks-telemetry-collector quantlinks-telemetry-ingest
   quantlinks-policy-sign

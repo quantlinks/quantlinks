@@ -14,6 +14,7 @@ pub const MAX_GRANT_LIFETIME_SECS: u64 = 366 * 24 * 60 * 60;
 
 /// Stable identifier of a signed grant.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GrantId(String);
 
 impl GrantId {
@@ -45,6 +46,7 @@ impl GrantId {
 
 /// Signed fields of a grant. The grant is not delegable.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct GrantBody {
     /// Unique cryptographic nonce so renewing a grant does not reuse an id.
     pub nonce: [u8; 24],
@@ -71,11 +73,15 @@ pub struct GrantBody {
 /// A signed grant. The signature covers a domain-separated canonical encoding
 /// of [`GrantBody`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Grant {
     /// Signed fields.
     pub body: GrantBody,
     /// Owner signature over the body.
     pub signature: SignatureBytes,
+    /// Narrower rules of one session. Never serialized.
+    #[serde(skip)]
+    scope: Option<Vec<CapabilityRule>>,
 }
 
 impl Grant {
@@ -142,7 +148,11 @@ impl Grant {
             pairing_id,
         };
         let signature = owner.sign(&signing_bytes(&body)?)?;
-        Ok(Self { body, signature })
+        Ok(Self {
+            body,
+            signature,
+            scope: None,
+        })
     }
 
     /// Returns the grant identifier derived from the signed body.
@@ -190,10 +200,30 @@ impl Grant {
         kind: ResourceKind,
         id: &ResourceId,
     ) -> bool {
-        self.body
-            .rules
+        self.rules()
             .iter()
             .any(|rule| rule.allows(capability, kind, id))
+    }
+
+    /// Rules in force: the narrowed ones of a derived session, or the signed
+    /// ones.
+    #[must_use]
+    pub fn rules(&self) -> &[CapabilityRule] {
+        self.scope.as_deref().unwrap_or(&self.body.rules)
+    }
+
+    /// A view of this grant whose authority is `requested`. The signed body
+    /// and the identifier stay the same.
+    pub fn narrowed(&self, requested: &[CapabilityRule]) -> Result<Self, AccessError> {
+        Ok(Self {
+            body: self.body.clone(),
+            signature: self.signature.clone(),
+            scope: Some(crate::capability::narrow(self.rules(), requested)?),
+        })
+    }
+
+    pub(crate) const fn is_narrowed(&self) -> bool {
+        self.scope.is_some()
     }
 }
 

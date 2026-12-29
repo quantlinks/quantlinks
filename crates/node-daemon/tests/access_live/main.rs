@@ -65,6 +65,8 @@
 )]
 
 #[cfg(unix)]
+mod contract;
+#[cfg(unix)]
 mod delivery;
 #[cfg(unix)]
 mod identities;

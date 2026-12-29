@@ -114,6 +114,7 @@ pub fn target_resource(
 
 /// Bounded class of interactive traffic an endpoint carries.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ServiceType {
     /// Unspecified interactive traffic.
@@ -159,6 +160,7 @@ impl ServiceType {
 
 /// Per-endpoint and per-stream bounds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct RelayLimits {
     /// Simultaneous streams on this endpoint.
@@ -192,6 +194,7 @@ impl RelayLimits {
 
 /// One owner-approved application endpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct ApplicationEndpoint {
     /// Endpoint name, unique on the node.
@@ -227,6 +230,7 @@ impl ApplicationEndpoint {
 
 /// Owner-approved relay configuration. The default approves nothing.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, default)]
 pub struct RelayPolicy {
     /// Endpoints hosted on this node.
@@ -262,6 +266,7 @@ impl RelayPolicy {
 
 /// Why a stream ended or could not start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum EndReason {
     /// One side closed it in an orderly way.
@@ -357,6 +362,7 @@ impl From<EndReason> for AccessError {
 
 /// Requests under the `application-relay` capability.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "op", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum RelayRequest {
     /// Lists approved endpoints this grant may use.
@@ -403,6 +409,7 @@ pub enum RelayRequest {
 
 /// One endpoint visible to a caller.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct EndpointInfo {
     /// Approved configuration.
     pub endpoint: ApplicationEndpoint,
@@ -414,6 +421,7 @@ pub struct EndpointInfo {
 
 /// Replies other than a stream ticket.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "result", rename_all = "kebab-case")]
 pub enum RelayReply {
     /// Visible endpoints.
@@ -437,6 +445,7 @@ pub enum RelayReply {
 
 /// What both applications learn when a stream is established.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Established {
     /// Random identifier shared by both ends.
@@ -476,6 +485,7 @@ pub(crate) fn is_call(text: &str) -> bool {
 
 /// A call waiting for its host.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct IncomingCall {
     /// Identifier to accept or decline.
@@ -489,6 +499,7 @@ pub struct IncomingCall {
 
 /// First frame of a stream crossing a mesh link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct LinkCall {
     /// Endpoint on the receiving node.

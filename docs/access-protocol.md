@@ -1,39 +1,182 @@
 # Third-party access and object delivery
 
-This document specifies the security boundary implemented by
-`crates/net-access`. It is separate from the owner `net-api` session API.
+This document specifies version 2 of the protocol third-party applications use
+to reach a quantlinks node. It is separate from the owner `net-api` session
+API. The [reference](access-reference.md) and the JSON Schema in
+`docs/access-schema.json` define every message. Executable examples are in
+`docs/vectors/access-v2.json`.
 
 ## Planes and keys
 
-Owner administration remains the existing authenticated `net-api` surface.
-Third-party applications use grants issued by a dedicated owner access key,
-not by the network node identity and not by an owner session scope. Application
-access keys, owner keys, and content encryption keys have distinct purposes.
+Four planes stay apart:
+
+- **Owner administration** creates authority. The owner access key signs
+  grants, revocations, invitations, and commands. It lives in an owner's
+  keystore and the node holds only its public half.
+- **Application control** carries bounded requests from a paired application
+  and answers them within that application's grant.
+- **Application data** moves bulk bytes and streams on channels opened one at
+  a time with a single-use ticket.
+- **Mesh delivery** carries sealed objects and relayed streams between nodes.
+
+Each key has one purpose. The owner access key issues authority. The node's
+service key answers handshakes and signs tickets, deliveries, and epoch
+notices. An application key authenticates one application. Content encryption
+keys belong to devices or enrolled services. An access grant confers no
+`net-api` session and no right to decrypt.
 
 A grant names capabilities and exact resource identifiers or owner-selected
-resource classes. It cannot delegate by default. A session is derived from a
+resource classes. Grants cannot be delegated. A session is derived from a
 grant for one authenticated connection and is bound to a SHA-384 digest of the
-handshake transcript and server nonce. Authorization checks that binding,
-session expiry, grant expiry, and revocation for every request.
+handshake transcript. Authorization checks that binding, session expiry, grant
+expiry, and revocation for every request.
+
+## Wire format
+
+### Encoding
+
+- Signatures are ML-DSA-87, key agreement is ML-KEM-1024, digests are SHA-384,
+  and sealing is AES-256-GCM. Integers outside JSON are big-endian. Times are
+  Unix seconds.
+- The identifier of a signing key is the lowercase hex SHA-384 of its public
+  bytes. The identifier of an encryption key uses the first 16 digest bytes.
+- Fields the schema marks `base64url` use the URL-safe alphabet of RFC 4648
+  without padding. Decoders reject padding and stray bits. Other keys,
+  signatures, and nonces are JSON arrays of byte values.
+- Canonical JSON has no whitespace and writes object fields in the schema's
+  `x-order`. A required field with a `default` is written even when the sender
+  left it out. A field outside `required` is left out when it is null, false,
+  or an empty map. Map keys and set members (`uniqueItems`) are sorted by their
+  UTF-8 bytes. Strings escape only quotes, backslashes, and control characters.
+- Every signature and domain-separated digest starts with its separator and
+  one zero byte. Below, `S(name)` means `quantlinks.` + `name` + `\0`.
+
+### Framing and endpoints
+
+A frame is a u32 length and one JSON value. Empty frames and frames over the
+limit end the connection. Limits are listed in the reference.
+
+On Unix the control socket is `access/control` inside the node's state
+directory. Pairing uses `netd-access-pairing.sock` and administration
+`netd-access-admin.sock` in the same directory. Each of those two exchanges one
+newline-terminated JSON request and reply per connection. On Windows the
+control pipe is `\\.\pipe\quantlinks-access-` followed by the 16-digit hex
+FNV-1a 64 hash of the bytes of that control path.
+
+### Handshake and negotiation
+
+1. The client sends `ClientHello` with `version` 2, its grant id and key, a
+   fresh nonce, and up to 64 capability names of at most 64 bytes.
+2. The server refuses any other version by closing. It keeps the offered
+   capabilities it supports, once each and in the offered order, and ignores
+   the rest. It signs `S(integration.challenge.v1)` +
+   `[hello, owner, server, [server_nonce, capabilities]]`.
+3. The client checks that `owner` and `server` match its grant and that every
+   chosen capability was offered. It signs `S(integration.proof.v1)` +
+   `[hello, server_nonce, capabilities]`. Over QUIC the message continues with
+   `\0exporter\0` and the raw exporter.
+4. The server answers with `Welcome`, or closes. The session binding is
+   SHA-384 of `S(integration.binding.v1)` + the proof message, again followed
+   over QUIC by `\0exporter\0` and the exporter.
+
+Each `Request` then receives one `Response`. A method that needs a capability
+the session did not negotiate returns `unsupported` before anything changes. A
+request that cannot be decoded, including one with an unknown method, closes
+the connection without effect. `close` ends the session.
+
+### Errors
+
+Errors carry a stable `code`:
+
+- `authentication`, `binding-mismatch`: a proof, signature, or binding failed.
+- `expired`: the session or grant lapsed. Open a new session or obtain a grant.
+- `revoked`: the grant is gone for good. Sessions with `revocation-epoch`
+  receive a signed `epoch-notice` instead.
+- `denied`: the rules in force do not allow the request.
+- `invalid`: the request breaks a rule of its method.
+- `conflict`: state changed underneath, or a relay limit applies. Read again
+  before retrying.
+- `approval-required`: the owner must approve and `approvals` was not agreed.
+- `unsupported`: the capability was not negotiated.
+- `internal`: a cryptographic or storage failure on the node.
+
+An error response leaves the session open.
+
+### Signed authority
+
+Brackets denote compact JSON arrays. Fields taken into an array keep their
+canonical order.
+
+| Record | Signed bytes after the separator |
+| --- | --- |
+| Grant (`integration.grant.v1`) | `GrantBody` |
+| Revocation (`integration.revocation.v1`) | every field but `signature`, as an array |
+| Transfer ticket (`integration.ticket.v1`) | as above |
+| Stream ticket (`integration.stream-ticket.v1`) | as above |
+| Invitation (`integration.invitation.v1`) | as above |
+| Service enrollment (`integration.service-enrollment.v1`) | as above |
+| Directory binding (`integration.directory-binding.v1`) | as above |
+| Pairing approval (`integration.pairing.v1`) | `PairingTranscript`, then the grant id |
+| Remote pairing (`access.pairing-proof.v2`) | `[invitation id, PairingRequest, exporter]` |
+| Owner command (`access.command.v1`) | the exact bytes of `body` |
+| Directory consent (`access.directory-consent.v1`) | `[service id, mailbox, DirectoryMark, expires_at]` |
+
+A grant id is the hex of the first 24 bytes of the SHA-384 of the grant's
+signed bytes. A grant is invalid at or after `expires_at`. A rule needs at
+least one selector of a kind its capability applies to:
+
+| Capabilities | Kinds |
+| --- | --- |
+| `network-observe` | `node`, `interface`, `link` |
+| `interface-read`, `interface-configure` | `interface` |
+| `radio-read`, `radio-configure` | `radio` |
+| `peer-read`, `contact-manage` | `peer` |
+| `path-read` | `path` |
+| `access-request` | `node` |
+| `service-read`, `service-register` | `service` |
+| `object-list`, `directory-resolve`, `directory-publish` | `mailbox` |
+| `object-transfer`, `object-send` | `object`, `mailbox` |
+
+An `object` selector names `object:` followed by the object id in hex.
+
+A revocation record has an epoch above zero and at most 4096 grants. Its
+digest is the SHA-384 of its signed bytes. An owner command holds at most
+512 KiB and may expire at most seven days ahead.
+
+## Attenuation
+
+Because grants cannot be delegated, attenuation narrows one session. A client
+that negotiated `session-attenuation` sends `attenuate` with at most 64 rules
+of at most 64 selectors. Each selector must lie inside a selector now in force
+for the same capability: the same kind, and the same id unless the held
+selector covers the whole kind. Otherwise the answer is `denied` and nothing
+changes. An empty list is allowed.
+
+Narrowing lasts for the life of the session and only goes further down. The
+grant and other sessions keep their authority. A narrowed session sees only
+pending operations it could have proposed. Tickets issued before narrowing
+stay valid for the one use they were issued for, so narrow first.
+`ReconnectingClient` repeats the narrowing on every new session before sending
+another request.
 
 ## Pairing and transport
 
-Pairing produces a six-digit authenticating string from both public keys and
-both random nonces. The owner compares the string on the trusted quantlinks
-surface and in the application before pinning the server key and issuing the
-grant. There is no trust on first use.
+Pairing produces a six-digit authenticating string. Take the SHA-384 of
+`S(integration.sas.v1)` + `PairingTranscript`, fold its first eight bytes into
+a wrapping u32 as `v = v * 257 + byte`, and print `v % 1000000`. The client
+checks that the transcript's `server` is the owner it trusts and recomputes the
+code. The owner compares the string on the trusted quantlinks surface and in
+the application before issuing the grant. There is no trust on first use. The
+client accepts a grant only for its own key and pairing id.
 
-Control messages use a four-byte length prefix and a bounded JSON encoding.
-The limit is one MiB and the message contains no bulk content. The handshake is
-mutually authenticated: the server signs a challenge with the pinned owner
-key, then the application proves its key over the complete transcript. A real
-transport derives its channel binding from authenticated connection data; the
-binding never travels in a request.
+Over QUIC the applicant opens with `RemotePairingHello` and then polls with
+`PairingClientRequest` for up to 300 seconds.
 
-Local and remote carriers must expose the same protocol and authorization.
-The remote listener is disabled by default, requires explicit owner
-configuration, rejects zero-RTT for authorization, and applies admission limits
-before parsing or signature work (see Transport admission and binding).
+Local and remote carriers expose the same protocol and authorization. A
+challenge or proof that fails ends the connection. The remote listener is
+disabled by default, requires explicit owner configuration, rejects zero-RTT
+for authorization, and applies admission limits before parsing or signature
+work (see Transport admission and binding).
 
 ## Resources and observations
 
@@ -52,33 +195,87 @@ before they enter a client queue.
 
 A `service-terminated` object names a service or node as recipient. Such a
 node can decrypt it. The application downloads plaintext through the protected
-data channel, but the server is inside the content trust boundary.
+data channel in a delivery signed by the node's service key, so the server is
+inside the content trust boundary.
 
 A `personal-endpoint` object names a personal identity mailbox. Senders verify
 a signed device directory and wrap a fresh object content key with ML-KEM-1024
-to each listed device key. A named signal signs the object body. Metadata,
-chunk order, and content use AES-256-GCM with associated data binding the
-recipient, record kind, and index. Every chunk and the metadata are verified
-and the complete plaintext length is checked before content is returned.
+to each listed device key. The sender signs the object header, which commits
+to every chunk, so any range can be verified on its own.
 
 A relay may verify storage, enforce quotas, and return ciphertext without
 knowing a device decryption key. Removing a device from a later directory
 version prevents new wraps to it. It does not revoke ciphertext or keys already
 obtained by that device; recovery must be explicit.
 
+### Object containers
+
+A container is a 12-byte preamble, a header body, a signature, and the chunks
+back to back. The preamble is the magic, the u32 body length (at most
+512 KiB), and the u32 signature length (4627). Bodies must be canonical JSON
+with `version` 2. Content holds 1 byte to 64 MiB in chunks of 256 KiB, the
+last one possibly shorter. `chunk_digests` concatenates the SHA-384 of each
+chunk as stored.
+
+`encoding` must be `identity`. Compression is unsupported, and a container
+naming any other encoding is rejected even when correctly signed. Lengths are
+therefore fixed by the header and nothing expands after decryption.
+
+**Objects** (`QLO2`) carry an `ObjectBody` signed by `sender` under
+`S(integration.object.v2)`. The object id is the SHA-384 of the signed bytes
+followed by the signature. `mailbox` holds 1 to 256 bytes without control
+characters. Receivers refuse objects created more than 300 seconds ahead and
+objects at or after `expires_at`.
+
+Every sealed record is the suite id `00 01`, kind `05`, `00`, the u32 length of
+what follows, a random 12-byte nonce, the ciphertext, and the 16-byte tag. That
+adds 36 bytes. The associated data given to AES-GCM is `00 01 05` followed by
+the context below.
+
+- The manifest and the chunks use one fresh 32-byte content key. Their context
+  is `S(integration.record.v2)`, `manifest` or `chunk`, `\0`, the u64 content
+  length, the u64 chunk index (0 for the manifest), and the `Recipient`.
+- The manifest seals `ObjectMetadata` of at most 8 KiB. `filename` holds 1 to
+  512 bytes without control characters, `media_type` at most 128 printable
+  ASCII characters, and `length` must equal the header's. Receivers must not
+  treat `filename` as a path.
+- Each of 1 to 64 wraps encapsulates to one ML-KEM-1024 key and seals the
+  content key under the shared secret, with context `S(integration.wrap.v2)` +
+  `[Recipient, recipient_key_id]`.
+
+**Deliveries** (`QLS2`) carry a `DeliveryBody` signed by the node's service key
+under `S(integration.service-delivery.v2)`. Their chunks are plaintext and
+`object_id` names the object they came from.
+
 ## Data transfer
 
-Control requests may produce a signed ticket for one object, mailbox, byte
-range, direction, device key, and short lifetime. The ticket is not a bearer
-credential. The data service verifies the signature and expiry, consumes the
-single-use identifier, and requires proof of the named device key and a live
-grant before reading bytes.
+`request-read`, `request-write`, `open-service`, and the relay operations
+produce a ticket signed by the service key for one object, mailbox, byte range,
+direction, application key, and short lifetime. `request-read` with length 0
+asks for the rest of the container. The ticket is not a bearer credential. The
+client checks that it matches the request.
 
-Bulk bytes travel on a separate data channel. A local carrier should pass a
-connected socket pair through authenticated IPC rather than publish a
-well-known transfer socket. A remote carrier uses an authenticated connection
-with flow credit and bounded chunks. Object ranges are re-authorized after
-resumption; the process receiving a file chooses its own temporary path,
+Locally a data channel follows the response on the control connection. Unix
+sends one zero byte carrying a single socket through `SCM_RIGHTS`. Windows
+sends a frame of at most 1 KiB holding `{"pipe", "token"}`. The client checks
+that `pipe` starts with `quantlinks-access-data-`, opens
+`\\.\pipe\` + `pipe`, and writes the same frame. Over QUIC the client opens a
+new data connection.
+
+1. The server sends `StreamChallenge`.
+2. The client answers with `DataProof`, signing
+   `S(integration.data-proof.v2)` + `[nonce, DataTicket, exporter]` where
+   `exporter` is null locally, followed by `\0epochs` when `epochs` is set.
+3. The server verifies the ticket and proof, consumes the ticket, checks the
+   live grant, and answers with `DataReply` `ready` or `error`.
+4. Downloads are the raw bytes of the range, split into 256 KiB segments.
+   Uploads are the raw bytes from `ready.offset` to the end, and the server
+   answers `stored` once the object is verified and durable. An interrupted
+   upload may be parked, so the next `ready` can start later than zero.
+   `open-service` streams exchange `StreamFrame` values holding up to 64 KiB.
+
+Authorization is checked again for every segment. A resumed transfer needs a
+new ticket. The process receiving a file chooses its own temporary path,
 verifies the final object, and adopts it atomically.
 
 ## Cross-node delivery
@@ -136,16 +333,21 @@ the service key. Its `body` is the exact signed JSON, prefixed for signing
 with `quantlinks.integration.epoch-notice.v2` and a zero byte, and names the
 owner, the grant, the epoch, the digest of the accompanying owner record,
 whether the grant is revoked, and the channel binding. Notices travel in
-`welcome.epoch`, in `Response::EpochNotice` after revocation, and on data
+`welcome.epoch`, in an `epoch-notice` response after revocation, and on data
 channels whose proof sets `epochs`. A revoked client that proves possession
 of its key gets a notice in place of a session, with an empty `session_id`.
-`WatchEpoch` waits up to 20 seconds for a change.
+`watch-epoch` waits up to 20 seconds for a change.
+
+`record` in a notice is the hex digest of the accompanying record, or empty
+when there is none. A notice is at most 4 KiB. Clients reject one whose
+`owner`, `grant_id`, or `binding` is not theirs, whose record is ahead of its
+epoch, or whose `revoked` flag contradicts a record of the same epoch.
 
 On a guarded data channel the binding is the SHA-384 digest of the proof
-message, which ends in a zero byte and `epochs`. A `DataReply::Epoch` precedes
-`Ready`. Each download segment starts with a zero byte, or a one byte followed
-by the final notice. Uploads end with `DataReply::Epoch` and streams with
-`StreamFrame::Epoch`. The daemon cancels live data channels as soon as a
+message, which ends in a zero byte and `epochs`. An `epoch` reply precedes
+`ready`. Each download segment starts with a zero byte, or a one byte followed
+by that final `epoch` reply. Uploads end with an `epoch` reply, streams with an
+`epoch` frame, and relayed streams with a Notice frame. The daemon cancels live data channels as soon as a
 revocation is committed. A channel that was busy may close without its final
 notice, so the SDK asks once more on the control session after losing one.
 
@@ -411,39 +613,33 @@ and rejects remote clients. The server accepts a data pipe connection only from
 the process that holds the control pipe, and the client checks that the same
 server process answers.
 
-## Current integration status
+## Conformance
 
-The integration path is implemented end to end for files, recorded media
-ranges, resources, pairing, and revocation:
+`docs/access-schema.json` and `docs/access-reference.md` are generated from the
+message types. `cargo run -p quantlinks-net-release --bin quantlinks-docs --
+references --root . --write` refreshes them, and CI fails when they drift.
 
-- `node-daemon` owns a real resource provider for node, interface, and radio
-  resources. Interface edits use the daemon's validation, policy, journal,
-  host, and mesh-registry path under one lock; stale and direct-owner edits
-  conflict. Observation comes from the live runtime objects.
-- Access authority, resources, objects, outbox entries, and monotonic
-  revocation epochs are persisted through signed atomic state, immutable
-  object files, staging files, quotas, and range pins.
-- `quantlinks-access` is the owner CLI. Its owner key is purpose-specific and
-  passphrase-protected in `net-keystore`; the daemon receives only public
-  commitments and owner-signed grants, revocations, and invitations.
-- Pairing has dedicated local and QUIC endpoints. Approval consumes a bounded
-  pending request atomically only with a valid owner signature bound to the
-  daemon's service key.
-- Production local transfers pass a socket pair through Unix descriptor
-  passing; Windows creates one unique user-scoped named pipe per transfer with
-  a one-time token, bound to the client process. There is no fixed
-  discoverable data endpoint.
-- Remote control, data, and pairing use separate mutually authenticated QUIC
-  ALPNs, pinned certificates, connection-exporter-bound proofs, no zero-RTT,
-  and per-address and total admission limits. The listener is off until an
-  owner-signed command enables an address, and that choice survives restart.
-- Encrypted objects travel between directly linked nodes as described above.
-  Personal endpoints remain ciphertext at relays; devices decrypt locally.
-- `quantlinks-access-client` exposes the typed client SDK and verifies/opens
-  objects before atomically saving to an application-chosen path.
+Each vector in `docs/vectors/access-v2.json` has a `kind`, an `input`, and an
+`expected` result. Keys and binary containers at the top level of an `input`
+are usually lowercase hex, and embedded messages keep their wire encoding. The
+private device keys in `object-open` vectors exist only for testing. The kinds
+`admission`, `admission-source`, `config-intent`, `delivery-envelope`,
+`exchange-message`, `ingress`, `operation-review`, `relay-link`, `relay-policy`,
+and `store-key` describe node behavior and do not bind clients.
 
-- Interactive application streams and live media cross the same nodes under
-  the relay rules above and leave file and recorded-media guarantees intact.
+`crates/access-conformance` is a second client written from this document, the
+schema, and the vectors. It shares only cryptographic primitives with
+`net-access`. `quantlinks-conformance vectors FILE` checks the vectors, and
+`quantlinks-conformance scenario NETD` starts a given `netd` binary with
+temporary state and runs the reference scenario: pairing, negotiation, personal
+and service objects, a stream, attenuation, restart, and revocation. The
+scenario needs Unix sockets.
 
-Desktop owner UI surfaces call the same
-owner-CLI/admin records; they must never receive owner private keys.
+## Components
+
+`netd` serves the protocol and projects node, interface, and radio resources
+from its committed configuration and live state. Authority, resources, the
+object index, the outbox, and revocation epochs commit in one transaction, and
+containers are stored beside that database. `quantlinks-access` is the owner
+CLI (see [programs](programs.md)). The `quantlinks-access-client` crate is the
+Rust SDK.

@@ -6,6 +6,7 @@ edition = "2024"
 
 [dependencies]
 bolero = "0.13.7"
+net-access = { package = "quantlinks-net-access", path = "../crates/net-access" }
 net-air = { package = "quantlinks-net-air", path = "../crates/net-air" }
 net-auth = { package = "quantlinks-net-auth", path = "../crates/net-auth" }
 net-blobs = { package = "quantlinks-net-blobs", path = "../crates/net-blobs" }

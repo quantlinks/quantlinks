@@ -40,8 +40,11 @@ pub const CAP_RELAY: &str = "application-relay";
 pub const CAP_EPOCH: &str = "revocation-epoch";
 /// Longest time a [`Request::WatchEpoch`] is held.
 pub const MAX_EPOCH_WAIT_MILLIS: u64 = 20_000;
+/// Sessions may give up part of their grant's authority.
+pub const CAP_ATTENUATION: &str = "session-attenuation";
 /// Every optional protocol capability this build supports.
 pub const CAPABILITIES: &[&str] = &[
+    CAP_ATTENUATION,
     CAP_APPROVALS,
     CAP_DELIVERY,
     CAP_EPOCH,
@@ -67,7 +70,7 @@ pub use persist::{ChangeIntent, LegacyState, OutboxEntry, QuotaRecord};
 pub const MAX_CONTROL_FRAME: usize = 1024 * 1024;
 
 /// Domain separator for connection challenge signatures.
-const CHALLENGE_DOMAIN: &[u8] = b"quantlinks.integration.challenge.v1\0";
+pub(crate) const CHALLENGE_DOMAIN: &[u8] = b"quantlinks.integration.challenge.v1\0";
 /// Domain separator for client proof signatures.
 const PROOF_DOMAIN: &[u8] = b"quantlinks.integration.proof.v1\0";
 /// Domain separator for channel bindings.
@@ -75,6 +78,7 @@ const BINDING_DOMAIN: &[u8] = b"quantlinks.integration.binding.v1\0";
 
 /// Stable public error category. It never contains internal details or secrets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "kebab-case")]
 pub enum ErrorCode {
     /// Authentication failed.
@@ -138,6 +142,7 @@ impl From<&AccessError> for ErrorCode {
 
 /// First message from an application on a new control connection.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClientHello {
     /// Protocol major version.
     pub version: u16,
@@ -155,6 +160,7 @@ pub struct ClientHello {
 /// Server challenge proving control of the owner authority and supplying
 /// freshness for the channel binding.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ServerChallenge {
     /// Dedicated integration service public key presenting this challenge.
     pub server: PublicKey,
@@ -172,6 +178,7 @@ pub struct ServerChallenge {
 
 /// Client proof of possession of the application key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ClientProof {
     /// Signature over the complete handshake transcript.
     pub signature: SignatureBytes,
@@ -179,6 +186,7 @@ pub struct ClientProof {
 
 /// Established session notice.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Welcome {
     /// Session identifier. The channel binding remains local to both ends.
     pub session_id: SessionId,
@@ -191,6 +199,7 @@ pub struct Welcome {
 /// Authenticated control requests. Every operation is authorized again
 /// against the live session and current revocation state.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "method", rename_all = "kebab-case")]
 pub enum Request {
     /// List resources of one kind visible to the grant.
@@ -218,6 +227,7 @@ pub enum Request {
         field: String,
         /// Write-only value.
         #[serde(with = "crate::wire::bytes")]
+        #[cfg_attr(feature = "schema", schemars(schema_with = "crate::schema::bytes"))]
         value: Vec<u8>,
     },
     /// Resume a bounded resource watch.
@@ -333,12 +343,18 @@ pub enum Request {
         /// Identifier of the identity root key.
         identity: String,
     },
+    /// Keeps only `rules` for the rest of this session.
+    Attenuate {
+        /// Rules no wider than those now in force.
+        rules: Vec<crate::CapabilityRule>,
+    },
     /// End this session.
     Close,
 }
 
 /// Responses to authenticated requests.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum Response {
     /// Resources visible to the caller.
@@ -435,6 +451,11 @@ pub enum Response {
         /// The outcome.
         reply: Box<crate::relay::RelayReply>,
     },
+    /// The session was narrowed.
+    Attenuated {
+        /// Rules now in force.
+        rules: Vec<crate::CapabilityRule>,
+    },
     /// Session closed.
     Closed,
     /// Signed revocation state. A revoked grant receives only this response.
@@ -449,23 +470,35 @@ pub enum Response {
     },
 }
 
-impl Request {
-    /// Optional protocol capability this request needs.
-    #[must_use]
-    pub const fn required_capability(&self) -> Option<&'static str> {
-        match self {
-            Self::RequestWrite { .. } => Some(CAP_STREAMING_UPLOAD),
-            Self::DeliveryStatus { .. } => Some(CAP_DELIVERY),
-            Self::ResolveIdentity { .. } => Some(CAP_IDENTITIES),
-            Self::ProposeOperation { .. }
-            | Self::GetOperation { .. }
-            | Self::CancelOperation { .. }
-            | Self::ListOperations => Some(CAP_APPROVALS),
-            Self::Relay { .. } => Some(CAP_RELAY),
-            Self::WatchEpoch { .. } => Some(CAP_EPOCH),
-            _ => None,
+macro_rules! gated_methods {
+    ($($pattern:pat => $method:literal, $capability:expr;)*) => {
+        /// Methods that need a negotiated capability.
+        pub const GATED_METHODS: &[(&str, &str)] = &[$(($method, $capability)),*];
+
+        impl Request {
+            /// Optional protocol capability this request needs.
+            #[must_use]
+            pub const fn required_capability(&self) -> Option<&'static str> {
+                match self {
+                    $($pattern => Some($capability),)*
+                    _ => None,
+                }
+            }
         }
-    }
+    };
+}
+
+gated_methods! {
+    Self::RequestWrite { .. } => "request-write", CAP_STREAMING_UPLOAD;
+    Self::DeliveryStatus { .. } => "delivery-status", CAP_DELIVERY;
+    Self::ResolveIdentity { .. } => "resolve-identity", CAP_IDENTITIES;
+    Self::ProposeOperation { .. } => "propose-operation", CAP_APPROVALS;
+    Self::GetOperation { .. } => "get-operation", CAP_APPROVALS;
+    Self::CancelOperation { .. } => "cancel-operation", CAP_APPROVALS;
+    Self::ListOperations => "list-operations", CAP_APPROVALS;
+    Self::Relay { .. } => "relay", CAP_RELAY;
+    Self::WatchEpoch { .. } => "watch-epoch", CAP_EPOCH;
+    Self::Attenuate { .. } => "attenuate", CAP_ATTENUATION;
 }
 
 impl Response {
@@ -479,6 +512,7 @@ impl Response {
 /// Complete public durable access state. It contains no private keys, client
 /// sessions, or transfer tickets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct AccessSnapshot {
     /// Snapshot format version.
     pub version: u16,
@@ -514,6 +548,7 @@ pub struct AccessSnapshot {
 
 /// Durable outcome of one idempotent operation, scoped to the calling grant.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct OperationRecord {
     /// Grant that issued the operation.
     pub grant_id: GrantId,
@@ -530,6 +565,7 @@ const MAX_OPERATION_RECORDS: usize = 1024;
 
 /// Public published personal device directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct PublishedDirectory {
     /// Personal identity mailbox.
     pub mailbox: String,
@@ -539,6 +575,7 @@ pub struct PublishedDirectory {
 
 /// Durable public registration of one interactive service endpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct RegisteredService {
     /// Service identifier.
     pub service_id: String,
@@ -1285,6 +1322,17 @@ impl AccessService {
                     .grant_for(&connection.session_id, &connection.binding, now)?;
                 self.connection_notice(connection)
             }
+            Request::Attenuate { rules } => {
+                let grant = self.authority.narrow_session(
+                    &connection.session_id,
+                    &connection.binding,
+                    &rules,
+                    now,
+                )?;
+                Ok(Response::Attenuated {
+                    rules: grant.rules().to_vec(),
+                })
+            }
             Request::Close => {
                 self.authority.close_session(&connection.session_id);
                 connection.closed = true;
@@ -1843,7 +1891,7 @@ fn supported_capabilities() -> Vec<String> {
     CAPABILITIES.iter().map(|name| (*name).to_owned()).collect()
 }
 
-fn proof_transcript(
+pub(crate) fn proof_transcript(
     hello: &ClientHello,
     challenge: &ServerChallenge,
     exporter: Option<&[u8; 48]>,
@@ -1859,7 +1907,10 @@ fn proof_transcript(
     Ok(message)
 }
 
-fn session_binding(proof: Vec<u8>, exporter: Option<&[u8; 48]>) -> Result<[u8; 48], AccessError> {
+pub(crate) fn session_binding(
+    proof: Vec<u8>,
+    exporter: Option<&[u8; 48]>,
+) -> Result<[u8; 48], AccessError> {
     let mut input = Vec::from(BINDING_DOMAIN);
     input.extend_from_slice(&proof);
     if let Some(exporter) = exporter {
@@ -1869,7 +1920,7 @@ fn session_binding(proof: Vec<u8>, exporter: Option<&[u8; 48]>) -> Result<[u8; 4
     Ok(net_crypto::hash::sha384(&input)?)
 }
 
-fn transcript_between(
+pub(crate) fn transcript_between(
     domain: &[u8],
     hello: &ClientHello,
     owner: &PublicKey,
@@ -2008,6 +2059,10 @@ impl Handshake {
             )?,
             &challenge.signature,
         )?;
+        // A server may only accept what was offered, each once.
+        if negotiate(&challenge.capabilities, &self.hello.capabilities)? != challenge.capabilities {
+            return Err(AccessError::Authentication);
+        }
         Ok(ClientProof {
             signature: client.sign(&proof_transcript(&self.hello, challenge, exporter)?)?,
         })

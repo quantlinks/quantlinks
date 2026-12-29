@@ -12,7 +12,7 @@ fi
 dist="$1"
 binary_dir="$dist/bin"
 binaries=(
-  netd netctl net-release quantlinks-desktop
+  netd netctl quantlinks-access net-release quantlinks-desktop
   quantlinks-transport quantlinks-relay quantlinks-gateway quantlinks-bootstrap
   quantlinks-propagation quantlinks-identity quantlinks-update-server
   quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign
@@ -55,6 +55,7 @@ if [[ -d "$dist/Quantlinks.app" ]]; then
   for required in \
     Quantlinks.app/Contents/Info.plist \
     Quantlinks.app/Contents/MacOS/quantlinks-desktop \
+    Quantlinks.app/Contents/MacOS/quantlinks-access \
     Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist \
     Quantlinks.app/Contents/Helpers/quantlinks-daemon-registrar \
     Quantlinks.app/Contents/Helpers/register-daemon.sh \
@@ -108,6 +109,7 @@ if command -v dpkg-deb >/dev/null 2>&1; then
     dpkg-deb --info "$deb" >/dev/null
     deb_contents="$(dpkg-deb --contents "$deb")"
     grep -q 'usr/bin/netd' <<<"$deb_contents"
+    grep -q 'usr/bin/quantlinks-access' <<<"$deb_contents"
     grep -q 'quantlinks.desktop' <<<"$deb_contents"
   done
 fi

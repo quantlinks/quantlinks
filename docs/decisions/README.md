@@ -54,3 +54,4 @@ recorded here as ADRs.
 - [0039 — Personal identities and device directories](0039-personal-identities.md)
 - [0040 — Owner presence for sensitive operations](0040-owner-presence.md)
 - [0041 — Remote access transport](0041-remote-access-transport.md)
+- [0042 — Four-plane access boundary](0042-four-plane-access-boundary.md)

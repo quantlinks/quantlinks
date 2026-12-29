@@ -91,6 +91,7 @@ tonic = { version = "=0.14.11", default-features = false }
 hardware = ["net-air-iface/hardware"]
 
 [dev-dependencies]
+access-conformance = { package = "quantlinks-access-conformance", path = "../access-conformance", version = "1.4.1" }
 net-access-client = { package = "quantlinks-access-client", path = "../access-client", version = "1.4.1" }
 noq = { version = "=1.7.0", default-features = false, features = ["runtime-tokio", "rustls-aws-lc-rs"] }
 tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "sync", "time"] }
