@@ -171,6 +171,11 @@ pub enum StreamFrame {
     },
     /// Orderly end of stream.
     Close,
+    /// Sent only by the server on a guarded stream that was revoked.
+    Epoch {
+        /// Signed revocation notice.
+        notice: Box<crate::epoch::EpochNotice>,
+    },
 }
 
 impl StreamFrame {

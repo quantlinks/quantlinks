@@ -100,6 +100,7 @@ fn client_pairs_downloads_decrypts_and_saves_without_daemon_credentials() {
     let mut pairing = LocalPairingSession::begin(
         LocalEndpoint::for_state_dir(&state_dir, "access-pairing"),
         request,
+        &net_access_client::AccessClientState::open(state_dir.join("client")).unwrap(),
     )
     .unwrap();
     let pending = pairing.pending().clone();
@@ -139,7 +140,9 @@ fn client_pairs_downloads_decrypts_and_saves_without_daemon_credentials() {
     let grant = pairing.poll(now).unwrap().unwrap();
     grant.verify(&owner.public_key(), now).unwrap();
 
-    let local = LocalAccessClient::connect(&runtime.local_control_path(), &grant, app).unwrap();
+    let state = net_access_client::AccessClientState::open(state_dir.join("client")).unwrap();
+    let local =
+        LocalAccessClient::connect(&runtime.local_control_path(), &grant, app, &state).unwrap();
     let mut client = AccessClient::Local(local);
     let resources = client.list_resources(ResourceKind::Node).unwrap();
     assert_eq!(resources.len(), 1);
@@ -202,8 +205,10 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
     .unwrap();
     runtime.register_grant(grant.clone(), now).unwrap();
     let _local = runtime.bind_local_server().unwrap();
+    let state = net_access_client::AccessClientState::open(state_dir.join("client")).unwrap();
+    state.enroll(&grant).unwrap();
     let mut client = AccessClient::Local(
-        LocalAccessClient::connect(&runtime.local_control_path(), &grant, app).unwrap(),
+        LocalAccessClient::connect(&runtime.local_control_path(), &grant, app, &state).unwrap(),
     );
     let v1 = net_access::DeviceDirectory::create(
         &identity,

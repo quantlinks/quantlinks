@@ -65,6 +65,7 @@ pub mod command;
 pub mod conformance;
 pub mod content;
 pub mod delivery;
+pub mod epoch;
 pub mod error;
 pub mod grant;
 pub mod key;

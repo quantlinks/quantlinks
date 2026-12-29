@@ -480,9 +480,16 @@ fn revocation_epoch_is_signed_monotonic_and_persisted_across_restart() {
     let restarted = start(&state_dir, &owner);
     let runtime = restarted.access_runtime().unwrap();
     assert_eq!(runtime.revocation_epoch().unwrap(), 1);
-    let stale = net_access::RevocationEpoch::create(&owner, 1, vec![grant_id], now_secs()).unwrap();
-    let result = runtime.apply_revocation_epoch(&stale, now_secs());
+    let result = runtime.apply_revocation_epoch(&first, now_secs());
     assert!(result.is_ok()); // equal epoch is idempotent
+    let conflict =
+        net_access::RevocationEpoch::create(&owner, 1, vec![grant_id], first.issued_at + 1)
+            .unwrap();
+    assert!(
+        runtime
+            .apply_revocation_epoch(&conflict, now_secs())
+            .is_err()
+    );
     let lower = net_access::RevocationEpoch::create(&owner, 0, vec![], now_secs());
     assert!(lower.is_err());
 }

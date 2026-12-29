@@ -61,6 +61,12 @@ fn covers(
 }
 
 impl AccessService {
+    pub(super) fn forget_uploads(&mut self, revoked: &[GrantId]) {
+        self.transfers
+            .uploads
+            .retain(|(grant, _), _| !revoked.contains(grant));
+    }
+
     pub(super) fn prune_transfers(&mut self, now: u64) {
         self.transfers
             .uploads

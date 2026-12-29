@@ -29,10 +29,17 @@ pub const PROTOCOL_VERSION: u16 = 2;
 pub const CAP_STREAMING_UPLOAD: &str = "streaming-upload";
 /// Reliable cross-node delivery and delivery status queries.
 pub const CAP_DELIVERY: &str = "delivery";
+/// Signed epoch notices on sessions and epoch watching. Clients opt in
+/// through [`Handshake::guarded`].
+pub const CAP_EPOCH: &str = "revocation-epoch";
+/// Longest time a [`Request::WatchEpoch`] is held.
+pub const MAX_EPOCH_WAIT_MILLIS: u64 = 20_000;
 /// Every optional protocol capability this build supports.
-pub const CAPABILITIES: &[&str] = &[CAP_DELIVERY, CAP_STREAMING_UPLOAD];
+pub const CAPABILITIES: &[&str] = &[CAP_DELIVERY, CAP_EPOCH, CAP_STREAMING_UPLOAD];
 const MAX_OFFERED_CAPABILITIES: usize = 64;
 
+mod epochs;
+pub use epochs::EpochSignal;
 mod ingress;
 mod persist;
 pub use ingress::{DeliveryRecord, DeliveryReport, RouteLimit};
@@ -96,7 +103,7 @@ impl From<&AccessError> for ErrorCode {
         match error {
             AccessError::Authentication => Self::Authentication,
             AccessError::Expired => Self::Expired,
-            AccessError::Revoked => Self::Revoked,
+            AccessError::Revoked | AccessError::Rollback => Self::Revoked,
             AccessError::Denied => Self::Denied,
             AccessError::BindingMismatch => Self::BindingMismatch,
             AccessError::Invalid(_) => Self::Invalid,
@@ -156,6 +163,10 @@ pub struct ClientProof {
 pub struct Welcome {
     /// Session identifier. The channel binding remains local to both ends.
     pub session_id: SessionId,
+    /// Signed revocation state when `revocation-epoch` was negotiated. A
+    /// notice marked revoked refuses the handshake and carries no session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epoch: Option<Box<crate::epoch::EpochNotice>>,
 }
 
 /// Authenticated control requests. Every operation is authorized again
@@ -289,7 +300,14 @@ pub enum Request {
         /// Object that was sent.
         object_id: ObjectId,
     },
-    /// Close the session without revoking its durable grant.
+    /// Wait until revocation state moves past `after`.
+    WatchEpoch {
+        /// Epoch the client already holds.
+        after: u64,
+        /// Longest wait in milliseconds, capped by [`MAX_EPOCH_WAIT_MILLIS`].
+        wait_millis: u64,
+    },
+    /// End this session.
     Close,
 }
 
@@ -384,6 +402,11 @@ pub enum Response {
     },
     /// Session closed.
     Closed,
+    /// Signed revocation state. A revoked grant receives only this response.
+    EpochNotice {
+        /// Service-signed notice with the owner record.
+        notice: Box<crate::epoch::EpochNotice>,
+    },
     /// Request was refused. Messages carry a closed category only.
     Error {
         /// Stable public category.
@@ -398,6 +421,7 @@ impl Request {
         match self {
             Self::RequestWrite { .. } => Some(CAP_STREAMING_UPLOAD),
             Self::DeliveryStatus { .. } => Some(CAP_DELIVERY),
+            Self::WatchEpoch { .. } => Some(CAP_EPOCH),
             _ => None,
         }
     }
@@ -586,6 +610,7 @@ pub struct RegisteredService {
 #[derive(Debug)]
 pub struct Connection {
     session_id: SessionId,
+    grant_id: GrantId,
     binding: [u8; 48],
     closed: bool,
     capabilities: Vec<String>,
@@ -637,6 +662,7 @@ pub struct AccessService {
     persist: Option<persist::Persist>,
     extra: persist::Extra,
     routes: ingress::Routes,
+    epochs: epochs::Epochs,
 }
 
 impl AccessService {
@@ -706,6 +732,7 @@ impl AccessService {
             persist: None,
             extra: persist::Extra::default(),
             routes: ingress::Routes::default(),
+            epochs: epochs::Epochs::default(),
         })
     }
 
@@ -817,6 +844,7 @@ impl AccessService {
             persist: None,
             extra: persist::Extra::default(),
             routes: ingress::Routes::default(),
+            epochs: epochs::Epochs::default(),
         })
     }
 
@@ -852,7 +880,14 @@ impl AccessService {
     ///
     /// Returns an error for an unknown grant.
     pub fn revoke_grant(&mut self, grant_id: &GrantId) -> Result<(), AccessError> {
-        self.transact(|service| service.authority.revoke_grant(grant_id))
+        if self.server.public_key() == self.owner && !self.authority.is_revoked(grant_id) {
+            let owner = self.server.duplicate()?;
+            let now = crate::channel::unix_now();
+            return self
+                .publish_revocation_epoch(&owner, vec![grant_id.clone()], now)
+                .map(drop);
+        }
+        self.change_epochs(|service| service.authority.revoke_grant(grant_id))
     }
 
     /// Returns the highest revocation epoch published by this service.
@@ -873,7 +908,7 @@ impl AccessService {
         now: u64,
     ) -> Result<u64, AccessError> {
         let owner = self.owner_key();
-        self.transact(|service| {
+        self.change_epochs(|service| {
             service
                 .authority
                 .apply_revocation_epoch(record, &owner, now)
@@ -892,7 +927,11 @@ impl AccessService {
         revoked: Vec<GrantId>,
         now: u64,
     ) -> Result<crate::RevocationEpoch, AccessError> {
-        self.authority.publish_revocation_epoch(owner, revoked, now)
+        self.change_epochs(|service| {
+            service
+                .authority
+                .publish_revocation_epoch(owner, revoked, now)
+        })
     }
 
     /// Attaches a signed durable state file. Mutating protocol operations
@@ -1139,9 +1178,17 @@ impl AccessService {
         let session =
             self.authority
                 .open_session(&hello.grant_id, &hello.subject, binding, now, lifetime)?;
+        let epoch = match self.welcome_epoch(&challenge.capabilities, &hello.grant_id, &binding) {
+            Ok(epoch) => epoch,
+            Err(error) => {
+                self.authority.close_session(&session.id);
+                return Err(error);
+            }
+        };
         Ok((
             Connection {
                 session_id: session.id.clone(),
+                grant_id: session.grant_id,
                 binding,
                 closed: false,
                 capabilities: challenge.capabilities.clone(),
@@ -1149,6 +1196,7 @@ impl AccessService {
             },
             Welcome {
                 session_id: session.id,
+                epoch,
             },
         ))
     }
@@ -1177,6 +1225,10 @@ impl AccessService {
     ) -> Result<Response, AccessError> {
         if connection.closed {
             return Err(AccessError::Revoked);
+        }
+        if connection.supports(CAP_EPOCH) && self.authority.is_revoked(&connection.grant_id) {
+            connection.closed = true;
+            return self.connection_notice(connection);
         }
         if let Some(required) = request.required_capability()
             && !connection.supports(required)
@@ -1277,6 +1329,11 @@ impl AccessService {
                 destination,
                 object_id,
             } => self.delivery_status(connection, &destination, &object_id, now),
+            Request::WatchEpoch { .. } => {
+                self.authority
+                    .grant_for(&connection.session_id, &connection.binding, now)?;
+                self.connection_notice(connection)
+            }
             Request::Close => {
                 self.authority.close_session(&connection.session_id);
                 connection.closed = true;
@@ -2037,6 +2094,7 @@ fn transcript_between(
 #[derive(Debug)]
 pub struct Handshake {
     hello: ClientHello,
+    guard: Option<crate::epoch::Guard>,
 }
 
 impl Handshake {
@@ -2052,9 +2110,38 @@ impl Handshake {
                 grant_id,
                 subject: subject.clone(),
                 client_nonce: net_crypto::random_array::<24>()?,
-                capabilities: supported_capabilities(),
+                capabilities: supported_capabilities()
+                    .into_iter()
+                    .filter(|name| name != CAP_EPOCH)
+                    .collect(),
             },
+            guard: None,
         })
+    }
+
+    /// Requires signed epoch notices and enforces them with `guard`.
+    #[must_use]
+    pub fn guarded(mut self, guard: crate::epoch::Guard) -> Self {
+        if !self.hello.capabilities.iter().any(|name| name == CAP_EPOCH) {
+            self.hello.capabilities.push(CAP_EPOCH.to_owned());
+        }
+        self.guard = Some(guard);
+        self
+    }
+
+    pub(crate) fn guard(&self) -> Option<crate::epoch::Guard> {
+        self.guard.clone()
+    }
+
+    pub(crate) fn binding_for(
+        &self,
+        challenge: &ServerChallenge,
+        exporter: Option<&[u8; 48]>,
+    ) -> Result<[u8; 48], AccessError> {
+        session_binding(
+            proof_transcript(&self.hello, challenge, exporter)?,
+            exporter,
+        )
     }
 
     /// Replaces the offered protocol capabilities.
