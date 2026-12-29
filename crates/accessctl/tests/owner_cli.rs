@@ -6,6 +6,8 @@
 #![cfg(unix)]
 #![allow(
     clippy::unwrap_used,
+    clippy::indexing_slicing,
+    clippy::too_many_lines,
     clippy::clone_on_ref_ptr,
     clippy::disallowed_methods,
     clippy::format_push_string,
@@ -73,6 +75,23 @@ fn owner_cli_initializes_approves_and_revokes_against_real_daemon() {
         other => panic!("unexpected response {other:?}"),
     };
     let pending_hex = net_access::key::hex_bytes_for_platform(&pending.id);
+    let cli = |words: &[&str]| {
+        let mut args: Vec<String> = words.iter().map(|word| String::from(*word)).collect();
+        args.extend(["--state-dir".into(), state_dir.display().to_string()]);
+        net_accessctl::run(&args)
+    };
+    let listed = |command: &str| -> Vec<serde_json::Value> {
+        serde_json::from_str(&cli(&[command]).unwrap()).unwrap()
+    };
+    let pass = passphrase.to_str().unwrap();
+    let shown = listed("pending");
+    assert_eq!(shown[0]["id"], pending_hex.as_str());
+    assert_eq!(shown[0]["label"], "mesh-client");
+    assert_eq!(
+        shown[0]["sas"],
+        pending.ceremony.authenticating_string.as_str()
+    );
+    assert_eq!(shown[0]["client"], app.public_key().identifier().as_str());
     let output = net_accessctl::approve(
         &state_dir,
         &passphrase,
@@ -101,7 +120,12 @@ fn owner_cli_initializes_approves_and_revokes_against_real_daemon() {
             .unwrap()
             .contains(&pending_hex)
     );
+    let grants = listed("grants");
+    assert_eq!(grants[0]["id"], grant_id.as_str());
+    assert_eq!(grants[0]["state"], "active");
+    assert_eq!(grants[0]["rules"][0], "interface-read:interface");
     net_accessctl::revoke(&state_dir, &passphrase, grant_id.as_str()).unwrap();
+    assert_eq!(listed("grants")[0]["state"], "revoked");
     assert!(
         net_accessctl::status(&state_dir)
             .unwrap()
@@ -128,4 +152,72 @@ fn owner_cli_initializes_approves_and_revokes_against_real_daemon() {
     )
     .unwrap();
     assert!(approved.contains("enrolled service svc2"));
+
+    // One command ends every grant an application collected.
+    let client = app.public_key().identifier();
+    for days in [1, 2] {
+        let fresh = PairingRequest::new("mesh-client", app.public_key()).unwrap();
+        let again = runtime.submit_pairing(&fresh, now).unwrap();
+        net_accessctl::approve(
+            &state_dir,
+            &passphrase,
+            &net_access::key::hex_bytes_for_platform(&again.id),
+            &[String::from("object-list:mailbox:home")],
+            days,
+        )
+        .unwrap();
+    }
+    assert!(
+        listed("grants")
+            .iter()
+            .any(|entry| entry["rules"][0] == "object-list:mailbox:home")
+    );
+    cli(&["revoke-client", &client, "--passphrase-file", pass]).unwrap();
+    assert!(
+        listed("grants")
+            .iter()
+            .all(|entry| entry["state"] == "revoked")
+    );
+    assert!(cli(&["revoke-client", &client, "--passphrase-file", pass]).is_err());
+
+    let file = state_dir.join("out.json");
+    let out = file.to_str().unwrap();
+    assert!(cli(&["invite", "0.0.0.0:7443", "--passphrase-file", pass]).is_err());
+    cli(&[
+        "invite",
+        "quic://node.example:7443",
+        "--passphrase-file",
+        pass,
+        "--out",
+        out,
+    ])
+    .unwrap();
+    let invitation: net_access::PairingInvitation =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(invitation.endpoint, "quic://node.example:7443");
+    assert_eq!(
+        listed("invitations")[0]["id"],
+        net_access::key::hex_bytes_for_platform(&invitation.id).as_str()
+    );
+    cli(&[
+        "enroll-service",
+        "svc3",
+        "--passphrase-file",
+        pass,
+        "--out",
+        out,
+    ])
+    .unwrap();
+    let service: net_access::ServicePublic =
+        serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    assert_eq!(service.mailbox, "svc3");
+    assert!(cli(&["status", "--out", out]).is_err());
+    cli(&[
+        "remote-enable",
+        "quic://127.0.0.1:0",
+        "--passphrase-file",
+        pass,
+    ])
+    .unwrap();
+    assert!(cli(&["remote-status"]).unwrap().contains("enabled=true"));
 }

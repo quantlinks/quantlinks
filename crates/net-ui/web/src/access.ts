@@ -116,8 +116,8 @@ class Panel {
     ]);
   }
 
-  row(key: string, control: HTMLElement): HTMLElement {
-    return pageRow(el("label", { class: "field-label", for: control.id }, [this.i18n.t(key)]), "", control);
+  row(key: string, control: HTMLElement, hint = ""): HTMLElement {
+    return pageRow(el("label", { class: "field-label", for: control.id }, [this.i18n.t(key)]), hint, control);
   }
 
   input(id: string, type = "text"): HTMLInputElement {
@@ -396,14 +396,211 @@ function renderApprovals(i18n: I18n, client: NetApiClient): HTMLElement {
   return panel.root;
 }
 
+/** Reads rules separated by spaces or lines, with or without the `--grant` flags apps show. */
+function grantRules(text: string): string[] {
+  return [...new Set(text.split(/\s+/).filter((word) => word !== "" && word !== "--grant"))];
+}
+
+const POLICY = ["enrollment", "grant_requests", "invitation_requests"];
+const GRANT_STATES = new Set(["active", "expired", "revoked"]);
+
+const actions = (...nodes: Node[]): HTMLElement => el("div", { class: "inline-actions" }, nodes);
+const stack = (...nodes: Node[]): HTMLElement => el("div", { class: "access-panel-body" }, nodes);
+
+function renderOwner(i18n: I18n, client: NetApiClient, enabledNow: () => void): HTMLElement {
+  const panel = new Panel(i18n, client, "owner-access", "owner-access-intro");
+  const t = (key: string): string => i18n.t(`owner-access-${key}`);
+  const row = (name: string, control: HTMLElement, hint?: string): HTMLElement =>
+    panel.row(`owner-access-${name}`, control, hint ? t(hint) : "");
+  const field = (name: string, type = "text", value = ""): HTMLInputElement => {
+    const input = panel.input(`owner-access-${name}`, type);
+    input.value = value;
+    if (type === "text") input.dir = "ltr";
+    return input;
+  };
+  const button = (name: string, key: string, action: () => Promise<string>): HTMLButtonElement =>
+    panel.button(`owner-access-${name}`, `owner-access-${key}`, action);
+  const section = (name: string, ...nodes: Node[]): HTMLElement => el("details", { id: `owner-access-${name}` }, [
+    el("summary", {}, [t(name)]),
+    stack(...nodes),
+  ]);
+  const refresh = (): HTMLElement => actions(button("refresh", "refresh", () => load()));
+
+  const passphrase = field("passphrase", "password");
+  const repeat = field("repeat", "password");
+  const secret = row("passphrase", passphrase);
+  const rules = panel.area("owner-access-grant");
+  rules.value = "interface-read:interface";
+  const days = field("days", "number", "30");
+  days.min = "1";
+  days.max = "365";
+  const listen = field("listen", "text", "0.0.0.0:7443");
+  const endpoint = field("endpoint");
+  endpoint.placeholder = "node.example:7443";
+  const mailbox = field("mailbox", "text", "service");
+  const policy = POLICY.map((name) => {
+    const { box, row: line } = panel.check(`owner-access-${name}`, `owner-access-${name.replace("_", "-")}`);
+    return { name, box, row: line };
+  });
+
+  // These commands answer in plain text.
+  const signed = async (method: string, params: Fields = {}): Promise<void> => {
+    await client.ownerAccess(method, { ...params, passphrase: passphrase.value });
+  };
+  const act = async (method: string, done: string, params: Fields = {}): Promise<string> => {
+    await signed(method, params);
+    await load();
+    return t(done);
+  };
+  const save = async (method: string, params: Fields): Promise<string> => {
+    const result = await callFields(client, method, { ...params, passphrase: passphrase.value });
+    return `${t("saved")} ${str(result, "saved")}`;
+  };
+
+  const enable = button("enable", "enable", async () => {
+    if (passphrase.value !== repeat.value) throw new Error(t("mismatch"));
+    await signed("init");
+    repeat.value = "";
+    await load();
+    enabledNow();
+    return t("enabled");
+  });
+
+  const summary = el("div", { id: "owner-access-summary" });
+  const waiting = el("ul", { class: "access-list", id: "owner-access-pending" });
+  const granted = el("ul", { class: "access-list", id: "owner-access-grants" });
+  const listener = stack();
+  rules.setAttribute("aria-describedby", "owner-access-grant-hint");
+  const asking = stack(
+    el("label", { class: "field-label", for: rules.id }, [t("grant")]),
+    el("span", { class: "provenance-note", id: "owner-access-grant-hint" }, [t("grant-hint")]),
+    rules,
+    row("days", days),
+  );
+  const ready = [
+    summary,
+    refresh(),
+    secret,
+    el("h3", {}, [t("pending")]),
+    asking,
+    waiting,
+    el("h3", {}, [t("grants")]),
+    granted,
+    section("remote", listener, row("endpoint", endpoint, "endpoint-hint"),
+      actions(button("invite", "invite", () => save("invite", { endpoint: endpoint.value.trim(), seconds: 3600 })))),
+    section("policy", ...policy.map((entry) => entry.row),
+      actions(button("policy-save", "policy-save", () =>
+        act("presence-set", "changed", Object.fromEntries(policy.map((entry) => [entry.name, entry.box.checked]))))),
+      ),
+    section("service", row("mailbox", mailbox, "service-hint"),
+      actions(button("enroll-service", "enroll-service", () => save("enroll-service", { mailbox: mailbox.value.trim() })))),
+  ];
+
+  const request = (entry: Fields, index: number): HTMLElement => {
+    const pendingId = str(entry, "id");
+    const heading = `owner-access-request-${index}`;
+    const match = panel.check(`owner-access-match-${index}`, "owner-access-match");
+    const approve = button(`approve-${index}`, "approve", () => {
+      const grants = grantRules(rules.value);
+      if (grants.length === 0) return Promise.reject(new Error(t("grant-missing")));
+      if (!match.box.checked) return Promise.reject(new Error(t("match")));
+      return act("approve", "approved", { pendingId, grants, days: Number(days.value) || 30 });
+    });
+    approve.disabled = true;
+    approve.setAttribute("aria-describedby", heading);
+    match.box.addEventListener("change", () => {
+      approve.disabled = !match.box.checked;
+    });
+    const deny = button(`deny-${index}`, "deny", async () => {
+      await client.ownerAccess("deny", { pendingId });
+      await load();
+      return t("denied");
+    });
+    return el("li", { class: "access-review" }, [
+      el("strong", { id: heading }, [plain(str(entry, "label"))]),
+      panel.facts([["owner-access-code", plain(str(entry, "sas"))], ["owner-access-app", str(entry, "client")]]),
+      match.row,
+      actions(approve, deny),
+    ]);
+  };
+
+  const grant = (entry: Fields, index: number): HTMLElement => {
+    const grantId = str(entry, "id");
+    const state = str(entry, "state");
+    const held = entry["rules"];
+    const heading = `owner-access-grant-${index}`;
+    const item = el("li", { class: "access-review", data: { grant: grantId } }, [
+      el("strong", { id: heading }, [`${GRANT_STATES.has(state) ? t(state) : state} · `, code(grantId.slice(0, 16))]),
+      panel.facts([
+        ["owner-access-app", str(entry, "client")],
+        ["owner-access-issued", i18n.dateTime(num(entry, "issued_at") * 1000)],
+        ["identity-expires", i18n.dateTime(num(entry, "expires_at") * 1000)],
+      ]),
+      el("ul", {}, (Array.isArray(held) ? held : []).map((rule) => el("li", {}, [code(plain(String(rule)))]))),
+    ]);
+    if (state === "active") {
+      const revoke = button(`revoke-${index}`, "revoke", () => act("revoke", "revoked-done", { grantId }));
+      revoke.setAttribute("aria-describedby", heading);
+      item.append(actions(revoke));
+    }
+    return item;
+  };
+
+  const load = async (): Promise<string> => {
+    const view = await callFields(client, "overview");
+    if (!flag(view, "ready")) {
+      panel.body.replaceChildren(el("p", {}, [t("off")]), secret, row("repeat", repeat), actions(enable));
+      return "";
+    }
+    const address = str(view, "listen");
+    const node = str(view, "endpoint");
+    const facts: Array<[string, string]> = [["owner-access-folder", str(view, "stateDir")]];
+    if (node) facts.push(["owner-access-node", node]);
+    facts.push(["owner-access-remote-status", address || t("remote-off")]);
+    summary.replaceChildren(panel.facts(facts));
+
+    const pending = list(view["pending"]);
+    waiting.replaceChildren(...(pending.length > 0 ? pending.map(request) : [el("li", {}, [t("none-pending")])]));
+    asking.hidden = pending.length === 0;
+    const grants = list(view["grants"]);
+    granted.replaceChildren(...(grants.length > 0 ? grants.map(grant) : [el("li", {}, [t("none-granted")])]));
+
+    listener.replaceChildren(...(address
+      ? [actions(button("disable-remote", "disable-remote", () => act("remote-disable", "changed")))]
+      : [row("listen", listen), actions(button("enable-remote", "enable-remote", () => act("remote-enable", "changed", { listen: listen.value.trim() })))]));
+    if (address && endpoint.value === "" && !/^(0\.0\.0\.0|\[::\]):/.test(address)) endpoint.value = address;
+
+    const current = fields(view["presence"]) ?? {};
+    for (const entry of policy) entry.box.checked = flag(current, entry.name);
+    if (summary.parentElement !== panel.body) panel.body.replaceChildren(...ready);
+    return "";
+  };
+
+  panel.body.replaceChildren(refresh());
+  void panel.run(load, true);
+  return panel.root;
+}
+
 let kept: { i18n: I18n; locale: string; nodes: HTMLElement[] } | null = null;
 
 /** Desktop owner panels. They survive rerenders so typed input is kept. */
 export function accessPanels(i18n: I18n, client: NetApiClient): HTMLElement[] {
-  if (!isDesktopShell()) return [];
+  if (!isDesktopShell()) {
+    return [el("section", { class: "card", id: "owner-access-panel" }, [
+      el("h2", { class: "card-title" }, [i18n.t("owner-access-title")]),
+      el("p", { class: "explainer" }, [i18n.t("owner-access-desktop-only")]),
+    ])];
+  }
   const locale = document.documentElement.lang + i18n.intlLocale();
   if (kept?.i18n !== i18n || kept.locale !== locale) {
-    kept = { i18n, locale, nodes: [renderApprovals(i18n, client), renderIdentity(i18n, client)] };
+    const nodes = [renderApprovals(i18n, client), renderIdentity(i18n, client)];
+    const owner = renderOwner(i18n, client, () => {
+      // The other panels loaded while access was still off.
+      const fresh = [owner, renderApprovals(i18n, client), renderIdentity(i18n, client)];
+      nodes.forEach((old, index) => old.replaceWith(fresh[index + 1] ?? old));
+      kept = { i18n, locale, nodes: fresh };
+    });
+    kept = { i18n, locale, nodes: [owner, ...nodes] };
   }
   return kept.nodes;
 }

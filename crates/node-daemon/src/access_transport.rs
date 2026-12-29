@@ -421,6 +421,114 @@ impl AccessPairingServer {
     }
 }
 
+type Endpoints = (
+    AccessAdminServer,
+    AccessPairingServer,
+    net_access::local::LocalHandoffServer,
+);
+
+/// Binds every local access endpoint. The admin endpoint comes last, so a
+/// client that reaches it finds the others open too.
+fn bind_all(dir: &Path, runtime: &Arc<AccessRuntime>) -> Result<Endpoints, crate::DaemonError> {
+    let failed = |what: &str, error: &dyn core::fmt::Display| {
+        crate::DaemonError::Operation(format!("access {what} endpoint: {error}"))
+    };
+    let local = runtime
+        .bind_local_server()
+        .map_err(|error| failed("control", &error))?;
+    let pairing = AccessPairingServer::bind(dir, Arc::clone(runtime))
+        .map_err(|error| failed("pairing", &error))?;
+    let admin = AccessAdminServer::bind(dir, Arc::clone(runtime))
+        .map_err(|error| failed("admin", &error))?;
+    Ok((admin, pairing, local))
+}
+
+/// The local third-party access endpoints of one running daemon. Dropping
+/// this closes them.
+pub struct AccessServices {
+    _endpoints: Option<Endpoints>,
+    stop: Option<mpsc::Sender<()>>,
+    watcher: Option<thread::JoinHandle<()>>,
+}
+
+impl core::fmt::Debug for AccessServices {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter
+            .debug_struct("AccessServices")
+            .field("watching", &self.watcher.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for AccessServices {
+    fn drop(&mut self) {
+        drop(self.stop.take());
+        if let Some(watcher) = self.watcher.take() {
+            drop(watcher.join());
+        }
+    }
+}
+
+impl AccessServices {
+    /// Serves the daemon's access runtime. When no owner key exists yet and
+    /// `wait` is set, access starts as soon as one is installed, so first-time
+    /// setup needs no restart. Only the user who controls the state directory
+    /// can install that key. A failure at that point goes to `report`.
+    ///
+    /// # Errors
+    ///
+    /// Returns bind or thread spawn failures.
+    pub fn serve(
+        daemon: &crate::Daemon,
+        state_dir: &Path,
+        wait: bool,
+        report: fn(&str),
+    ) -> Result<Self, crate::DaemonError> {
+        let mut services = Self {
+            _endpoints: None,
+            stop: None,
+            watcher: None,
+        };
+        if let Some(runtime) = daemon.access_runtime() {
+            services._endpoints = Some(bind_all(state_dir, runtime)?);
+        } else if wait {
+            let (stop, stopped) = mpsc::channel::<()>();
+            let dir = state_dir.to_path_buf();
+            let state = daemon.state().clone();
+            let watcher = thread::Builder::new()
+                .name(String::from("ql-access-await"))
+                .spawn(move || {
+                    let tick = Duration::from_millis(250);
+                    while stopped.recv_timeout(tick) == Err(mpsc::RecvTimeoutError::Timeout) {
+                        // An unreadable key may still be in the middle of a write.
+                        let Ok(Some(owner)) = crate::read_owner_public(&dir) else {
+                            continue;
+                        };
+                        let opened = AccessRuntime::open(&dir, state, owner)
+                            .map_err(|error| {
+                                crate::DaemonError::Operation(format!("access: {error}"))
+                            })
+                            .and_then(|runtime| bind_all(&dir, &runtime));
+                        match opened {
+                            Ok(endpoints) => {
+                                let _stopped = stopped.recv();
+                                drop(endpoints);
+                            }
+                            Err(error) => report(&format!("netd: {error}")),
+                        }
+                        return;
+                    }
+                })
+                .map_err(|error| {
+                    crate::DaemonError::Operation(format!("access watcher: {error}"))
+                })?;
+            services.stop = Some(stop);
+            services.watcher = Some(watcher);
+        }
+        Ok(services)
+    }
+}
+
 /// Client helper for one owner admin request.
 ///
 /// # Errors

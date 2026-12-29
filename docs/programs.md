@@ -80,7 +80,9 @@ relay, and remote listener policy. Signing commands unlock a
 passphrase-protected keystore; the node receives only public keys and signed
 records. Every release package installs it beside `netd`. See
 [cli-reference.md](cli-reference.md#quantlinks-access) for commands and
-[access-protocol.md](access-protocol.md) for the protocol.
+[access-protocol.md](access-protocol.md) for the protocol. The
+[operator guide](operator-guide.md#connect-third-party-applications) walks
+through setup.
 
 ## Dedicated role binaries
 

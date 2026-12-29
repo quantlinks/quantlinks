@@ -379,3 +379,59 @@ fn local_clients_stream_and_survive_restart() {
         node.boot();
     }
 }
+
+#[test]
+fn installing_an_owner_key_starts_access_without_a_restart() {
+    let mut node = Node::start();
+    node.kill();
+    drop(fs::remove_file(node.dir.join("netd-session.json")));
+    fs::remove_dir_all(node.dir.join("access")).unwrap();
+    node.child = Some(
+        Command::new(env!("CARGO_BIN_EXE_netd"))
+            .arg("--state-dir")
+            .arg(&node.dir)
+            .args(["--no-host-network", "--role", "desktop"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for("netd", || {
+        node.dir.join("netd-session.json").exists().then_some(())
+    });
+    assert!(node.try_admin(AdminRequest::Info).is_err());
+    assert!(!node.dir.join("access").exists());
+
+    node_daemon::initialize_owner_public(&node.dir, &node.owner.public_key()).unwrap();
+    let AdminResponse::Info { owner, service, .. } =
+        wait_for("access", || node.try_admin(AdminRequest::Info).ok())
+    else {
+        panic!("no access info");
+    };
+    assert_eq!(owner, node.owner.public_key());
+    // A client that hangs up before it is accepted must not end a listener.
+    #[cfg(unix)]
+    for socket in [
+        node.dir.join("netd-desktop.sock"),
+        node.dir.join("netd-access-admin.sock"),
+        node.dir.join("netd-access-pairing.sock"),
+        node.control(),
+    ] {
+        for _ in 0..20 {
+            drop(std::os::unix::net::UnixStream::connect(&socket).unwrap());
+        }
+    }
+    node.service = service;
+    let app = node.app(vec![rule(
+        IntegrationCapability::NetworkObserve,
+        ResourceKind::Node,
+    )]);
+    assert_eq!(
+        node.client(&app)
+            .list_resources(ResourceKind::Node)
+            .unwrap()
+            .len(),
+        1
+    );
+}

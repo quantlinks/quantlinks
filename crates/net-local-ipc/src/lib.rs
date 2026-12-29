@@ -24,7 +24,12 @@ use core::fmt;
 use core::time::Duration;
 use std::io::{Read, Write};
 
-use interprocess::local_socket::{ListenerOptions, Name, Stream, prelude::*};
+#[cfg(not(all(
+    unix,
+    not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+)))]
+use interprocess::local_socket::ListenerOptions;
+use interprocess::local_socket::{Name, Stream, prelude::*};
 use serde::{Deserialize, Serialize};
 
 /// Maximum accepted local IPC request/response line bytes. Sized to carry a
@@ -332,14 +337,36 @@ fn remove_stale_unix_socket(path: &str) -> Result<(), LocalIpcError> {
     }
 }
 
-/// Serializes Unix socket binds that temporarily change the process umask.
+/// Binds an owner-only Unix listener where `fchmod` cannot set the mode.
+///
+/// A bound socket refuses connections until it listens, so restricting it in
+/// between leaves no window. Changing the process umask instead would strip
+/// permissions from files other threads create at the same moment. `rustix`
+/// accepts every path length that interprocess does.
 #[cfg(all(
     unix,
     not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
 ))]
-fn unix_bind_lock() -> &'static std::sync::Mutex<()> {
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    &LOCK
+fn bind_owner_only(path: &str) -> rustix::io::Result<std::os::unix::net::UnixListener> {
+    use rustix::fs::{AtFlags, CWD, Mode, chmodat};
+    use rustix::net::{AddressFamily, SocketAddrUnix, SocketType, bind, listen, socket};
+
+    // The kernel caps the backlog at its own maximum.
+    const BACKLOG: i32 = 128;
+
+    let address = SocketAddrUnix::new(path)?;
+    let fd = socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    rustix::io::fcntl_setfd(&fd, rustix::io::FdFlags::CLOEXEC)?;
+    bind(&fd, &address)?;
+    let owner = Mode::RUSR | Mode::WUSR;
+    let listening =
+        chmodat(CWD, path, owner, AtFlags::SYMLINK_NOFOLLOW).and_then(|()| listen(&fd, BACKLOG));
+    if let Err(error) = listening {
+        // The bind error is the one that matters; a leftover socket is stale.
+        drop(std::fs::remove_file(path));
+        return Err(error);
+    }
+    Ok(fd.into())
 }
 
 /// User-scoped local listener using Unix domain sockets or Named Pipes.
@@ -348,6 +375,30 @@ pub struct LocalListener {
     inner: interprocess::local_socket::Listener,
     /// Endpoint bound by this listener.
     endpoint: LocalEndpoint,
+    /// Removes the socket path that interprocess does not track.
+    #[cfg(all(
+        unix,
+        not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+    ))]
+    _path: SocketPath,
+}
+
+/// Removes a socket path on drop.
+#[cfg(all(
+    unix,
+    not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+))]
+struct SocketPath(String);
+
+#[cfg(all(
+    unix,
+    not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+))]
+impl Drop for SocketPath {
+    fn drop(&mut self) {
+        // A path already gone needs no cleanup, as with interprocess.
+        drop(std::fs::remove_file(&self.0));
+    }
 }
 
 impl fmt::Debug for LocalListener {
@@ -369,54 +420,53 @@ impl LocalListener {
     ///
     /// Returns [`LocalIpcError::Io`] for bind/permission failures.
     pub fn bind(endpoint: LocalEndpoint) -> Result<Self, LocalIpcError> {
-        let name = endpoint.socket_name()?;
-        #[cfg(unix)]
-        remove_stale_unix_socket(endpoint.name())?;
-        let base_options = ListenerOptions::new().name(name);
-        #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
-        let options = {
-            use interprocess::os::unix::local_socket::ListenerOptionsExt;
-            base_options.mode(0o600)
-        };
-        #[cfg(windows)]
-        let options = {
-            use interprocess::os::windows::local_socket::ListenerOptionsExt;
-            use interprocess::os::windows::security_descriptor::SecurityDescriptor;
-            use widestring::U16CString;
-            let wide = U16CString::from_str(WINDOWS_USER_SDDL)
-                .map_err(|error| LocalIpcError::Io(error.to_string()))?;
-            let descriptor = SecurityDescriptor::deserialize(wide.as_ucstr())
-                .map_err(|error| LocalIpcError::Io(error.to_string()))?;
-            base_options.security_descriptor(descriptor)
-        };
-        #[cfg(all(
-            unix,
-            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
-        ))]
-        let options = base_options;
-        #[cfg(all(
-            unix,
-            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
-        ))]
-        let bind_guard = unix_bind_lock()
-            .lock()
-            .map_err(|_| LocalIpcError::Io(String::from("socket bind lock poisoned")))?;
-        #[cfg(all(
-            unix,
-            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
-        ))]
-        let previous_umask = nix::sys::stat::umask(nix::sys::stat::Mode::from_bits_truncate(0o177));
-        let bind_result = options.create_sync();
         #[cfg(all(
             unix,
             not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
         ))]
         {
-            let _restored = nix::sys::stat::umask(previous_umask);
-            drop(bind_guard);
+            let _name = endpoint.socket_name()?;
+            remove_stale_unix_socket(endpoint.name())?;
+            let listener = bind_owner_only(endpoint.name())
+                .map_err(|error| LocalIpcError::Io(std::io::Error::from(error).to_string()))?;
+            let inner = interprocess::os::unix::uds_local_socket::Listener::from(listener).into();
+            let path = SocketPath(endpoint.name().to_owned());
+            Ok(Self {
+                inner,
+                endpoint,
+                _path: path,
+            })
         }
-        let inner = bind_result.map_err(|error| LocalIpcError::Io(error.to_string()))?;
-        Ok(Self { inner, endpoint })
+        #[cfg(not(all(
+            unix,
+            not(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))
+        )))]
+        {
+            let name = endpoint.socket_name()?;
+            #[cfg(unix)]
+            remove_stale_unix_socket(endpoint.name())?;
+            let base_options = ListenerOptions::new().name(name);
+            #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "openbsd"))]
+            let options = {
+                use interprocess::os::unix::local_socket::ListenerOptionsExt;
+                base_options.mode(0o600)
+            };
+            #[cfg(windows)]
+            let options = {
+                use interprocess::os::windows::local_socket::ListenerOptionsExt;
+                use interprocess::os::windows::security_descriptor::SecurityDescriptor;
+                use widestring::U16CString;
+                let wide = U16CString::from_str(WINDOWS_USER_SDDL)
+                    .map_err(|error| LocalIpcError::Io(error.to_string()))?;
+                let descriptor = SecurityDescriptor::deserialize(wide.as_ucstr())
+                    .map_err(|error| LocalIpcError::Io(error.to_string()))?;
+                base_options.security_descriptor(descriptor)
+            };
+            let inner = options
+                .create_sync()
+                .map_err(|error| LocalIpcError::Io(error.to_string()))?;
+            Ok(Self { inner, endpoint })
+        }
     }
 
     /// Returns the bound endpoint.
@@ -502,15 +552,20 @@ impl LocalConnection {
     ///
     /// Returns [`LocalIpcError::Io`] when a supported timeout cannot be applied.
     pub fn set_io_timeouts(&self, timeout: Duration) -> Result<(), LocalIpcError> {
-        match self.stream.set_recv_timeout(Some(timeout)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {}
-            Err(error) => return Err(LocalIpcError::Io(error.to_string())),
-        }
-        match self.stream.set_send_timeout(Some(timeout)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {}
-            Err(error) => return Err(LocalIpcError::Io(error.to_string())),
+        for outcome in [
+            self.stream.set_recv_timeout(Some(timeout)),
+            self.stream.set_send_timeout(Some(timeout)),
+        ] {
+            match outcome {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::Unsupported => {}
+                // macOS refuses socket options once the peer has hung up. Such
+                // a socket cannot block, and it must not stop the listener.
+                Err(error)
+                    if cfg!(target_vendor = "apple")
+                        && error.kind() == std::io::ErrorKind::InvalidInput => {}
+                Err(error) => return Err(LocalIpcError::Io(error.to_string())),
+            }
         }
         Ok(())
     }

@@ -556,6 +556,16 @@ impl ResourceStore {
         Ok(snapshot)
     }
 
+    /// Forgets an observation-only resource, such as a route that went away.
+    /// Resources with managed or secret fields carry revisions and are kept.
+    pub fn retire(&mut self, id: &ResourceId) {
+        self.resources.retain(|held, record| {
+            held != id.as_str()
+                || !record.schema.managed_fields.is_empty()
+                || !record.schema.secret_fields.is_empty()
+        });
+    }
+
     /// Updates observed state without advancing desired revision or producing
     /// a user-visible change event. Observation is a coalesced projection.
     pub fn observe(&mut self, id: &ResourceId, observed: BTreeMap<String, Value>) {

@@ -2993,6 +2993,7 @@ version = "1.4.1"
 dependencies = [
  "interprocess",
  "nix",
+ "rustix",
  "serde",
  "serde_json",
  "widestring",

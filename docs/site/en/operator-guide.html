@@ -173,6 +173,79 @@
   <span class="tok-flag">--expected-generation</span> <span class="tok-number">0</span> <span class="tok-flag">--patch</span> desired.toml <span class="tok-flag">--confirm</span>
 </code></pre></div>
 <p>Policy bundles are signed, restrict-only, and named by constraint class (never by country). Supply repeatable <code>--policy-bundle PATH</code> to <code>netd</code> or role binaries; files are bounded/verified and fail closed. Field/E0 operation requires a signed spectrum policy with non-zero allowed duty cycle. See <a href="configuration-guide.html">configuration-guide.md</a>, <a href="settings-reference.html">settings-reference.md</a>, and <a href="policy.html">policy.md</a>.</p>
+<h2 id="connect-third-party-applications">Connect third-party applications</h2>
+<p>Third-party access is off until you install an owner key. <code>netd</code> starts serving access as soon as the key appears, so no restart is needed. Commands are listed in the <a href="cli-reference.html#quantlinks-access">CLI reference</a> and behavior in the <a href="access-protocol.html">access protocol</a>.</p>
+<h3 id="use-the-desktop-app">Use the desktop app</h3>
+<p>In <strong>Settings</strong>, find <strong>Owner approval and services</strong>.</p>
+<ol>
+<li>Choose a passphrase and select <strong>Turn on app access</strong>.</li>
+<li>In the other application, start local pairing and pick the node folder shown in the panel. Then select <strong>Refresh status</strong>.</li>
+<li>Enter the grant rules, or paste the <code>--grant</code> options the application shows. Review every rule. Confirm that both sides show the same pairing code and approve.</li>
+</ol>
+<p>The same panel lists and revokes grants, creates remote invitations, and controls what applications may request. Invitations and service records are saved as files in your Downloads folder. <strong>Approval requests</strong> shows requests that need your signature, and the identity panel below it enrolls devices.</p>
+<h3 id="use-the-cli-on-your-own-computer">Use the CLI on your own computer</h3>
+<p>Store the passphrase in a file only you can read. The examples abbreviate the command.</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-property">STATE</span><span class="tok-operator">=</span><span class="tok-string">&quot;$HOME/.local/share/quantlinks&quot;</span>
+<span class="tok-command">qa</span><span class="tok-punctuation">(</span><span class="tok-punctuation">)</span> <span class="tok-punctuation">{</span> <span class="tok-command">quantlinks-access</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> <span class="tok-string">&quot;$@&quot;</span><span class="tok-operator">;</span> <span class="tok-punctuation">}</span>
+<span class="tok-command">qs</span><span class="tok-punctuation">(</span><span class="tok-punctuation">)</span> <span class="tok-punctuation">{</span> <span class="tok-command">qa</span> <span class="tok-string">&quot;$@&quot;</span> <span class="tok-flag">--passphrase-file</span> <span class="tok-string">&quot;$HOME/quantlinks.pass&quot;</span><span class="tok-operator">;</span> <span class="tok-punctuation">}</span>
+
+<span class="tok-command">qs</span> init
+<span class="tok-command">qa</span> pending             <span class="tok-comment"># shows id, label, and the pairing code in sas</span>
+<span class="tok-command">qs</span> approve PENDING_ID <span class="tok-flag">--grant</span> object-list:mailbox:inbox \
+  <span class="tok-flag">--grant</span> object-transfer:mailbox:inbox <span class="tok-flag">--grant</span> object-send:mailbox \
+  <span class="tok-flag">--grant</span> directory-resolve:mailbox <span class="tok-flag">--days</span> <span class="tok-number">30</span>
+</code></pre></div>
+<p>The desktop app keeps its node in <code>~/.local/share/quantlinks</code> on Linux, <code>~/Library/Application Support/quantlinks</code> on macOS, and <code>%LOCALAPPDATA%\quantlinks</code> on Windows. Local pairing works only for an application running as the same user as <code>netd</code>. On macOS the command is inside the app bundle at <code>Contents/MacOS/quantlinks-access</code>.</p>
+<h3 id="pair-over-the-network">Pair over the network</h3>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">qs</span> remote-enable 0.0.0.0:7443
+<span class="tok-command">qs</span> invite quic://node.example:7443 <span class="tok-flag">--out</span> invitation.json
+</code></pre></div>
+<p>Allow that UDP port through the firewall. The invitation must name the address clients dial. It works once and expires within an hour. Unused invitations are forgotten when <code>netd</code> restarts. After the application uses the invitation you have five minutes to approve the pairing. The listener setting survives restarts, and <code>remote-disable</code> turns it off.</p>
+<h3 id="run-a-headless-or-system-node">Run a headless or system node</h3>
+<p>A system service runs under its own account, so applications pair with it over the network. Keep the owner key on your own device. Run the commands on the node as the service account, for example with <code>sudo -u quantlinks</code> and <code>/var/lib/quantlinks</code> on Linux.</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-comment"># On your device</span>
+<span class="tok-command">quantlinks-access</span> offline-init owner.pub <span class="tok-flag">--owner-dir</span> ~/ql-owner <span class="tok-flag">--passphrase-file</span> pass
+<span class="tok-comment"># On the node</span>
+<span class="tok-command">quantlinks-access</span> trust-owner owner.pub <span class="tok-flag">--state-dir</span> /var/lib/quantlinks
+
+<span class="tok-comment"># Repeat these three steps for each signed command</span>
+<span class="tok-command">quantlinks-access</span> admin-export <span class="tok-keyword">export</span> <span class="tok-flag">--state-dir</span> /var/lib/quantlinks      <span class="tok-comment"># node</span>
+<span class="tok-command">quantlinks-access</span> offline-sign <span class="tok-flag">--owner-dir</span> ~/ql-owner <span class="tok-flag">--export</span> <span class="tok-keyword">export</span> \
+  <span class="tok-flag">--bundle</span> bundle <span class="tok-flag">--</span> remote-enable 0.0.0.0:7443 <span class="tok-flag">--passphrase-file</span> pass    <span class="tok-comment"># device</span>
+<span class="tok-command">quantlinks-access</span> admin-submit bundle <span class="tok-flag">--state-dir</span> /var/lib/quantlinks      <span class="tok-comment"># node</span>
+</code></pre></div>
+<p><code>offline-sign</code> also prints read-only listings such as <code>pending</code> and <code>grants</code> from the export. Pass <code>--out</code> when signing <code>invite</code> offline. To publish a directory, create the identity with <code>--mailbox NAME --host ENDPOINT</code> and sign <code>publish-directory NAME FILE</code> offline. <code>enroll-service</code> has to run on the node.</p>
+<h3 id="receive-end-to-end-encrypted-files">Receive end-to-end encrypted files</h3>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-property">ME</span><span class="tok-operator">=</span><span class="tok-string">&quot;--home $HOME/ql-identity --passphrase-file $HOME/identity.pass&quot;</span>
+<span class="tok-command">quantlinks-access</span> <span class="tok-flag">--state-dir</span> <span class="tok-string">&quot;$STATE&quot;</span> identity-init desktop <span class="tok-flag">--mailbox</span> inbox <span class="tok-variable">$ME</span>
+<span class="tok-command">quantlinks-access</span> device-enroll request.json <span class="tok-flag">--fingerprint</span> SHOWN_ON_DEVICE <span class="tok-variable">$ME</span>
+<span class="tok-command">qa</span> identity-publish <span class="tok-flag">--home</span> <span class="tok-string">&quot;$HOME/ql-identity&quot;</span> \
+  <span class="tok-flag">--owner-passphrase-file</span> <span class="tok-string">&quot;$HOME/quantlinks.pass&quot;</span>
+</code></pre></div>
+<p><code>quantlinks-access identity-show --home &quot;$HOME/ql-identity&quot;</code> prints the identity that other people send to. Directories last 30 days by default. Renew one with <code>identity-publish --days 30</code> and your identity passphrase. Grant a receiving application <code>object-list</code>, <code>object-transfer</code>, and <code>directory-resolve</code> on the mailbox, plus <code>directory-resolve</code> on the identity.</p>
+<p><code>enroll-service NAME --out service.json</code> creates a mailbox whose content the node itself can read. Use a different name from any personal mailbox.</p>
+<h3 id="deliver-between-nodes">Deliver between nodes</h3>
+<p><code>qa delivery</code> prints this node&#39;s <code>endpoint</code>. On each node, name the other in <code>config.toml</code> and restart <code>netd</code>:</p>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">toml</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-toml"><span class="tok-punctuation">[</span><span class="tok-property">messaging</span><span class="tok-punctuation">]</span>
+<span class="tok-property">udp_bind</span> <span class="tok-operator">=</span> <span class="tok-string">&quot;0.0.0.0:9478&quot;</span>
+<span class="tok-property">udp_peers</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;192.0.2.20:9478&quot;</span><span class="tok-punctuation">]</span>
+<span class="tok-property">udp_peer_ids</span> <span class="tok-operator">=</span> <span class="tok-punctuation">[</span><span class="tok-string">&quot;0123456789abcdef0123456789abcdef&quot;</span><span class="tok-punctuation">]</span>
+</code></pre></div>
+<p>Senders on other nodes look people up by identity. The node accepts files for hosted identities and enrolled services, and <code>ingress-set</code> opens others.</p>
+<h3 id="let-applications-ask-and-connect">Let applications ask and connect</h3>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">echo</span> <span class="tok-string">&#39;{&quot;grant_requests&quot;: true}&#39;</span> <span class="tok-operator">&gt;</span> presence.json
+<span class="tok-command">qs</span> presence-set presence.json
+<span class="tok-command">echo</span> <span class="tok-string">&#39;{&quot;endpoints&quot;: [{&quot;service_id&quot;: &quot;chat&quot;, &quot;host&quot;: &quot;CLIENT_ID&quot;,</span>
+  <span class="tok-string">&quot;kind&quot;</span>: <span class="tok-string">&quot;messages&quot;</span>, <span class="tok-string">&quot;shared&quot;</span>: true<span class="tok-punctuation">}</span><span class="tok-punctuation">]</span>, <span class="tok-string">&quot;peers&quot;</span>: <span class="tok-punctuation">[</span><span class="tok-string">&quot;PEER_ENDPOINT&quot;</span><span class="tok-punctuation">]</span><span class="tok-punctuation">}</span><span class="tok-string">&#39; &gt; relay.json</span>
+<span class="tok-command">qs</span> relay-set relay.json
+</code></pre></div>
+<p>Requesting new access also needs the rule <code>access-request:node:node</code>. Answer with <code>pending-operations</code>, then <code>approve-operation</code> or <code>deny-operation</code>. Both commands replace the whole policy they set.</p>
+<h3 id="remove-access">Remove access</h3>
+<div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">qa</span> grants
+<span class="tok-command">qs</span> revoke GRANT_ID
+<span class="tok-command">qs</span> revoke-client CLIENT_ID
+</code></pre></div>
+<p>An approved request for new access adds a grant and leaves the earlier one valid until you revoke it.</p>
 <h2 id="update-server-and-client-workflow">Update server and client workflow</h2>
 <p><code>net-release</code> produces CycloneDX SBOMs, unsigned manifests, canonical signing bytes, and verifies signed manifests with ML-DSA-87 + LMS/XMSS. Private signing keys stay offline/HSM; CI never receives them.</p>
 <div class="code-block"><div class="code-toolbar"><span class="code-language">sh</span><button type="button" class="copy-button" data-copy-button aria-label="Copy"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m0 16H8V7h11z"/></svg><span class="copy-label">Copy</span></button></div><pre tabindex="0"><code class="language-sh"><span class="tok-command">net-release</span> sbom <span class="tok-flag">--output</span> dist/sbom.cdx.json
@@ -250,6 +323,15 @@
 <li><a class="toc-link toc-link-sub" href="#state-directory-layout">State directory layout</a></li>
 <li><a class="toc-link toc-link-sub" href="#dedicated-role-entrypoints">Dedicated role entrypoints</a></li>
 <li><a class="toc-link" href="#configuration-and-policy">Configuration and policy</a></li>
+<li><a class="toc-link" href="#connect-third-party-applications">Connect third-party applications</a></li>
+<li><a class="toc-link toc-link-sub" href="#use-the-desktop-app">Use the desktop app</a></li>
+<li><a class="toc-link toc-link-sub" href="#use-the-cli-on-your-own-computer">Use the CLI on your own computer</a></li>
+<li><a class="toc-link toc-link-sub" href="#pair-over-the-network">Pair over the network</a></li>
+<li><a class="toc-link toc-link-sub" href="#run-a-headless-or-system-node">Run a headless or system node</a></li>
+<li><a class="toc-link toc-link-sub" href="#receive-end-to-end-encrypted-files">Receive end-to-end encrypted files</a></li>
+<li><a class="toc-link toc-link-sub" href="#deliver-between-nodes">Deliver between nodes</a></li>
+<li><a class="toc-link toc-link-sub" href="#let-applications-ask-and-connect">Let applications ask and connect</a></li>
+<li><a class="toc-link toc-link-sub" href="#remove-access">Remove access</a></li>
 <li><a class="toc-link" href="#update-server-and-client-workflow">Update server and client workflow</a></li>
 <li><a class="toc-link toc-link-sub" href="#daemon-update-control-plane">Daemon update control plane</a></li>
 <li><a class="toc-link" href="#telemetry-and-support-bundles">Telemetry and support bundles</a></li>

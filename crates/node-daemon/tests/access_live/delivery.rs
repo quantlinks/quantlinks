@@ -135,6 +135,19 @@ fn objects_cross_a_lossy_path_through_restarts() {
     linked(&alpha);
     linked(&beta);
 
+    // Delivery travels over mesh-link sessions, so observers see them as routes.
+    let observer = alpha.app(vec![
+        rule(IntegrationCapability::PathRead, ResourceKind::Path),
+        rule(IntegrationCapability::NetworkObserve, ResourceKind::Link),
+    ]);
+    let mut watching = alpha.client(&observer);
+    for (kind, prefix) in [(ResourceKind::Path, "path"), (ResourceKind::Link, "link")] {
+        let routes = watching.list_resources(kind).unwrap();
+        assert_eq!(routes.len(), 1);
+        assert_eq!(routes[0].id.as_str(), format!("{prefix}:{beta_id}"));
+        assert_eq!(routes[0].observed["carrier"], "mesh-link");
+    }
+
     let sender = alpha.app(mailbox_rules("home"));
     let receiver = beta.app(mailbox_rules("home"));
     let device = EncryptionKeyPair::generate().unwrap();
