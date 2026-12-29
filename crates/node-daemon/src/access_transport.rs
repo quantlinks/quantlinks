@@ -35,9 +35,31 @@ fn error_code(error: &AccessError) -> net_access::ErrorCode {
     net_access::ErrorCode::from(error)
 }
 
+fn reply(result: Result<AdminResponse, AccessError>) -> AdminResponse {
+    result.unwrap_or_else(|error| AdminResponse::Error {
+        code: error_code(&error),
+        message: error.to_string(),
+    })
+}
+
 fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminResponse {
     let now = now_secs();
     match request {
+        AdminRequest::SubmitCommand { command } => reply(runtime.apply_command(&command).map(
+            |sequence| AdminResponse::Accepted {
+                detail: format!("applied command {sequence}"),
+            },
+        )),
+        AdminRequest::Settings => reply(runtime.with_service(|service| {
+            Ok(AdminResponse::Settings {
+                settings: service.settings(),
+            })
+        })),
+        AdminRequest::DeliveryReport => reply(runtime.with_service(|service| {
+            Ok(AdminResponse::DeliveryReport {
+                report: service.delivery_report(),
+            })
+        })),
         AdminRequest::Info => match runtime.service_key() {
             Ok(service) => AdminResponse::Info {
                 owner: runtime.owner().clone(),

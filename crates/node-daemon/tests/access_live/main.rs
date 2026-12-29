@@ -4,6 +4,7 @@
 
 #![cfg(unix)]
 #![allow(
+    clippy::manual_is_multiple_of,
     clippy::arithmetic_side_effects,
     clippy::as_conversions,
     clippy::assert_is_empty,
@@ -63,6 +64,7 @@
     reason = "integration tests use concise fixtures and assertions"
 )]
 
+mod delivery;
 mod objects;
 mod store;
 
@@ -227,6 +229,25 @@ impl Node {
                 .then_some(())
                 .filter(|()| node_daemon::admin_call(&self.dir, &AdminRequest::Info).is_ok())
         });
+    }
+
+    fn settings(&self) -> net_access::command::NodeSettings {
+        match self.admin(AdminRequest::Settings) {
+            AdminResponse::Settings { settings } => settings,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn command(&self, action: net_access::command::OwnerCommand) {
+        let command = net_access::command::SignedCommand::create(
+            &self.owner,
+            &self.service,
+            self.settings().sequence + 1,
+            unix_now() + 600,
+            action,
+        )
+        .unwrap();
+        self.admin(AdminRequest::SubmitCommand { command });
     }
 
     fn kill(&mut self) {

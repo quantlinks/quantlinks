@@ -18,9 +18,9 @@ use net_access::local::LocalHandoffServer;
 use net_access::remote::{RemoteAccessServer, RemotePairingHandler};
 use net_access::{
     AccessError, AccessService, ChangeOutcome, ChangeRequest, Grant, GrantId, KeyPair,
-    ObjectDocument, PairingApproval, PairingInvitation, PairingRegistry, PairingRequest,
-    PendingPairing, PublicKey, ResourceId, ResourceKind, ResourceProvider, ResourceSchema,
-    ResourceSnapshot, ResourceStore, RevocationEpoch, WatchResult,
+    PairingApproval, PairingInvitation, PairingRegistry, PairingRequest, PendingPairing, PublicKey,
+    ResourceId, ResourceKind, ResourceProvider, ResourceSchema, ResourceSnapshot, ResourceStore,
+    RevocationEpoch, WatchResult,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -589,7 +589,7 @@ impl ResourceProvider for DaemonResourceProvider {
         Ok(outcome)
     }
 
-    fn set_secret(
+    fn store_write_only(
         &mut self,
         id: &ResourceId,
         field: &str,
@@ -603,7 +603,7 @@ impl ResourceProvider for DaemonResourceProvider {
         if inner.store.snapshot(id).is_none() {
             return Err(AccessError::Invalid("unknown resource".into()));
         }
-        let length = inner.store.set_secret(id, field, value.clone())?;
+        let length = inner.store.store_write_only(id, field, value.clone())?;
         inner
             .secrets
             .insert((id.as_str().to_owned(), field.to_owned()), value);
@@ -651,7 +651,6 @@ struct RuntimeMeta {
 /// Durable owner-side access authority and integration service runtime.
 pub struct AccessRuntime {
     access_dir: PathBuf,
-    state: DaemonState,
     owner: PublicKey,
     service: Arc<Mutex<AccessService>>,
     meta: Mutex<RuntimeMeta>,
@@ -764,10 +763,15 @@ impl AccessRuntime {
             DaemonResourceProvider::open(state.clone(), &access_dir, service.resource_records())?;
         let mut service = service.with_resource_provider(Box::new(provider));
         service.reconcile_intent()?;
+        let endpoint = state.mesh_local_endpoint().ok().flatten();
+        let (port, resources, radio) = state.access_delivery_parts();
+        service.set_route_limit(
+            endpoint.map(|endpoint| endpoint.to_string()),
+            crate::access_delivery::route_limit(Arc::clone(&port), radio),
+        );
         let runtime = Arc::new_cyclic(|this| Self {
             this: alloc::sync::Weak::clone(this),
             access_dir,
-            state,
             owner,
             service: Arc::new(Mutex::new(service)),
             meta: Mutex::new(RuntimeMeta {
@@ -789,82 +793,57 @@ impl AccessRuntime {
                 &format!("{dropped} v1 objects retired"),
             )?;
         }
-        runtime.start_background();
+        runtime.start_background(port, resources);
         Ok(runtime)
     }
 
-    fn start_background(self: &Arc<Self>) {
+    fn start_background(
+        self: &Arc<Self>,
+        port: Arc<crate::mesh_link::AccessPort>,
+        resources: Arc<Mutex<crate::resource::ResourceRuntime>>,
+    ) {
         let weak = Arc::downgrade(self);
+        let mut delivery = crate::access_delivery::Delivery::new(port, resources, &self.service);
         let _spawned = std::thread::Builder::new()
             .name(String::from("ql-access-delivery"))
             .spawn(move || {
-                let mut queued: BTreeMap<(String, Vec<u8>), u64> = BTreeMap::new();
                 let mut collected = now_secs();
                 loop {
+                    delivery.step();
                     let Some(runtime) = weak.upgrade() else {
                         break;
                     };
                     let now = now_secs();
-                    queued.retain(|_, expiry| now < *expiry);
                     if now >= collected.saturating_add(GC_INTERVAL_SECS) {
                         collected = now;
                         if let Ok(mut service) = runtime.service.lock() {
                             drop(service.collect_garbage(now));
                         }
                     }
-                    let outbound = runtime
-                        .service
-                        .lock()
-                        .map_or_else(|_| Vec::new(), |service| service.outbox().to_vec());
-                    for entry in outbound {
-                        if now >= entry.expires_at {
-                            continue;
-                        }
-                        let key = (
-                            entry.destination.clone(),
-                            entry.object_id.as_bytes().to_vec(),
-                        );
-                        if queued.contains_key(&key) {
-                            continue;
-                        }
-                        let source = runtime
-                            .service
-                            .lock()
-                            .ok()
-                            .and_then(|service| service.objects().source(&entry.object_id));
-                        let Some(Ok(payload)) = source.map(|source| source.bytes()) else {
-                            continue;
-                        };
-                        if runtime
-                            .state
-                            .access_queue_resource(&entry.destination, payload)
-                            .is_ok()
-                        {
-                            queued.insert(key, entry.expires_at);
-                        }
-                    }
-                    let completed = runtime
-                        .state
-                        .access_take_completed_payloads()
-                        .unwrap_or_default();
-                    for payload in completed {
-                        let Ok(object) = ObjectDocument::decode(&payload) else {
-                            continue;
-                        };
-                        drop(
-                            runtime
-                                .service
-                                .lock()
-                                .map_err(|_| {
-                                    AccessError::Crypto("access service lock poisoned".into())
-                                })
-                                .and_then(|mut service| service.receive_object(object, now)),
-                        );
-                    }
-                    drop(runtime);
-                    std::thread::sleep(std::time::Duration::from_millis(150));
                 }
             });
+    }
+
+    /// Runs `action` against the access service while holding its lock.
+    pub fn with_service<T>(
+        &self,
+        action: impl FnOnce(&mut AccessService) -> Result<T, AccessError>,
+    ) -> Result<T, AccessError> {
+        let mut service = self
+            .service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
+        action(&mut service)
+    }
+
+    /// Applies an owner-signed command and records it in the audit log.
+    pub fn apply_command(
+        &self,
+        command: &net_access::command::SignedCommand,
+    ) -> Result<u64, AccessError> {
+        let sequence = self.with_service(|service| service.apply_command(command, now_secs()))?;
+        self.audit("command.apply", "node", "success", &sequence.to_string())?;
+        Ok(sequence)
     }
 
     /// Returns the shared protocol service.

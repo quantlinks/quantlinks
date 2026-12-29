@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Shared fixtures for in-process access service tests.
 #![allow(
+    clippy::manual_is_multiple_of,
     clippy::arithmetic_side_effects,
     clippy::as_conversions,
     clippy::assert_is_empty,
@@ -61,6 +62,7 @@
     reason = "integration tests use concise fixtures and assertions"
 )]
 
+mod delivery;
 mod foundations;
 
 use std::collections::{BTreeMap, BTreeSet};

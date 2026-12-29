@@ -474,6 +474,7 @@ impl AccessService {
         let expired = self.objects.collectable(now);
         let removed = self.transact(|service| {
             service.outbox.retain(|entry| now < entry.expires_at);
+            service.prune_delivered(now)?;
             service.prune_transfers(now);
             Ok(service.objects.remove(&expired))
         })?;

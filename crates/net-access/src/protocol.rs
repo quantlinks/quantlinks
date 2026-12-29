@@ -27,11 +27,15 @@ use crate::transfer::{ObjectStore, ObjectSummary, OutboundObject, TransferTicket
 pub const PROTOCOL_VERSION: u16 = 2;
 /// Streaming upload over a data channel, with resume.
 pub const CAP_STREAMING_UPLOAD: &str = "streaming-upload";
+/// Reliable cross-node delivery and delivery status queries.
+pub const CAP_DELIVERY: &str = "delivery";
 /// Every optional protocol capability this build supports.
-pub const CAPABILITIES: &[&str] = &[CAP_STREAMING_UPLOAD];
+pub const CAPABILITIES: &[&str] = &[CAP_DELIVERY, CAP_STREAMING_UPLOAD];
 const MAX_OFFERED_CAPABILITIES: usize = 64;
 
+mod ingress;
 mod persist;
+pub use ingress::{DeliveryRecord, DeliveryReport, RouteLimit};
 mod transfers;
 pub use persist::{ChangeIntent, LegacyState, OutboxEntry, QuotaRecord};
 /// Maximum encoded control frame. Bulk bytes never use this protocol.
@@ -278,6 +282,13 @@ pub enum Request {
         /// Number of sealed bytes.
         length: u64,
     },
+    /// Reports progress of an object queued for another node.
+    DeliveryStatus {
+        /// Destination given when sending.
+        destination: String,
+        /// Object that was sent.
+        object_id: ObjectId,
+    },
     /// Close the session without revoking its durable grant.
     Close,
 }
@@ -304,7 +315,8 @@ pub enum Response {
         outcome: ChangeOutcome,
     },
     /// Secret write metadata.
-    SecretSet {
+    #[serde(rename = "secret-set")]
+    WriteOnlySet {
         /// Non-secret length acknowledgement.
         length: usize,
     },
@@ -365,6 +377,11 @@ pub enum Response {
         /// Authorized, signed ticket.
         ticket: TransferTicket,
     },
+    /// Cross-node delivery progress.
+    DeliveryStatus {
+        /// Progress.
+        status: crate::delivery::DeliveryStatus,
+    },
     /// Session closed.
     Closed,
     /// Request was refused. Messages carry a closed category only.
@@ -380,6 +397,7 @@ impl Request {
     pub const fn required_capability(&self) -> Option<&'static str> {
         match self {
             Self::RequestWrite { .. } => Some(CAP_STREAMING_UPLOAD),
+            Self::DeliveryStatus { .. } => Some(CAP_DELIVERY),
             _ => None,
         }
     }
@@ -618,6 +636,7 @@ pub struct AccessService {
     supported: Vec<String>,
     persist: Option<persist::Persist>,
     extra: persist::Extra,
+    routes: ingress::Routes,
 }
 
 impl AccessService {
@@ -686,6 +705,7 @@ impl AccessService {
             supported: supported_capabilities(),
             persist: None,
             extra: persist::Extra::default(),
+            routes: ingress::Routes::default(),
         })
     }
 
@@ -796,6 +816,7 @@ impl AccessService {
             supported: supported_capabilities(),
             persist: None,
             extra: persist::Extra::default(),
+            routes: ingress::Routes::default(),
         })
     }
 
@@ -1205,7 +1226,7 @@ impl AccessService {
                 resource,
                 field,
                 value,
-            } => self.set_secret(connection, &resource, &field, value, now),
+            } => self.store_write_only(connection, &resource, &field, value, now),
             Request::Watch { kind, after } => self.watch(connection, kind, after, now),
             Request::ListObjects { mailbox } => self.list_objects(connection, &mailbox, now),
             Request::RequestOperationApproval { change } => {
@@ -1252,6 +1273,10 @@ impl AccessService {
                 offset,
                 length,
             } => self.request_read(connection, &object_id, &mailbox, offset, length, now),
+            Request::DeliveryStatus {
+                destination,
+                object_id,
+            } => self.delivery_status(connection, &destination, &object_id, now),
             Request::Close => {
                 self.authority.close_session(&connection.session_id);
                 connection.closed = true;
@@ -1784,7 +1809,7 @@ impl AccessService {
         self.apply_with_intent(connection, change, scope)
     }
 
-    fn set_secret(
+    fn store_write_only(
         &mut self,
         connection: &Connection,
         resource: &ResourceId,
@@ -1806,10 +1831,10 @@ impl AccessService {
             now,
         )?;
         let length = match self.provider.as_mut() {
-            Some(provider) => provider.set_secret(resource, field, value)?,
-            None => self.resources.set_secret(resource, field, value)?,
+            Some(provider) => provider.store_write_only(resource, field, value)?,
+            None => self.resources.store_write_only(resource, field, value)?,
         };
-        Ok(Response::SecretSet { length })
+        Ok(Response::WriteOnlySet { length })
     }
 
     fn watch(

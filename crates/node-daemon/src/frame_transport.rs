@@ -53,6 +53,8 @@ const MAX_FRAME_WIRE_BYTES: usize = 60 * 1024;
 const MAX_WIRE_ID_BYTES: usize = 256;
 /// Maximum inbound frames buffered per poll.
 const MAX_INBOUND_BATCH: usize = 256;
+const UDP_BUFFER_BYTES: usize = 2 * 1024 * 1024;
+const ACTIVE_POLL: Duration = Duration::from_millis(2);
 /// Automatic UDP bind when no explicit address is configured.
 const DEFAULT_UDP_BIND: &str = "0.0.0.0:0";
 /// UDP LAN discovery magic.
@@ -254,6 +256,9 @@ impl FrameTransportRuntime {
         socket.set_nonblocking(true).map_err(|error| {
             DaemonError::Io(format!("messaging UDP nonblocking failed: {error}"))
         })?;
+        let buffers = socket2::SockRef::from(&socket);
+        let _receive = buffers.set_recv_buffer_size(UDP_BUFFER_BYTES);
+        let _send = buffers.set_send_buffer_size(UDP_BUFFER_BYTES.min(1024 * 1024));
         let socket = Some(socket);
         let bound = socket
             .as_ref()
@@ -423,6 +428,11 @@ fn transport_worker(
         .unwrap_or_else(Instant::now);
     let mut pending_frames: BTreeMap<EndpointId, VecDeque<Vec<u8>>> = BTreeMap::new();
     let mut discovered_at: BTreeMap<EndpointId, Instant> = BTreeMap::new();
+    let port = mesh_links
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .access_port();
+    let mut active_until: Option<Instant> = None;
     while !stop.load(Ordering::Relaxed) {
         let mut tx_bytes = 0_u64;
         let mut rx_bytes = 0_u64;
@@ -557,6 +567,43 @@ fn transport_worker(
         }
         let mut tx_delta = 0_u64;
         let mut tx_error_delta = 0_u64;
+        let mut access_delta = 0_u64;
+        if let (Some(socket), Some(identity)) = (&socket, &local_identity)
+            && port.attached()
+        {
+            let addresses: Vec<(EndpointId, SocketAddr)> = peers
+                .iter()
+                .map(|peer| (peer.endpoint, peer.addr))
+                .collect();
+            let known: Vec<EndpointId> = peers
+                .iter()
+                .filter(|peer| peer.can_initiate)
+                .map(|peer| peer.endpoint)
+                .collect();
+            let outbound = port.take_outbound();
+            let mut links = mesh_links
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            let sessions = links.udp_sessions(&addresses);
+            port.publish(sessions, known);
+            let ids: Vec<EndpointId> = addresses.iter().map(|(id, _)| *id).collect();
+            let mut frames = links.udp_maintain(&ids, identity);
+            for (to, payload) in outbound {
+                if let Ok(frame) = links.seal(to, &payload) {
+                    frames.push((to, frame));
+                }
+            }
+            drop(links);
+            for (to, frame) in frames {
+                if let Some(peer) = peers.iter().find(|peer| peer.endpoint == to)
+                    && let Ok(written) = socket.send_to(&frame, peer.addr)
+                {
+                    tx_delta = tx_delta.saturating_add(1);
+                    tx_bytes = tx_bytes.saturating_add(u64::try_from(written).unwrap_or(u64::MAX));
+                    active_until = Instant::now().checked_add(Duration::from_millis(500));
+                }
+            }
+        }
         if let Some(socket) = &socket {
             for peer in &peers {
                 let ready = mesh_links
@@ -751,7 +798,7 @@ fn transport_worker(
         }
         if let Some(socket) = &socket {
             let mut buffer = vec![0_u8; 65_535];
-            while inbound_frames.len() < MAX_INBOUND_BATCH {
+            while inbound_frames.len() < MAX_INBOUND_BATCH && access_delta < 1024 {
                 match socket.recv_from(&mut buffer) {
                     Ok((length, from)) => {
                         rx_bytes =
@@ -778,10 +825,14 @@ fn transport_worker(
                             rejected_delta = rejected_delta.saturating_add(1);
                             continue;
                         };
-                        let event = mesh_links
+                        let outcome = mesh_links
                             .lock()
                             .unwrap_or_else(|poison| poison.into_inner())
-                            .handle_inbound(peer.endpoint, bytes, &identity);
+                            .handle_datagram(peer.endpoint, bytes, &identity);
+                        for reply in &outcome.replies {
+                            let _sent = socket.send_to(reply, peer.addr);
+                        }
+                        let event = outcome.event;
                         match event {
                             Ok(LinkEvent::HandshakeReply { remote, chunks }) => {
                                 if remote == peer.endpoint {
@@ -793,6 +844,16 @@ fn transport_worker(
                             Ok(
                                 LinkEvent::HandshakePending { .. } | LinkEvent::Established { .. },
                             ) => {}
+                            Ok(LinkEvent::Data { remote, payload })
+                                if remote == peer.endpoint
+                                    && net_access::delivery::Envelope::matches(&payload) =>
+                            {
+                                rx_delta = rx_delta.saturating_add(1);
+                                access_delta += 1;
+                                active_until =
+                                    Instant::now().checked_add(Duration::from_millis(500));
+                                port.receive(remote, payload);
+                            }
                             Ok(LinkEvent::Data { remote, payload }) if remote == peer.endpoint => {
                                 match decode_frame_wire(&payload) {
                                     Ok(frame) => {
@@ -1017,6 +1078,8 @@ fn transport_worker(
         let extra = limits.throttle_delay(tx_bytes, rx_bytes, poll_interval);
         let wait = if extra > poll_interval {
             poll_interval.saturating_add(extra)
+        } else if active_until.is_some_and(|until| Instant::now() < until) {
+            poll_interval.min(ACTIVE_POLL)
         } else {
             poll_interval
         };

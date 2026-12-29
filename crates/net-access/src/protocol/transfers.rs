@@ -45,6 +45,21 @@ fn validate_destination(destination: &str) -> Result<(), AccessError> {
     Ok(())
 }
 
+/// Whether a grant covers an object directly or through its mailbox.
+fn covers(
+    grant: &crate::Grant,
+    capability: IntegrationCapability,
+    object_id: &ObjectId,
+    mailbox: &str,
+) -> Result<bool, AccessError> {
+    Ok(grant.allows(
+        capability,
+        ResourceKind::Object,
+        &crate::transfer::object_resource_id(object_id)?,
+    ) || crate::ResourceId::new(mailbox)
+        .is_ok_and(|mailbox| grant.allows(capability, ResourceKind::Mailbox, &mailbox)))
+}
+
 impl AccessService {
     pub(super) fn prune_transfers(&mut self, now: u64) {
         self.transfers
@@ -63,21 +78,22 @@ impl AccessService {
 
     /// Authorizes access to one object. Returns the caller-independent check
     /// shared by control requests and live data channels.
-    fn authorize_object<'a>(
+    pub(super) fn authorize_object<'a>(
         &'a self,
         connection: &Connection,
         capability: IntegrationCapability,
         object_id: &ObjectId,
+        mailbox: &str,
         now: u64,
     ) -> Result<&'a crate::Grant, AccessError> {
-        self.authority.authorize(
-            &connection.session_id,
-            &connection.binding,
-            capability,
-            ResourceKind::Object,
-            &crate::transfer::object_resource_id(object_id)?,
-            now,
-        )
+        let grant = self
+            .authority
+            .grant_for(&connection.session_id, &connection.binding, now)?;
+        if covers(grant, capability, object_id, mailbox)? {
+            Ok(grant)
+        } else {
+            Err(AccessError::Denied)
+        }
     }
 
     fn store_object(
@@ -94,6 +110,9 @@ impl AccessService {
                 .any(|entry| entry.object_id == object.id && entry.destination == destination)
         {
             return Err(AccessError::Invalid("outbox limit reached".into()));
+        }
+        if let Some(destination) = destination {
+            self.check_route(destination, object.layout()?.total_len())?;
         }
         let summary = self.objects.put(object, now)?;
         let queued = destination.map(|destination| super::OutboxEntry {
@@ -123,6 +142,7 @@ impl AccessService {
             connection,
             IntegrationCapability::ObjectSend,
             &object.id,
+            &object.body.recipient.mailbox,
             now,
         )?;
         let summary = self.store_object(object.clone(), Some(destination), now)?;
@@ -196,6 +216,7 @@ impl AccessService {
             connection,
             IntegrationCapability::ObjectTransfer,
             object_id,
+            mailbox,
             now,
         )?;
         let (grant_id, subject) = (grant.id()?, grant.body.subject.clone());
@@ -254,9 +275,13 @@ impl AccessService {
             connection,
             IntegrationCapability::ObjectSend,
             &object_id,
+            &mailbox,
             now,
         )?;
         let (grant_id, subject) = (grant.id()?, grant.body.subject.clone());
+        if let Some(destination) = &destination {
+            self.check_route(destination, length)?;
+        }
         let ticket = TransferTicket::issue(
             &self.server,
             self.boot_epoch,
@@ -347,15 +372,14 @@ impl AccessService {
             TransferPurpose::Read => IntegrationCapability::ObjectTransfer,
             TransferPurpose::Write => IntegrationCapability::ObjectSend,
         };
-        self.authority.authorize_grant(
-            &ticket.grant_id,
-            &ticket.subject,
-            capability,
-            ResourceKind::Object,
-            &crate::transfer::object_resource_id(&ticket.object_id)?,
-            now,
-        )?;
-        Ok(())
+        let grant = self
+            .authority
+            .grant_by_id(&ticket.grant_id, &ticket.subject, now)?;
+        if covers(grant, capability, &ticket.object_id, &ticket.mailbox)? {
+            Ok(())
+        } else {
+            Err(AccessError::Denied)
+        }
     }
 
     pub(crate) fn transfer_source(

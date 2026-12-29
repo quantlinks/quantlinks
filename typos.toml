@@ -9,6 +9,7 @@ extend-exclude = [
   "crates/net-ui/web/locales/es.ftl",
   "docs/i18n/**",
   "docs/site/**",
+  "docs/vectors/access-v2.json",
 ]
 
 [default.extend-identifiers]
@@ -21,3 +22,4 @@ noq = "noq"
 # ECN codepoint names (Ect0/Ect1) and libc msghdr.msg_controllen are intentional.
 ect = "ect"
 controllen = "controllen"
+rto = "rto"

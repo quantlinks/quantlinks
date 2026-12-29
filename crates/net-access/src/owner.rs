@@ -87,6 +87,15 @@ pub enum AdminRequest {
         #[serde(default)]
         binding: Option<DirectoryBinding>,
     },
+    /// Applies an owner-signed command.
+    SubmitCommand {
+        /// Signed command.
+        command: crate::command::SignedCommand,
+    },
+    /// Reads owner-controlled settings.
+    Settings,
+    /// Reads cross-node delivery state.
+    DeliveryReport,
 }
 
 /// Responses from the owner administration endpoint.
@@ -144,6 +153,16 @@ pub enum AdminResponse {
     Services {
         /// Public service encryption keys only.
         services: Vec<ServicePublic>,
+    },
+    /// Owner-controlled settings.
+    Settings {
+        /// Settings.
+        settings: crate::command::NodeSettings,
+    },
+    /// Cross-node delivery state.
+    DeliveryReport {
+        /// Report.
+        report: crate::protocol::DeliveryReport,
     },
     /// Request rejected with a stable public category.
     Error {

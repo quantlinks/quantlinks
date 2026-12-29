@@ -88,6 +88,7 @@ struct IncomingTransfer {
     receiver: ResourceReceiver,
     persisted_chunks: usize,
     persisted_bytes: u64,
+    requested: BTreeSet<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -108,6 +109,7 @@ pub struct ResourceRuntime {
     completed_payload_order: VecDeque<String>,
     completed_payload_bytes: usize,
     outbound: VecDeque<ResourceOutbound>,
+    managed: managed::Managed,
 }
 
 impl ResourceRuntime {
@@ -168,6 +170,7 @@ impl ResourceRuntime {
             completed_payload_order: VecDeque::new(),
             completed_payload_bytes: 0,
             outbound: VecDeque::new(),
+            managed: managed::Managed::default(),
         }
     }
 
@@ -221,7 +224,7 @@ impl ResourceRuntime {
         offer: ResourceOffer,
     ) -> Result<(), ResourceError> {
         let key = offer.id.to_string();
-        if self.incoming.contains_key(&key) {
+        if self.repeated_offer(from, offer.id) {
             return Ok(());
         }
         if self.incoming.len() >= MAX_RESOURCE_TRANSFERS {
@@ -238,7 +241,8 @@ impl ResourceRuntime {
             ));
         }
         let receiver = ResourceReceiver::new(offer)?;
-        if let Ok(request) = receiver.missing_request() {
+        let mut requested = BTreeSet::new();
+        if let Some(request) = managed::next_request(&receiver, &mut requested) {
             self.outbound.push_back(ResourceOutbound {
                 destination: from,
                 frame: request,
@@ -251,6 +255,7 @@ impl ResourceRuntime {
                 receiver,
                 persisted_chunks: 0,
                 persisted_bytes: 0,
+                requested,
             },
         );
         match self.persist() {
@@ -272,7 +277,22 @@ impl ResourceRuntime {
             return Ok(());
         }
         let added = transfer.receiver.accept_chunk(&chunk)?;
-        if added {
+        let complete = transfer.receiver.is_complete();
+        let next = if added {
+            managed::continue_transfer(transfer, chunk.index)
+        } else {
+            None
+        };
+        let held = complete
+            && self.holds()
+            && self.incoming.get(&key).is_some_and(|entry| {
+                entry
+                    .receiver
+                    .chunks()
+                    .get(&0)
+                    .is_some_and(|head| head.starts_with(&net_access::content::OBJECT_MAGIC))
+            });
+        if !held {
             self.outbound.push_back(ResourceOutbound {
                 destination: from,
                 frame: ResourceFrame::Ack {
@@ -281,7 +301,12 @@ impl ResourceRuntime {
                 },
             });
         }
-        let complete = transfer.receiver.is_complete();
+        if let Some(frame) = next {
+            self.outbound.push_back(ResourceOutbound {
+                destination: from,
+                frame,
+            });
+        }
         let should_persist = if complete {
             let assembled = self
                 .incoming
@@ -294,7 +319,11 @@ impl ResourceRuntime {
             let _removed = self.incoming.remove(&key);
             match assembled {
                 (Ok(content), offer) => {
-                    self.store_completed_payload(key.clone(), content);
+                    if held {
+                        self.hold(offer.id, from, content);
+                    } else {
+                        self.store_completed_payload(key.clone(), content);
+                    }
                     self.push_completed(
                         &key,
                         "incoming",
@@ -304,10 +333,12 @@ impl ResourceRuntime {
                         offer.total_size,
                         offer.total_size,
                     );
-                    self.outbound.push_back(ResourceOutbound {
-                        destination: from,
-                        frame: ResourceFrame::Complete { id: offer.id },
-                    });
+                    if !held {
+                        self.outbound.push_back(ResourceOutbound {
+                            destination: from,
+                            frame: ResourceFrame::Complete { id: offer.id },
+                        });
+                    }
                 }
                 (Err(_), offer) => {
                     self.push_completed(
@@ -351,12 +382,13 @@ impl ResourceRuntime {
         index: u32,
     ) -> Result<(), ResourceError> {
         let key = id.to_string();
+        let awaits = self.awaits_receipt(&key);
         if let Some(transfer) = self.outgoing.get_mut(&key) {
             if transfer.remote != from {
                 return Ok(());
             }
             let _new = transfer.sender.acknowledge(index)?;
-            if transfer.sender.is_complete() {
+            if transfer.sender.is_complete() && !awaits {
                 let offer = transfer.sender.offer().clone();
                 let _removed = self.outgoing.remove(&key);
                 self.push_completed(
@@ -406,6 +438,7 @@ impl ResourceRuntime {
             return Ok(());
         }
         if let Some(transfer) = self.outgoing.remove(&key) {
+            self.receipt(&key);
             let offer = transfer.sender.offer().clone();
             self.push_completed(
                 &key,
@@ -679,6 +712,7 @@ fn restore_incoming(persisted: &PersistedIncoming) -> Option<IncomingTransfer> {
         receiver,
         persisted_chunks,
         persisted_bytes,
+        requested: BTreeSet::new(),
     })
 }
 
@@ -722,6 +756,9 @@ struct PersistedChunk {
     index: u32,
     data_hex: String,
 }
+
+mod managed;
+pub(crate) use managed::ManagedState;
 
 #[cfg(test)]
 mod tests {

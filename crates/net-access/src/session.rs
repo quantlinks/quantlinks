@@ -358,6 +358,29 @@ impl SessionAuthority {
         Ok(&record.grant)
     }
 
+    /// Returns a live grant held by `subject` without checking a capability.
+    pub(crate) fn grant_by_id(
+        &self,
+        grant_id: &GrantId,
+        subject: &PublicKey,
+        now: u64,
+    ) -> Result<&Grant, AccessError> {
+        let record = self
+            .grants
+            .get(grant_id.as_str())
+            .ok_or(AccessError::Authentication)?;
+        if record.revoked {
+            return Err(AccessError::Revoked);
+        }
+        if record.grant.body.subject != *subject {
+            return Err(AccessError::Authentication);
+        }
+        if now >= record.grant.body.expires_at {
+            return Err(AccessError::Expired);
+        }
+        Ok(&record.grant)
+    }
+
     /// Returns durable grants and revocations for owner-signed persistence.
     #[must_use]
     pub fn export_grants(&self) -> (Vec<Grant>, Vec<GrantId>) {

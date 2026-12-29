@@ -506,6 +506,23 @@ fn personal_object_travels_through_real_daemons_and_decrypts_only_on_device() {
     let runtime_b = daemon_b.access_runtime().unwrap();
     let _local_a = runtime_a.bind_local_server().unwrap();
     let _local_b = runtime_b.bind_local_server().unwrap();
+    runtime_b
+        .apply_command(
+            &net_access::command::SignedCommand::create(
+                &owner_b,
+                &runtime_b.service_key().unwrap(),
+                1,
+                now_secs() + 600,
+                net_access::command::OwnerCommand::SetIngress {
+                    policy: net_access::command::IngressPolicy {
+                        mailboxes: ["alice".to_owned()].into(),
+                        ..Default::default()
+                    },
+                },
+            )
+            .unwrap(),
+        )
+        .unwrap();
 
     let device = EncryptionKeyPair::generate().unwrap();
     let now = now_secs();
