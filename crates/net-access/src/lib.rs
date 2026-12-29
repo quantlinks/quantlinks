@@ -64,8 +64,8 @@ pub use error::AccessError;
 pub use grant::{Grant, GrantBody, GrantId};
 pub use key::{KeyPair, PublicKey, SignatureBytes};
 pub use owner::{
-    AdminRequest, AdminResponse, InvitationSummary, PairingClientRequest, PairingClientResponse,
-    ServiceEnrollment, ServicePublic,
+    AdminRequest, AdminResponse, DirectoryBinding, InvitationSummary, PairingClientRequest,
+    PairingClientResponse, ServiceEnrollment, ServicePublic,
 };
 pub use pairing::{
     InvitationAdmissions, PairingApproval, PairingCeremony, PairingInvitation, PairingRegistry,
@@ -73,8 +73,8 @@ pub use pairing::{
 };
 pub use protocol::{
     AccessService, AccessSnapshot, ClientHello, ClientProof, Connection, ErrorCode, Handshake,
-    RegisteredService, Request, Response, ServerChallenge, ServerConnection, Welcome, read_frame,
-    write_frame,
+    OperationApproval, OperationRecord, PendingApproval, PublishedDirectory, RegisteredService,
+    Request, Response, ServerChallenge, ServerConnection, Welcome, read_frame, write_frame,
 };
 pub use resource::{
     ChangeOutcome, ChangeRequest, ResourceEvent, ResourceProvider, ResourceRecordState,
@@ -83,11 +83,11 @@ pub use resource::{
 pub use session::{RevocationEpoch, Session, SessionAuthority, SessionId};
 pub use state::StateFile;
 pub use stream::{
-    MAX_STREAM_FRAME_BYTES, ServiceDeliveryClass, ServiceStreamMode, ServiceTicket,
-    StreamChallenge, StreamFrame, StreamHandshakeResult, StreamProof, VerifiedServiceTicket,
-    service_resource_id,
+    MAX_STREAM_FRAME_BYTES, MAX_STREAM_TICKET_LIFETIME_SECS, ServiceDeliveryClass,
+    ServiceStreamMode, ServiceTicket, StreamChallenge, StreamFrame, StreamHandshakeResult,
+    StreamProof, VerifiedServiceTicket, service_resource_id,
 };
 pub use transfer::{
-    ObjectStore, ObjectSummary, OutboundObject, TicketReplayCache, TransferPurpose, TransferTicket,
-    VerifiedTicket,
+    MAX_TRANSFER_TICKET_LIFETIME_SECS, ObjectStore, ObjectSummary, OutboundObject,
+    TicketReplayCache, TransferPurpose, TransferTicket, VerifiedTicket,
 };

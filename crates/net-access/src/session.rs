@@ -54,6 +54,7 @@ pub struct SessionAuthority {
     grants: HashMap<String, StoredGrant>,
     sessions: HashMap<String, Session>,
     revocation_epoch: u64,
+    revocation_record: Option<RevocationEpoch>,
 }
 
 impl SessionAuthority {
@@ -65,6 +66,7 @@ impl SessionAuthority {
             grants: HashMap::new(),
             sessions: HashMap::new(),
             revocation_epoch: 0,
+            revocation_record: None,
         }
     }
 
@@ -149,6 +151,7 @@ impl SessionAuthority {
             stored.revoked = true;
         }
         self.revocation_epoch = record.epoch;
+        self.revocation_record = Some(record.clone());
         self.sessions.retain(|_, session| {
             self.grants
                 .get(session.grant_id.as_str())
@@ -420,6 +423,33 @@ impl SessionAuthority {
                 record.revoked = true;
             }
         }
+        Ok(())
+    }
+
+    /// Returns the latest owner-signed revocation record, when present.
+    #[must_use]
+    pub const fn revocation_record(&self) -> Option<&RevocationEpoch> {
+        self.revocation_record.as_ref()
+    }
+
+    /// Restores the signed revocation record after snapshot verification.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication or epoch mismatch failure.
+    pub fn restore_revocation_record(
+        &mut self,
+        record: Option<RevocationEpoch>,
+        owner: &PublicKey,
+    ) -> Result<(), AccessError> {
+        let Some(record) = record else {
+            return Ok(());
+        };
+        record.verify(owner, 0)?;
+        if record.epoch != self.revocation_epoch {
+            return Err(AccessError::Authentication);
+        }
+        self.revocation_record = Some(record);
         Ok(())
     }
 

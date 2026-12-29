@@ -76,6 +76,47 @@ def publish_order(packages: dict[str, dict]) -> list[str]:
     return order
 
 
+def unpublishable_dependencies(metadata: dict) -> list[str]:
+    """Return dependencies that would make ``cargo publish`` fail.
+
+    A publishable crate cannot depend on an unpublished workspace crate, and
+    every path dependency it keeps needs a version. Cargo drops path-only
+    dev-dependencies when packaging.
+    """
+    unpublished = {
+        package["name"]
+        for package in metadata["packages"]
+        if package.get("publish") == []
+    }
+    problems: list[str] = []
+    for name, package in sorted(publishable_packages(metadata).items()):
+        for dependency in package.get("dependencies", []):
+            if not dependency.get("path"):
+                continue
+            versioned = dependency.get("req", "*") != "*"
+            dep_name = dependency.get("name")
+            if dependency.get("kind") == "dev" and not versioned:
+                continue
+            if dep_name in unpublished:
+                problems.append(f"{name} depends on unpublished crate {dep_name}")
+            elif not versioned:
+                problems.append(f"{name} has an unversioned path dependency {dep_name}")
+    return problems
+
+
+def verify_packaging(order: list[str]) -> bool:
+    """Build every crate tarball together so packaging errors surface early."""
+    args = ["cargo", "package", "--locked", "--no-verify", "--allow-dirty"]
+    for name in order:
+        args += ["-p", name]
+    result = run(args, check=False)
+    if result.returncode != 0:
+        sys.stderr.write(result.stderr)
+        print("publish-crates: cargo package failed", file=sys.stderr)
+        return False
+    return True
+
+
 def version_exists(name: str, version: str) -> bool:
     url = f"{CRATES_IO}/{name}/{version}"
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -217,6 +258,11 @@ def main() -> int:
         help="check that each publishable crate builds when selected on its own",
     )
     parser.add_argument(
+        "--verify-package",
+        action="store_true",
+        help="build a tarball for every publishable crate without publishing",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="run cargo publish --dry-run for each crate",
@@ -231,6 +277,11 @@ def main() -> int:
     version = check_versions(packages, args.tag)
     if version is None:
         return 1
+    problems = unpublishable_dependencies(metadata)
+    if problems:
+        for problem in problems:
+            print(f"publish-crates: {problem}", file=sys.stderr)
+        return 1
     order = publish_order(packages)
     print(f"publish-crates: {len(order)} crates at version {version}")
     for index, name in enumerate(order, start=1):
@@ -240,7 +291,11 @@ def main() -> int:
         if not verify_isolated_packages(order):
             return 1
         print(f"publish-crates: verified {len(order)} crates build independently")
-    if args.check_only or args.verify_isolated:
+    if args.verify_package:
+        if not verify_packaging(order):
+            return 1
+        print(f"publish-crates: packaged {len(order)} crates")
+    if args.check_only or args.verify_isolated or args.verify_package:
         return 0
     if not args.dry_run and not os.environ.get("CARGO_REGISTRY_TOKEN"):
         print(

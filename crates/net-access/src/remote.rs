@@ -30,7 +30,8 @@ use crate::protocol::{
     Request, Response, ServerChallenge, Welcome,
 };
 use crate::stream::{
-    ServiceTicket, StreamChallenge, StreamFrame, StreamHandshakeResult, StreamProof,
+    RelayJoin, ServiceStreamMode, ServiceTicket, StreamChallenge, StreamFrame,
+    StreamHandshakeResult, StreamProof,
 };
 use crate::transfer::TransferTicket;
 
@@ -213,6 +214,7 @@ fn data_error(code: crate::ErrorCode) -> AccessError {
         crate::ErrorCode::BindingMismatch => AccessError::BindingMismatch,
         crate::ErrorCode::Invalid => AccessError::Invalid("data request rejected".into()),
         crate::ErrorCode::Conflict => AccessError::Conflict,
+        crate::ErrorCode::ApprovalRequired => AccessError::ApprovalRequired,
         crate::ErrorCode::Internal => AccessError::Crypto("remote data failure".into()),
     }
 }
@@ -228,28 +230,32 @@ fn data_proof_message(challenge: &DataChallenge, ticket: &TransferTicket) -> Vec
 }
 
 async fn serve_data_stream(
-    send: &mut SendStream,
-    recv: &mut RecvStream,
+    mut send: SendStream,
+    mut recv: RecvStream,
     service: Arc<Mutex<AccessService>>,
 ) -> Result<(), AccessError> {
-    let hello: DataHello = read_async_frame(recv).await?;
+    let hello: DataHello = read_async_frame(&mut recv).await?;
     if hello.version != 1 {
         return Err(AccessError::Invalid("unsupported data version".into()));
     }
     match hello.mode {
-        DataMode::Object => serve_object_data(send, recv, service).await,
+        DataMode::Object => {
+            let result = serve_object_data(&mut send, &mut recv, service).await;
+            drop(send.finish());
+            result
+        }
         DataMode::Service => serve_service_data(send, recv, service).await,
     }
 }
 
 async fn serve_service_data(
-    send: &mut SendStream,
-    recv: &mut RecvStream,
+    mut send: SendStream,
+    mut recv: RecvStream,
     service: Arc<Mutex<AccessService>>,
 ) -> Result<(), AccessError> {
     let challenge = StreamChallenge::generate()?;
-    write_async_frame(send, &challenge).await?;
-    let proof: StreamProof = read_async_frame(recv).await?;
+    write_async_frame(&mut send, &challenge).await?;
+    let proof: StreamProof = read_async_frame(&mut recv).await?;
     let verified = proof.verify(&challenge).and_then(|()| {
         service
             .lock()
@@ -258,12 +264,12 @@ async fn serve_service_data(
     });
     let verified = match verified {
         Ok(verified) => {
-            write_async_frame(send, &StreamHandshakeResult::Accepted).await?;
+            write_async_frame(&mut send, &StreamHandshakeResult::Accepted).await?;
             verified
         }
         Err(error) => {
             write_async_frame(
-                send,
+                &mut send,
                 &StreamHandshakeResult::Rejected {
                     code: crate::ErrorCode::from(&error),
                 },
@@ -272,8 +278,16 @@ async fn serve_service_data(
             return Err(error);
         }
     };
+    let mode = service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .service_mode(&verified.service_id)
+        .unwrap_or(ServiceStreamMode::Echo);
+    if mode == ServiceStreamMode::Relay {
+        return serve_relay_remote(send, recv, service, verified).await;
+    }
     loop {
-        let frame: StreamFrame = read_async_frame(recv).await?;
+        let frame: StreamFrame = read_async_frame(&mut recv).await?;
         let close = matches!(frame, StreamFrame::Close);
         let echoed = {
             let locked = service
@@ -281,12 +295,110 @@ async fn serve_service_data(
                 .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
             locked.echo_stream_frame(&verified, frame, unix_now())?
         };
-        write_async_frame(send, &echoed).await?;
+        write_async_frame(&mut send, &echoed).await?;
         if close {
             break;
         }
     }
+    drop(send.finish());
     Ok(())
+}
+
+async fn serve_relay_remote(
+    mut send: SendStream,
+    mut recv: RecvStream,
+    service: Arc<Mutex<AccessService>>,
+    verified: crate::stream::VerifiedServiceTicket,
+) -> Result<(), AccessError> {
+    let (own_tx, own_rx) = tokio::sync::mpsc::channel(32);
+    let waiter = own_tx.clone();
+    let join = service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .join_relay(&verified.service_id, own_tx, own_rx)?;
+    let (mut incoming, outgoing) = match join {
+        RelayJoin::Waiting(mut waiting) => {
+            let paired =
+                tokio::time::timeout(core::time::Duration::from_secs(15), waiting.pair.recv())
+                    .await
+                    .ok()
+                    .flatten();
+            let Some(outgoing) = paired else {
+                if let Ok(mut locked) = service.lock() {
+                    locked.cancel_relay(&verified.service_id, &waiter);
+                }
+                return Err(AccessError::Expired);
+            };
+            (waiting.incoming, outgoing)
+        }
+        RelayJoin::Paired(paired) => (paired.incoming, paired.outgoing),
+    };
+    drop(waiter);
+    let writer_service = Arc::clone(&service);
+    let writer_ticket = verified.clone();
+    let mut writer = tokio::spawn(async move {
+        while let Some(frame) = incoming.recv().await {
+            if relay_authorized(&writer_service, &writer_ticket).is_err()
+                || write_async_frame(&mut send, &frame).await.is_err()
+                || matches!(frame, StreamFrame::Close)
+            {
+                break;
+            }
+        }
+        drop(send.finish());
+    });
+    let (outcome, writer_done) = {
+        let reader = async {
+            loop {
+                let frame: StreamFrame = read_async_frame(&mut recv).await?;
+                let close = matches!(frame, StreamFrame::Close);
+                frame.validate()?;
+                relay_authorized(&service, &verified)?;
+                outgoing
+                    .send(frame)
+                    .await
+                    .map_err(|_| AccessError::Denied)?;
+                if close {
+                    return Ok(());
+                }
+            }
+        };
+        let mut watchdog = tokio::time::interval(core::time::Duration::from_millis(250));
+        let mut reader = core::pin::pin!(reader);
+        loop {
+            tokio::select! {
+                outcome = &mut reader => break (outcome, false),
+                _joined = &mut writer => break (Ok(()), true),
+                _tick = watchdog.tick() => {
+                    if let Err(error) = relay_authorized(&service, &verified) {
+                        break (Err(error), false);
+                    }
+                }
+            }
+        }
+    };
+    drop(outgoing);
+    drop(recv.stop(noq::VarInt::from_u32(0)));
+    if !writer_done {
+        let drained = outcome.is_ok()
+            && tokio::time::timeout(core::time::Duration::from_secs(2), &mut writer)
+                .await
+                .is_ok();
+        if !drained {
+            writer.abort();
+        }
+    }
+    outcome
+}
+
+fn relay_authorized(
+    service: &Mutex<AccessService>,
+    verified: &crate::stream::VerifiedServiceTicket,
+) -> Result<(), AccessError> {
+    service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .authorize_stream(verified, unix_now())
 }
 
 async fn serve_object_data(
@@ -591,23 +703,13 @@ impl RemoteAccessServer {
                                             }
                                             connection.close(1_u32.into(), b"closed");
                                         } else if alpn == ALPN_DATA {
-                                            if let Ok((mut send, mut recv)) = connection.accept_bi().await {
-                                                match serve_data_stream(&mut send, &mut recv, service).await {
-                                                    Ok(()) => {
-                                                        drop(send.finish());
-                                                        drop(tokio::time::timeout(
-                                                            core::time::Duration::from_secs(1),
-                                                            connection.closed(),
-                                                        ).await);
-                                                    }
-                                                    Err(error) => {
-                                                        drop(write_async_frame(
-                                                            &mut send,
-                                                            &DataResponse::Error { code: crate::ErrorCode::from(&error) },
-                                                        ).await);
-                                                        drop(send.finish());
-                                                    }
-                                                }
+                                            if let Ok((send, recv)) = connection.accept_bi().await
+                                                && serve_data_stream(send, recv, service).await.is_ok()
+                                            {
+                                                drop(tokio::time::timeout(
+                                                    core::time::Duration::from_secs(1),
+                                                    connection.closed(),
+                                                ).await);
                                             }
                                             connection.close(1_u32.into(), b"closed");
                                         } else if alpn == ALPN_PAIRING {

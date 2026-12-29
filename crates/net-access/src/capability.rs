@@ -34,6 +34,10 @@ pub enum IntegrationCapability {
     ObjectTransfer,
     /// Send objects to permitted recipients.
     ObjectSend,
+    /// Resolve a signed personal device directory for a mailbox.
+    DirectoryResolve,
+    /// Publish a newer signed personal device directory for a mailbox.
+    DirectoryPublish,
 }
 
 /// The kind of a resource visible through the integration contract.
@@ -198,6 +202,10 @@ pub const fn capability_applies_to(capability: IntegrationCapability, kind: Reso
             | (
                 IntegrationCapability::ObjectTransfer | IntegrationCapability::ObjectSend,
                 ResourceKind::Object
+            )
+            | (
+                IntegrationCapability::DirectoryResolve | IntegrationCapability::DirectoryPublish,
+                ResourceKind::Mailbox
             )
     )
 }

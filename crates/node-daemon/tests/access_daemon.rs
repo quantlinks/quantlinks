@@ -207,6 +207,30 @@ fn daemon_adapter_authorizes_edits_conflicts_on_owner_changes_and_survives_resta
     assert!(replay.replayed);
     assert_eq!(replay.revision, outcome.revision);
 
+    let mut altered = change.clone();
+    altered.set.insert("mtu".into(), json!(140));
+    assert!(matches!(
+        client.request(Request::ApplyChange {
+            change: altered,
+            idempotency_key: Some("edit-1".into()),
+        }),
+        Response::Error {
+            code: ErrorCode::Invalid
+        }
+    ));
+    // Another grant reusing the same key does not see this outcome.
+    let other = grant_for(&owner, &service_key, &app, true);
+    runtime.register_grant(other.clone(), now_secs()).unwrap();
+    assert!(matches!(
+        Client::connect(&state_dir, &owner, &app, &other).request(Request::ApplyChange {
+            change: change.clone(),
+            idempotency_key: Some("edit-1".into()),
+        }),
+        Response::Error {
+            code: ErrorCode::Conflict
+        }
+    ));
+
     // Stale revision conflicts.
     let Response::Error { code } = client.request(Request::ApplyChange {
         change: change.clone(),
@@ -306,6 +330,16 @@ fn daemon_adapter_authorizes_edits_conflicts_on_owner_changes_and_survives_resta
     assert_eq!(snapshot.revision.get(), 3);
     assert_eq!(snapshot.desired.get("mtu"), Some(&json!(150)));
     assert_eq!(snapshot.desired.get("role"), Some(&json!("relay")));
+    // The committed idempotency key survives restart and returns the original
+    // committed outcome instead of reapplying against a stale revision.
+    let Response::Change { outcome: replayed } = client.request(Request::ApplyChange {
+        change,
+        idempotency_key: Some("edit-1".into()),
+    }) else {
+        panic!("expected durable idempotent replay");
+    };
+    assert!(replayed.replayed);
+    assert_eq!(replayed.revision.get(), 1);
 }
 
 #[test]
@@ -1081,10 +1115,7 @@ fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
         change: ChangeRequest {
             resource: peers[0].id.clone(),
             expected_revision: peers[0].revision,
-            set: BTreeMap::from([
-                ("petname".into(), json!("Alice Updated")),
-                ("verified".into(), json!(true)),
-            ]),
+            set: BTreeMap::from([("petname".into(), json!("Alice Updated"))]),
         },
         idempotency_key: None,
     })
@@ -1094,7 +1125,6 @@ fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
     assert_eq!(peer_change.revision.get(), 1);
     let contact = daemon.state().contacts_snapshot().unwrap().remove(0);
     assert_eq!(contact.petname, "Alice Updated");
-    assert!(contact.verified);
 
     assert!(matches!(
         client.request(Request::ListResources {
@@ -1123,5 +1153,321 @@ fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
     };
     assert_eq!(mailboxes.len(), 1);
     assert_eq!(mailboxes[0].id.as_str(), "svc");
+    drop(local);
+}
+
+#[test]
+fn directory_publication_is_monotonic_and_resolvable_with_revocation_tracking() {
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let now = now_secs();
+    let service_key = runtime.service_key().unwrap();
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::DirectoryPublish,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Mailbox,
+                    net_access::ResourceId::new("alice").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::DirectoryResolve,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Mailbox,
+                    net_access::ResourceId::new("alice").unwrap(),
+                )],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(service_key),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+    let identity = KeyPair::generate().unwrap();
+    let device = net_access::EncryptionKeyPair::generate().unwrap();
+    let entry = net_access::DeviceEntry {
+        device_id: "laptop".into(),
+        encryption_key: device.public_key().unwrap(),
+    };
+    let v1 = net_access::DeviceDirectory::create(&identity, 1, vec![entry.clone()]).unwrap();
+    // A grant alone cannot claim a mailbox; the owner must sign the binding.
+    assert!(matches!(
+        client.request(Request::PublishDirectory {
+            mailbox: "alice".into(),
+            directory: v1.clone(),
+        }),
+        Response::Error {
+            code: ErrorCode::Denied
+        }
+    ));
+    let forged =
+        net_access::DirectoryBinding::create(&app, "alice", identity.public_key(), now).unwrap();
+    assert!(
+        runtime
+            .publish_device_directory("alice", &v1, Some(&forged))
+            .is_err()
+    );
+    let binding =
+        net_access::DirectoryBinding::create(&owner, "alice", identity.public_key(), now).unwrap();
+    assert_eq!(
+        runtime
+            .publish_device_directory("alice", &v1, Some(&binding))
+            .unwrap(),
+        1
+    );
+    let Response::Directory { directory } = client.request(Request::ResolveDirectory {
+        mailbox: "alice".into(),
+    }) else {
+        panic!("expected directory");
+    };
+    assert_eq!(directory.unwrap().body.version, 1);
+    let v2 = net_access::DeviceDirectory::create(&identity, 2, vec![entry]).unwrap();
+    assert!(matches!(
+        client.request(Request::PublishDirectory {
+            mailbox: "alice".into(),
+            directory: v2,
+        }),
+        Response::DirectoryPublished { version: 2 }
+    ));
+    assert!(matches!(
+        client.request(Request::PublishDirectory {
+            mailbox: "alice".into(),
+            directory: v1.clone(),
+        }),
+        Response::Error { .. }
+    ));
+    let epoch = net_access::RevocationEpoch::create(
+        &owner,
+        runtime.revocation_epoch().unwrap().saturating_add(1),
+        vec![grant.id().unwrap()],
+        now,
+    )
+    .unwrap();
+    let Response::RevocationEpoch { record: None } = client.request(Request::GetRevocationEpoch)
+    else {
+        panic!("expected no epoch before revocation");
+    };
+    runtime.apply_revocation_epoch(&epoch, now).unwrap();
+    // A fresh connection cannot read after revocation; direct owner publication
+    // still enforces identity signatures and versions.
+    assert!(
+        runtime
+            .publish_device_directory("alice", &v1, None)
+            .is_err()
+    );
+    drop(local);
+}
+
+#[test]
+fn relay_service_bridges_two_opaque_streams() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let now = now_secs();
+    let service_key = runtime.service_key().unwrap();
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::ServiceRegister,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Service,
+                    net_access::stream::service_resource_id("relay").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ServiceRead,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Service,
+                    net_access::stream::service_resource_id("relay").unwrap(),
+                )],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(service_key),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+    assert!(matches!(
+        client.request(Request::RegisterService {
+            service_id: "relay".into(),
+            mode: net_access::ServiceStreamMode::Relay,
+        }),
+        Response::ServiceRegistered { .. }
+    ));
+    let Response::ServiceTicket {
+        ticket: first_ticket,
+        ..
+    } = client.request(Request::OpenService {
+        service_id: "relay".into(),
+    })
+    else {
+        panic!("first ticket");
+    };
+    let first_data = net_access::local::receive_handoff(&client.stream).unwrap();
+    let mut first =
+        net_access::local::open_service_stream(first_data, &first_ticket, &app).unwrap();
+    let Response::ServiceTicket {
+        ticket: second_ticket,
+        ..
+    } = client.request(Request::OpenService {
+        service_id: "relay".into(),
+    })
+    else {
+        panic!("second ticket");
+    };
+    let second_data = net_access::local::receive_handoff(&client.stream).unwrap();
+    let mut second =
+        net_access::local::open_service_stream(second_data, &second_ticket, &app).unwrap();
+    first.send(b"one-to-two".to_vec()).unwrap();
+    assert_eq!(second.recv().unwrap(), Some(b"one-to-two".to_vec()));
+    second.send(b"two-to-one".to_vec()).unwrap();
+    assert_eq!(first.recv().unwrap(), Some(b"two-to-one".to_vec()));
+    first.close().unwrap();
+    assert_eq!(second.recv().unwrap(), None);
+
+    // Revoking an idle receiving endpoint closes its stream without waiting
+    // for that endpoint to send.
+    let receiver_app = KeyPair::generate().unwrap();
+    let receiver_grant = Grant::issue_with_binding(
+        &owner,
+        receiver_app.public_key(),
+        grant.body.rules.clone(),
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(runtime.service_key().unwrap()),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(receiver_grant.clone(), now).unwrap();
+    let mut receiver_client = Client::connect(&state_dir, &owner, &receiver_app, &receiver_grant);
+    let open = |client: &mut Client, key: &KeyPair| {
+        let Response::ServiceTicket { ticket, .. } = client.request(Request::OpenService {
+            service_id: "relay".into(),
+        }) else {
+            panic!("ticket");
+        };
+        let data = net_access::local::receive_handoff(&client.stream).unwrap();
+        net_access::local::open_service_stream(data, &ticket, key).unwrap()
+    };
+    let mut sender = open(&mut client, &app);
+    let mut receiver = open(&mut receiver_client, &receiver_app);
+    sender.send(b"before".to_vec()).unwrap();
+    assert_eq!(receiver.recv().unwrap(), Some(b"before".to_vec()));
+    let epoch =
+        net_access::RevocationEpoch::create(&owner, 1, vec![receiver_grant.id().unwrap()], now)
+            .unwrap();
+    runtime.apply_revocation_epoch(&epoch, now).unwrap();
+    drop(sender.send(b"after".to_vec()));
+    assert!(!matches!(receiver.recv(), Ok(Some(_))));
+    assert!(!matches!(sender.recv(), Ok(Some(_))));
+    drop(local);
+}
+
+#[test]
+fn sensitive_radio_region_change_requires_owner_approval_and_replay_fails() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let now = now_secs();
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::RadioRead,
+                resources: vec![ResourceSelector::kind(ResourceKind::Radio)],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::RadioConfigure,
+                resources: vec![ResourceSelector::kind(ResourceKind::Radio)],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(runtime.service_key().unwrap()),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+    let Response::Resources { resources, .. } = client.request(Request::ListResources {
+        kind: ResourceKind::Radio,
+    }) else {
+        panic!("radios")
+    };
+    let radio = resources.into_iter().next().unwrap();
+    let change = ChangeRequest {
+        resource: radio.id.clone(),
+        expected_revision: radio.revision,
+        set: BTreeMap::from([("region_preset".into(), json!("eu868"))]),
+    };
+    assert!(matches!(
+        client.request(Request::ApplyChange {
+            change: change.clone(),
+            idempotency_key: None
+        }),
+        Response::Error {
+            code: ErrorCode::ApprovalRequired
+        }
+    ));
+    let Response::ApprovalRequired { pending } =
+        client.request(Request::RequestOperationApproval {
+            change: change.clone(),
+        })
+    else {
+        panic!("approval required")
+    };
+    assert_eq!(pending.change, change);
+    let mut misleading = pending.clone();
+    misleading
+        .change
+        .set
+        .insert("region_preset".into(), json!("us915"));
+    assert!(net_access::OperationApproval::create(&owner, &misleading).is_err());
+    let approval = net_access::OperationApproval::create(&owner, &pending).unwrap();
+    runtime.approve_operation(approval.clone(), now).unwrap();
+    assert!(matches!(
+        client.request(Request::GetOperationApproval { id: pending.id }),
+        Response::OperationApproval { approval: Some(_) }
+    ));
+    assert!(matches!(
+        client.request(Request::ApplyChangeApproved {
+            change: change.clone(),
+            idempotency_key: None,
+            approval: approval.clone(),
+        }),
+        Response::Change { .. }
+    ));
+    assert!(matches!(
+        client.request(Request::ApplyChangeApproved {
+            change,
+            idempotency_key: None,
+            approval,
+        }),
+        Response::Error { .. }
+    ));
     drop(local);
 }

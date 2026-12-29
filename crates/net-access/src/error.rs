@@ -21,6 +21,8 @@ pub enum AccessError {
     Invalid(String),
     /// A resource revision did not match the committed value.
     Conflict,
+    /// The typed change requires owner-presence approval.
+    ApprovalRequired,
     /// Cryptographic provider failure.
     Crypto(String),
     /// Serialization failure.
@@ -37,6 +39,7 @@ impl fmt::Display for AccessError {
             Self::BindingMismatch => formatter.write_str("connection binding does not match"),
             Self::Invalid(message) => write!(formatter, "invalid request: {message}"),
             Self::Conflict => formatter.write_str("resource revision conflicts"),
+            Self::ApprovalRequired => formatter.write_str("owner approval is required"),
             Self::Crypto(message) => write!(formatter, "cryptographic failure: {message}"),
             Self::Encoding(message) => write!(formatter, "encoding failure: {message}"),
         }

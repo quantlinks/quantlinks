@@ -50,6 +50,19 @@ def main() -> int:
         "publish-crates must not retry compile or package-verification failures",
     )
 
+    fixture_metadata = {
+        "packages": [
+            {"name": "private", "publish": [], "dependencies": []},
+            {"name": "public", "publish": None, "dependencies": [
+                {"name": "private", "path": "x", "req": "^1", "kind": None},
+                {"name": "private", "path": "x", "req": "*", "kind": "dev"},
+                {"name": "other", "path": "y", "req": "*", "kind": None},
+            ]},
+        ]
+    }
+    require(len(publish.unpublishable_dependencies(fixture_metadata)) == 2,
+            "publish-crates must reject unpublishable dependencies")
+
     require(cut.parse_semver("0.1.0") == (0, 1, 0), "semver parse failed")
     require(cut.bump_version("0.1.0", "patch") == "0.1.1", "patch bump failed")
     require(cut.bump_version("0.1.0", "minor") == "0.2.0", "minor bump failed")

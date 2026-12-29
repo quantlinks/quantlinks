@@ -24,5 +24,4 @@ net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", versio
 workspace = true
 
 [dev-dependencies]
-node-daemon = { package = "quantlinks-node-daemon", path = "../node-daemon", version = "1.4.1" }
 net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", version = "1.4.1" }

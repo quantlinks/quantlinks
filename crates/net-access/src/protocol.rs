@@ -55,6 +55,8 @@ pub enum ErrorCode {
     Invalid,
     /// Revision conflict.
     Conflict,
+    /// Owner-presence approval is required.
+    ApprovalRequired,
     /// Internal cryptographic or storage failure.
     Internal,
 }
@@ -69,6 +71,7 @@ impl From<&AccessError> for ErrorCode {
             AccessError::BindingMismatch => Self::BindingMismatch,
             AccessError::Invalid(_) => Self::Invalid,
             AccessError::Conflict => Self::Conflict,
+            AccessError::ApprovalRequired => Self::ApprovalRequired,
             AccessError::Crypto(_) | AccessError::Encoding(_) => Self::Internal,
         }
     }
@@ -171,6 +174,41 @@ pub enum Request {
         /// Public service identifier.
         service_id: String,
     },
+    /// Request an owner-signed approval for a sensitive typed change.
+    RequestOperationApproval {
+        /// Proposed change.
+        change: ChangeRequest,
+    },
+    /// Read an owner-signed approval for a pending request.
+    GetOperationApproval {
+        /// Pending request identifier.
+        id: [u8; 24],
+    },
+    /// Apply a typed change with an owner-signed approval.
+    ApplyChangeApproved {
+        /// Proposed change.
+        change: ChangeRequest,
+        /// Optional idempotency key.
+        idempotency_key: Option<String>,
+        /// Owner-signed approval bound to the exact change.
+        approval: OperationApproval,
+    },
+    /// Publish a signed personal device directory for a mailbox. The sender
+    /// signature is by the personal identity root; the daemon also requires a
+    /// `DirectoryPublish` grant and rejects non-increasing versions.
+    PublishDirectory {
+        /// Personal identity mailbox.
+        mailbox: String,
+        /// Signed device directory.
+        directory: crate::DeviceDirectory,
+    },
+    /// Resolve the latest signed device directory for a mailbox.
+    ResolveDirectory {
+        /// Personal identity mailbox.
+        mailbox: String,
+    },
+    /// Read the latest owner-signed revocation epoch record.
+    GetRevocationEpoch,
     /// Store an encrypted object locally and schedule idempotent delivery to
     /// a destination mesh endpoint. The node needs no content key.
     SendObject {
@@ -230,6 +268,31 @@ pub enum Response {
         /// Summaries without private metadata.
         objects: Vec<ObjectSummary>,
     },
+    /// Owner approval is required for this change.
+    ApprovalRequired {
+        /// Pending approval record to show the owner.
+        pending: PendingApproval,
+    },
+    /// Owner approval, when available.
+    OperationApproval {
+        /// Signed approval bound to the exact pending change.
+        approval: Option<OperationApproval>,
+    },
+    /// Device directory accepted.
+    DirectoryPublished {
+        /// Published directory version.
+        version: u64,
+    },
+    /// Latest signed device directory, if any.
+    Directory {
+        /// Published directory.
+        directory: Option<crate::DeviceDirectory>,
+    },
+    /// Latest owner-signed revocation epoch record.
+    RevocationEpoch {
+        /// Signed record, if any revocation has been published.
+        record: Option<crate::RevocationEpoch>,
+    },
     /// Service endpoint registered.
     ServiceRegistered {
         /// Registered identifier.
@@ -286,6 +349,139 @@ pub struct AccessSnapshot {
     /// Registered interactive service endpoints.
     #[serde(default)]
     pub services: Vec<RegisteredService>,
+    /// Published personal device directories keyed by mailbox.
+    #[serde(default)]
+    pub device_directories: Vec<PublishedDirectory>,
+    /// Latest owner-signed revocation epoch record.
+    #[serde(default)]
+    pub revocation_record: Option<crate::RevocationEpoch>,
+    /// Committed outcomes of idempotent operations, oldest first.
+    #[serde(default)]
+    pub operations: Vec<OperationRecord>,
+}
+
+/// Durable outcome of one idempotent operation, scoped to the calling grant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationRecord {
+    /// Grant that issued the operation.
+    pub grant_id: GrantId,
+    /// Caller-chosen idempotency key.
+    pub key: String,
+    /// SHA-384 digest of the exact change request.
+    pub digest: Vec<u8>,
+    /// Committed outcome returned on replay.
+    pub outcome: ChangeOutcome,
+}
+
+/// Most idempotent outcomes retained; the oldest is evicted first.
+const MAX_OPERATION_RECORDS: usize = 1024;
+
+/// Public published personal device directory.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PublishedDirectory {
+    /// Personal identity mailbox.
+    pub mailbox: String,
+    /// Signed directory.
+    pub directory: crate::DeviceDirectory,
+}
+
+/// Pending sensitive operation awaiting owner presence.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PendingApproval {
+    /// Random request identifier.
+    pub id: [u8; 24],
+    /// Target resource.
+    pub resource: ResourceId,
+    /// Revision the change was based on.
+    pub expected_revision: crate::resource::ResourceRevision,
+    /// The exact proposed change shown to the owner before signing.
+    pub change: ChangeRequest,
+    /// SHA-384 digest of the canonical change request.
+    pub digest: Vec<u8>,
+    /// Requesting application key.
+    pub requested_by: PublicKey,
+    /// Exclusive expiry in Unix seconds.
+    pub expires_at: u64,
+}
+
+/// Owner-signed approval bound to one pending operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationApproval {
+    /// Pending request identifier.
+    pub id: [u8; 24],
+    /// Bound resource.
+    pub resource: ResourceId,
+    /// Bound revision.
+    pub expected_revision: crate::resource::ResourceRevision,
+    /// Bound request digest.
+    pub digest: Vec<u8>,
+    /// Exclusive expiry in Unix seconds.
+    pub expires_at: u64,
+    /// Owner authority signature.
+    pub signature: SignatureBytes,
+}
+
+impl PendingApproval {
+    /// Checks that the digest and bound fields describe the displayed change.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication failure when they disagree.
+    pub fn check(&self) -> Result<(), AccessError> {
+        if self.change.resource != self.resource
+            || self.change.expected_revision != self.expected_revision
+            || change_digest(&self.change)? != self.digest
+        {
+            return Err(AccessError::Authentication);
+        }
+        Ok(())
+    }
+}
+
+impl OperationApproval {
+    /// Signs the exact pending operation with the owner authority key.
+    ///
+    /// # Errors
+    ///
+    /// Returns signing or encoding failure.
+    pub fn create(owner: &KeyPair, pending: &PendingApproval) -> Result<Self, AccessError> {
+        pending.check()?;
+        let mut approval = Self {
+            id: pending.id,
+            resource: pending.resource.clone(),
+            expected_revision: pending.expected_revision,
+            digest: pending.digest.clone(),
+            expires_at: pending.expires_at,
+            signature: owner.sign(b"")?,
+        };
+        approval.signature = owner.sign(&operation_approval_bytes(&approval)?)?;
+        Ok(approval)
+    }
+
+    /// Verifies the owner signature and field integrity.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication or validation failure.
+    pub fn verify(&self, owner: &PublicKey, now: u64) -> Result<(), AccessError> {
+        if now >= self.expires_at {
+            return Err(AccessError::Expired);
+        }
+        verify_signature(owner, &operation_approval_bytes(self)?, &self.signature)
+    }
+}
+
+fn operation_approval_bytes(approval: &OperationApproval) -> Result<Vec<u8>, AccessError> {
+    let encoded = serde_json::to_vec(&(
+        approval.id,
+        &approval.resource,
+        approval.expected_revision,
+        &approval.digest,
+        approval.expires_at,
+    ))?;
+    let mut output = Vec::from(b"quantlinks.integration.operation-approval.v1\0");
+    output.extend_from_slice(&encoded);
+    Ok(output)
 }
 
 /// Durable public registration of one interactive service endpoint.
@@ -318,10 +514,21 @@ pub struct AccessService {
     objects: ObjectStore,
     service_keys: BTreeMap<String, EncryptionKeyPair>,
     services: BTreeMap<String, RegisteredService>,
+    directories: BTreeMap<String, crate::DeviceDirectory>,
+    pending_approvals: BTreeMap<[u8; 24], PendingApproval>,
+    approved_operations: BTreeMap<[u8; 24], OperationApproval>,
+    relay_waiting: BTreeMap<
+        String,
+        (
+            tokio::sync::mpsc::Sender<tokio::sync::mpsc::Sender<StreamFrame>>,
+            tokio::sync::mpsc::Sender<StreamFrame>,
+        ),
+    >,
     ticket_replay: crate::transfer::TicketReplayCache,
     boot_epoch: [u8; 24],
     state_file: Option<crate::StateFile>,
     outbox: Vec<OutboundObject>,
+    operations: Vec<OperationRecord>,
 }
 
 impl AccessService {
@@ -377,10 +584,15 @@ impl AccessService {
             objects,
             service_keys: BTreeMap::new(),
             services: BTreeMap::new(),
+            directories: BTreeMap::new(),
+            pending_approvals: BTreeMap::new(),
+            approved_operations: BTreeMap::new(),
+            relay_waiting: BTreeMap::new(),
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
             outbox: Vec::new(),
+            operations: Vec::new(),
         })
     }
 
@@ -397,6 +609,7 @@ impl AccessService {
             grants,
             revoked,
             revocation_epoch: self.authority.revocation_epoch(),
+            revocation_record: self.authority.revocation_record().cloned(),
             resources: self
                 .provider
                 .as_ref()
@@ -404,7 +617,16 @@ impl AccessService {
                 .unwrap_or_else(|| self.resources.export_state()),
             objects: self.objects.export_objects(),
             outbox: self.outbox.clone(),
+            operations: self.operations.clone(),
             services: self.services.values().cloned().collect(),
+            device_directories: self
+                .directories
+                .iter()
+                .map(|(mailbox, directory)| PublishedDirectory {
+                    mailbox: mailbox.clone(),
+                    directory: directory.clone(),
+                })
+                .collect(),
         })
     }
 
@@ -441,11 +663,18 @@ impl AccessService {
         let mut authority = SessionAuthority::new(owner.clone());
         authority.restore_grants(snapshot.grants, &snapshot.revoked, now)?;
         authority.restore_revocation_epoch(snapshot.revocation_epoch)?;
+        authority.restore_revocation_record(snapshot.revocation_record, &owner)?;
         let mut resources = ResourceStore::default();
         resources.import_state(snapshot.resources)?;
         let mut objects = ObjectStore::default();
         objects.restore_objects(snapshot.objects, now)?;
         let outbox = snapshot.outbox;
+        let operations = snapshot.operations;
+        if operations.len() > MAX_OPERATION_RECORDS {
+            return Err(AccessError::Invalid(
+                "operation record limit exceeded".into(),
+            ));
+        }
         if outbox.len() > 256 {
             return Err(AccessError::Invalid("outbox limit exceeded".into()));
         }
@@ -460,6 +689,11 @@ impl AccessService {
             crate::stream::validate_service_id(&service.service_id)?;
             service_map.insert(service.service_id.clone(), service);
         }
+        let mut directories = BTreeMap::new();
+        for published in snapshot.device_directories {
+            crate::DeviceDirectory::verify(&published.directory)?;
+            directories.insert(published.mailbox, published.directory);
+        }
         Ok(Self {
             authority,
             owner,
@@ -469,10 +703,15 @@ impl AccessService {
             objects,
             service_keys: BTreeMap::new(),
             services: service_map,
+            directories,
+            pending_approvals: BTreeMap::new(),
+            approved_operations: BTreeMap::new(),
+            relay_waiting: BTreeMap::new(),
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
             outbox,
+            operations,
         })
     }
 
@@ -603,6 +842,39 @@ impl AccessService {
         &mut self.objects
     }
 
+    /// Publishes a signed device directory submitted to the owner endpoint.
+    /// The first binding of a mailbox to an identity needs an owner-signed
+    /// [`crate::DirectoryBinding`]; later versions of the same identity do not.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, mailbox, stale-version, identity, or persistence error.
+    pub fn publish_device_directory_owner(
+        &mut self,
+        mailbox: &str,
+        directory: &crate::DeviceDirectory,
+        binding: Option<&crate::DirectoryBinding>,
+    ) -> Result<u64, AccessError> {
+        let _mailbox_id = ResourceId::new(mailbox.to_owned())?;
+        directory.verify()?;
+        if let Some(existing) = self.directories.get(mailbox) {
+            if existing.body.identity != directory.body.identity {
+                return Err(AccessError::Authentication);
+            }
+            if directory.body.version <= existing.body.version {
+                return Err(AccessError::Conflict);
+            }
+        } else {
+            binding
+                .ok_or(AccessError::Denied)?
+                .verify(&self.owner, mailbox, directory)?;
+        }
+        self.directories
+            .insert(mailbox.to_owned(), directory.clone());
+        self.persist_state()?;
+        Ok(directory.body.version)
+    }
+
     /// Installs a node-held service encryption key for a service mailbox. The
     /// private key never appears in public snapshots or transfer responses.
     ///
@@ -633,6 +905,66 @@ impl AccessService {
                     .map(|public| (mailbox.clone(), public))
             })
             .collect()
+    }
+
+    /// Returns the registered mode for a service identifier.
+    #[must_use]
+    pub fn service_mode(&self, service_id: &str) -> Option<ServiceStreamMode> {
+        self.services.get(service_id).map(|service| service.mode)
+    }
+
+    /// Joins a relay service. The first caller waits for a peer; the second
+    /// connects the two bounded frame queues.
+    ///
+    /// # Errors
+    ///
+    /// Returns denial for an unregistered/non-relay service or duplicate wait.
+    pub(crate) fn join_relay(
+        &mut self,
+        service_id: &str,
+        own_tx: tokio::sync::mpsc::Sender<StreamFrame>,
+        own_rx: tokio::sync::mpsc::Receiver<StreamFrame>,
+    ) -> Result<crate::stream::RelayJoin, AccessError> {
+        if self.service_mode(service_id) != Some(ServiceStreamMode::Relay) {
+            return Err(AccessError::Denied);
+        }
+        if let Some((pair_tx, first_tx)) = self.relay_waiting.remove(service_id)
+            && pair_tx.try_send(own_tx.clone()).is_ok()
+        {
+            return Ok(crate::stream::RelayJoin::Paired(
+                crate::stream::RelayPaired {
+                    incoming: own_rx,
+                    outgoing: first_tx,
+                },
+            ));
+        }
+        if self.relay_waiting.len() >= 128 {
+            return Err(AccessError::Invalid("relay wait queue is full".into()));
+        }
+        let (pair_tx, pair_rx) = tokio::sync::mpsc::channel(1);
+        self.relay_waiting
+            .insert(service_id.to_owned(), (pair_tx, own_tx));
+        Ok(crate::stream::RelayJoin::Waiting(
+            crate::stream::RelayWaiting {
+                incoming: own_rx,
+                pair: pair_rx,
+            },
+        ))
+    }
+
+    /// Forgets a waiter that gave up, unless another participant now waits.
+    pub(crate) fn cancel_relay(
+        &mut self,
+        service_id: &str,
+        inbound: &tokio::sync::mpsc::Sender<StreamFrame>,
+    ) {
+        if self
+            .relay_waiting
+            .get(service_id)
+            .is_some_and(|(_, waiting)| waiting.same_channel(inbound))
+        {
+            self.relay_waiting.remove(service_id);
+        }
     }
 
     /// Returns the exact bytes served for an authorized object transfer.
@@ -788,9 +1120,11 @@ impl AccessService {
         let persist = matches!(
             request,
             Request::ApplyChange { .. }
+                | Request::ApplyChangeApproved { .. }
                 | Request::SetSecret { .. }
                 | Request::SendObject { .. }
                 | Request::RegisterService { .. }
+                | Request::PublishDirectory { .. }
         );
         let result = match request {
             Request::ListResources { kind } => self.list_resources(connection, kind, now),
@@ -806,6 +1140,30 @@ impl AccessService {
             } => self.set_secret(connection, &resource, &field, value, now),
             Request::Watch { kind, after } => self.watch(connection, kind, after, now),
             Request::ListObjects { mailbox } => self.list_objects(connection, &mailbox, now),
+            Request::RequestOperationApproval { change } => {
+                self.request_operation_approval(connection, &change, now)
+            }
+            Request::GetOperationApproval { id } => {
+                self.get_operation_approval(connection, &id, now)
+            }
+            Request::ApplyChangeApproved {
+                change,
+                idempotency_key,
+                approval,
+            } => self.apply_change_approved(
+                connection,
+                &change,
+                idempotency_key.as_deref(),
+                &approval,
+                now,
+            ),
+            Request::PublishDirectory { mailbox, directory } => {
+                self.publish_directory(connection, &mailbox, &directory, now)
+            }
+            Request::ResolveDirectory { mailbox } => {
+                self.resolve_directory(connection, &mailbox, now)
+            }
+            Request::GetRevocationEpoch => self.get_revocation_epoch(connection, now),
             Request::RegisterService { service_id, mode } => {
                 self.register_service(connection, &service_id, mode, now)
             }
@@ -830,6 +1188,207 @@ impl AccessService {
             self.persist_state()?;
         }
         Ok(result)
+    }
+
+    fn publish_directory(
+        &mut self,
+        connection: &Connection,
+        mailbox: &str,
+        directory: &crate::DeviceDirectory,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        let resource = ResourceId::new(mailbox)?;
+        self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            IntegrationCapability::DirectoryPublish,
+            ResourceKind::Mailbox,
+            &resource,
+            now,
+        )?;
+        directory.verify()?;
+        // Only the owner can create the first identity binding of a mailbox.
+        if !self.directories.contains_key(mailbox) {
+            return Err(AccessError::Denied);
+        }
+        if let Some(existing) = self.directories.get(mailbox) {
+            if directory.body.version <= existing.body.version {
+                return Err(if directory.body.version < existing.body.version {
+                    AccessError::Revoked
+                } else {
+                    AccessError::Conflict
+                });
+            }
+            if existing.body.identity != directory.body.identity {
+                return Err(AccessError::Authentication);
+            }
+        }
+        self.directories
+            .insert(mailbox.to_owned(), directory.clone());
+        Ok(Response::DirectoryPublished {
+            version: directory.body.version,
+        })
+    }
+
+    fn resolve_directory(
+        &self,
+        connection: &Connection,
+        mailbox: &str,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        let resource = ResourceId::new(mailbox)?;
+        self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            IntegrationCapability::DirectoryResolve,
+            ResourceKind::Mailbox,
+            &resource,
+            now,
+        )?;
+        Ok(Response::Directory {
+            directory: self.directories.get(mailbox).cloned(),
+        })
+    }
+
+    fn request_operation_approval(
+        &mut self,
+        connection: &Connection,
+        change: &ChangeRequest,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        self.authorize_change(connection, change, now)?;
+        let digest = change_digest(change)?;
+        let pending = PendingApproval {
+            id: net_crypto::random_array::<24>()?,
+            resource: change.resource.clone(),
+            expected_revision: change.expected_revision,
+            change: change.clone(),
+            digest,
+            requested_by: connection_subject(&self.authority, connection, now)?,
+            expires_at: now.saturating_add(300),
+        };
+        self.pending_approvals.insert(pending.id, pending.clone());
+        if self.pending_approvals.len() > 256 {
+            let oldest = self.pending_approvals.keys().next().copied();
+            if let Some(id) = oldest {
+                self.pending_approvals.remove(&id);
+            }
+        }
+        Ok(Response::ApprovalRequired { pending })
+    }
+
+    fn get_operation_approval(
+        &self,
+        connection: &Connection,
+        id: &[u8; 24],
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        let grant = self
+            .authority
+            .grant_for(&connection.session_id, &connection.binding, now)?;
+        let pending = self.pending_approvals.get(id);
+        if let Some(pending) = pending
+            && pending.requested_by != grant.body.subject
+        {
+            return Err(AccessError::Denied);
+        }
+        Ok(Response::OperationApproval {
+            approval: self.approved_operations.get(id).cloned(),
+        })
+    }
+
+    fn apply_change_approved(
+        &mut self,
+        connection: &Connection,
+        change: &ChangeRequest,
+        idempotency_key: Option<&str>,
+        approval: &OperationApproval,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        self.authorize_change(connection, change, now)?;
+        approval.verify(&self.owner, now)?;
+        let digest = change_digest(change)?;
+        if approval.resource != change.resource
+            || approval.expected_revision != change.expected_revision
+            || approval.digest != digest
+        {
+            return Err(AccessError::Authentication);
+        }
+        let pending = self
+            .pending_approvals
+            .get(&approval.id)
+            .cloned()
+            .ok_or(AccessError::Denied)?;
+        let subject = connection_subject(&self.authority, connection, now)?;
+        if pending.requested_by != subject {
+            return Err(AccessError::Denied);
+        }
+        let stored = self
+            .approved_operations
+            .remove(&approval.id)
+            .ok_or(AccessError::ApprovalRequired)?;
+        if stored.signature.as_bytes() != approval.signature.as_bytes() {
+            return Err(AccessError::Authentication);
+        }
+        self.pending_approvals.remove(&approval.id);
+        let outcome = self.apply_once(connection, change, idempotency_key, now)?;
+        Ok(Response::Change { outcome })
+    }
+
+    fn authorize_change(
+        &self,
+        connection: &Connection,
+        change: &ChangeRequest,
+        now: u64,
+    ) -> Result<(), AccessError> {
+        let snapshot = self
+            .resource_snapshot(&change.resource)
+            .ok_or(AccessError::Denied)?;
+        let capability = write_capability(snapshot.kind).ok_or(AccessError::Denied)?;
+        self.authority.authorize(
+            &connection.session_id,
+            &connection.binding,
+            capability,
+            snapshot.kind,
+            &change.resource,
+            now,
+        )?;
+        Ok(())
+    }
+
+    /// Lists pending owner-presence operations for the owner CLI/UI.
+    #[must_use]
+    pub fn pending_approvals(&self, now: u64) -> Vec<PendingApproval> {
+        self.pending_approvals
+            .values()
+            .filter(|pending| now < pending.expires_at)
+            .cloned()
+            .collect()
+    }
+
+    /// Installs an owner-signed approval bound to a pending operation.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, missing request, field mismatch, or expiry failure.
+    pub fn install_operation_approval(
+        &mut self,
+        approval: OperationApproval,
+        now: u64,
+    ) -> Result<(), AccessError> {
+        approval.verify(&self.owner, now)?;
+        let pending = self
+            .pending_approvals
+            .get(&approval.id)
+            .ok_or(AccessError::Denied)?;
+        if pending.resource != approval.resource
+            || pending.expected_revision != approval.expected_revision
+            || pending.digest != approval.digest
+        {
+            return Err(AccessError::Authentication);
+        }
+        self.approved_operations.insert(approval.id, approval);
+        Ok(())
     }
 
     fn register_service(
@@ -1157,11 +1716,68 @@ impl AccessService {
             &change.resource,
             now,
         )?;
-        let outcome = match self.provider.as_mut() {
-            Some(provider) => provider.apply(change, idempotency_key)?,
-            None => self.resources.apply(change, idempotency_key)?,
-        };
+        if requires_owner_approval(kind, change) {
+            return Err(AccessError::ApprovalRequired);
+        }
+        let outcome = self.apply_once(connection, change, idempotency_key, now)?;
         Ok(Response::Change { outcome })
+    }
+
+    /// Applies a change at most once per grant and idempotency key. The
+    /// outcome is recorded in the same signed snapshot as the new revision.
+    fn apply_once(
+        &mut self,
+        connection: &Connection,
+        change: &ChangeRequest,
+        idempotency_key: Option<&str>,
+        now: u64,
+    ) -> Result<ChangeOutcome, AccessError> {
+        let scope = if let Some(key) = idempotency_key {
+            if key.is_empty() || key.len() > 128 {
+                return Err(AccessError::Invalid(
+                    "idempotency key must be 1..=128 characters".into(),
+                ));
+            }
+            let grant_id = self
+                .authority
+                .grant_for(&connection.session_id, &connection.binding, now)?
+                .id()?;
+            let digest = change_digest(change)?;
+            if let Some(record) = self
+                .operations
+                .iter()
+                .find(|record| record.grant_id == grant_id && record.key == key)
+            {
+                if record.digest != digest {
+                    return Err(AccessError::Invalid(
+                        "idempotency key was used for another change".into(),
+                    ));
+                }
+                return Ok(ChangeOutcome {
+                    replayed: true,
+                    ..record.outcome.clone()
+                });
+            }
+            Some((grant_id, key.to_owned(), digest))
+        } else {
+            None
+        };
+        let outcome = match self.provider.as_mut() {
+            Some(provider) => provider.apply(change, None)?,
+            None => self.resources.apply(change, None)?,
+        };
+        if let Some((grant_id, key, digest)) = scope {
+            if self.operations.len() >= MAX_OPERATION_RECORDS {
+                self.operations.remove(0);
+            }
+            self.operations.push(OperationRecord {
+                grant_id,
+                key,
+                digest,
+                outcome: outcome.clone(),
+            });
+        }
+        Ok(outcome)
     }
 
     fn set_secret(
@@ -1212,6 +1828,18 @@ impl AccessService {
             }),
         };
         Ok(Response::Watch { result })
+    }
+
+    fn get_revocation_epoch(
+        &self,
+        connection: &Connection,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        self.authority
+            .grant_for(&connection.session_id, &connection.binding, now)?;
+        Ok(Response::RevocationEpoch {
+            record: self.authority.revocation_record().cloned(),
+        })
     }
 
     fn list_objects(
@@ -1363,6 +1991,23 @@ fn connection_subject(
         .body
         .subject
         .clone())
+}
+
+fn requires_owner_approval(kind: ResourceKind, change: &ChangeRequest) -> bool {
+    let sensitive_fields: &[&str] = match kind {
+        ResourceKind::Peer => &["verified", "blocked"],
+        ResourceKind::Radio => &["region_preset", "frequency_hz", "bandwidth_khz"],
+        _ => &[],
+    };
+    change
+        .set
+        .keys()
+        .any(|field| sensitive_fields.contains(&field.as_str()))
+}
+
+fn change_digest(change: &ChangeRequest) -> Result<Vec<u8>, AccessError> {
+    let encoded = serde_json::to_vec(change)?;
+    Ok(net_crypto::hash::sha384(&encoded)?.to_vec())
 }
 
 fn read_capability(kind: ResourceKind) -> IntegrationCapability {
