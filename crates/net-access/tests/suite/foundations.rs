@@ -351,7 +351,12 @@ impl ResourceProvider for External {
             replayed: false,
         })
     }
-    fn set_secret(&mut self, _: &ResourceId, _: &str, _: Vec<u8>) -> Result<usize, AccessError> {
+    fn store_write_only(
+        &mut self,
+        _: &ResourceId,
+        _: &str,
+        _: Vec<u8>,
+    ) -> Result<usize, AccessError> {
         Err(AccessError::Denied)
     }
     fn filtered_changes(
