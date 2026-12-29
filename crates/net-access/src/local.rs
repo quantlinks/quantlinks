@@ -22,7 +22,8 @@ use crate::protocol::{
     read_frame, write_frame,
 };
 use crate::stream::{
-    ServiceTicket, StreamChallenge, StreamFrame, StreamHandshakeResult, StreamProof,
+    RelayJoin, ServiceStreamMode, ServiceTicket, StreamChallenge, StreamFrame,
+    StreamHandshakeResult, StreamProof,
 };
 
 const DATA_PROOF_DOMAIN: &[u8] = b"quantlinks.integration.data-proof.v1\0";
@@ -291,6 +292,14 @@ fn serve_service_stream_inner(
             return Err(error);
         }
     };
+    let mode = service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .service_mode(&verified.service_id)
+        .unwrap_or(ServiceStreamMode::Echo);
+    if mode == ServiceStreamMode::Relay {
+        return serve_relay_local(io, service, verified);
+    }
     loop {
         let frame: StreamFrame = read_frame(&mut *io)?;
         let close = matches!(frame, StreamFrame::Close);
@@ -306,6 +315,63 @@ fn serve_service_stream_inner(
         }
     }
     Ok(())
+}
+
+fn serve_relay_local(
+    io: &mut UnixStream,
+    service: Arc<Mutex<AccessService>>,
+    verified: crate::stream::VerifiedServiceTicket,
+) -> Result<(), AccessError> {
+    let (own_tx, own_rx) = tokio::sync::mpsc::channel(32);
+    let join = {
+        let mut locked = service
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
+        locked.join_relay(&verified.service_id, own_tx, own_rx)?
+    };
+    let (mut inbox, outgoing) = match join {
+        RelayJoin::Waiting(mut waiting) => {
+            let outgoing = waiting.pair.blocking_recv().ok_or(AccessError::Denied)?;
+            (waiting.incoming, outgoing)
+        }
+        RelayJoin::Paired(paired) => (paired.incoming, paired.outgoing),
+    };
+    let mut writer = io
+        .try_clone()
+        .map_err(|error| AccessError::Invalid(error.to_string()))?;
+    let writer_handle = thread::spawn(move || -> Result<(), AccessError> {
+        while let Some(frame) = inbox.blocking_recv() {
+            let close = matches!(frame, StreamFrame::Close);
+            write_frame(&mut writer, &frame)?;
+            if close {
+                break;
+            }
+        }
+        Ok(())
+    });
+    let outcome = (|| -> Result<(), AccessError> {
+        loop {
+            let frame: StreamFrame = read_frame(&mut *io)?;
+            let close = matches!(frame, StreamFrame::Close);
+            frame.validate()?;
+            {
+                let locked = service
+                    .lock()
+                    .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
+                locked.authorize_stream(&verified, unix_now())?;
+            }
+            if outgoing.blocking_send(frame).is_err() {
+                break;
+            }
+            if close {
+                break;
+            }
+        }
+        Ok(())
+    })();
+    drop(outgoing);
+    let _joined = writer_handle.join();
+    outcome
 }
 
 /// Authenticated local interactive service stream.

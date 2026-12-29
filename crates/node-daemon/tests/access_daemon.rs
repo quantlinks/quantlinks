@@ -1215,3 +1215,81 @@ fn directory_publication_is_monotonic_and_resolvable_with_revocation_tracking() 
     assert!(runtime.publish_device_directory("alice", &v1).is_err());
     drop(local);
 }
+
+#[test]
+fn relay_service_bridges_two_opaque_streams() {
+    let _guard = TEST_LOCK.lock().unwrap();
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let daemon = start(&state_dir, &owner);
+    let runtime = daemon.access_runtime().unwrap();
+    let now = now_secs();
+    let service_key = runtime.service_key().unwrap();
+    let grant = Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::ServiceRegister,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Service,
+                    net_access::stream::service_resource_id("relay").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ServiceRead,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Service,
+                    net_access::stream::service_resource_id("relay").unwrap(),
+                )],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(service_key),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let local = runtime.bind_local_server().unwrap();
+    let mut client = Client::connect(&state_dir, &owner, &app, &grant);
+    assert!(matches!(
+        client.request(Request::RegisterService {
+            service_id: "relay".into(),
+            mode: net_access::ServiceStreamMode::Relay,
+        }),
+        Response::ServiceRegistered { .. }
+    ));
+    let Response::ServiceTicket {
+        ticket: first_ticket,
+        ..
+    } = client.request(Request::OpenService {
+        service_id: "relay".into(),
+    })
+    else {
+        panic!("first ticket");
+    };
+    let first_data = net_access::local::receive_handoff(&client.stream).unwrap();
+    let mut first =
+        net_access::local::open_service_stream(first_data, &first_ticket, &app).unwrap();
+    let Response::ServiceTicket {
+        ticket: second_ticket,
+        ..
+    } = client.request(Request::OpenService {
+        service_id: "relay".into(),
+    })
+    else {
+        panic!("second ticket");
+    };
+    let second_data = net_access::local::receive_handoff(&client.stream).unwrap();
+    let mut second =
+        net_access::local::open_service_stream(second_data, &second_ticket, &app).unwrap();
+    first.send(b"one-to-two".to_vec()).unwrap();
+    assert_eq!(second.recv().unwrap(), Some(b"one-to-two".to_vec()));
+    second.send(b"two-to-one".to_vec()).unwrap();
+    assert_eq!(first.recv().unwrap(), Some(b"two-to-one".to_vec()));
+    first.close().unwrap();
+    assert_eq!(second.recv().unwrap(), None);
+    drop(local);
+}

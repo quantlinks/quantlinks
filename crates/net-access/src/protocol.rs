@@ -365,6 +365,13 @@ pub struct AccessService {
     service_keys: BTreeMap<String, EncryptionKeyPair>,
     services: BTreeMap<String, RegisteredService>,
     directories: BTreeMap<String, crate::DeviceDirectory>,
+    relay_waiting: BTreeMap<
+        String,
+        (
+            tokio::sync::mpsc::UnboundedSender<tokio::sync::mpsc::Sender<StreamFrame>>,
+            tokio::sync::mpsc::Sender<StreamFrame>,
+        ),
+    >,
     ticket_replay: crate::transfer::TicketReplayCache,
     boot_epoch: [u8; 24],
     state_file: Option<crate::StateFile>,
@@ -425,6 +432,7 @@ impl AccessService {
             service_keys: BTreeMap::new(),
             services: BTreeMap::new(),
             directories: BTreeMap::new(),
+            relay_waiting: BTreeMap::new(),
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
@@ -533,6 +541,7 @@ impl AccessService {
             service_keys: BTreeMap::new(),
             services: service_map,
             directories,
+            relay_waiting: BTreeMap::new(),
             ticket_replay: crate::transfer::TicketReplayCache::default(),
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
@@ -725,6 +734,56 @@ impl AccessService {
                     .map(|public| (mailbox.clone(), public))
             })
             .collect()
+    }
+
+    /// Returns the registered mode for a service identifier.
+    #[must_use]
+    pub fn service_mode(&self, service_id: &str) -> Option<ServiceStreamMode> {
+        self.services.get(service_id).map(|service| service.mode)
+    }
+
+    /// Joins a relay service. The first caller waits for a peer; the second
+    /// connects the two bounded frame queues.
+    ///
+    /// # Errors
+    ///
+    /// Returns denial for an unregistered/non-relay service or duplicate wait.
+    pub(crate) fn join_relay(
+        &mut self,
+        service_id: &str,
+        own_tx: tokio::sync::mpsc::Sender<StreamFrame>,
+        own_rx: tokio::sync::mpsc::Receiver<StreamFrame>,
+    ) -> Result<crate::stream::RelayJoin, AccessError> {
+        if self.service_mode(service_id) != Some(ServiceStreamMode::Relay) {
+            return Err(AccessError::Denied);
+        }
+        if let Some((pair_tx, first_tx)) = self.relay_waiting.remove(service_id) {
+            if pair_tx.send(own_tx).is_err() {
+                return Err(AccessError::Denied);
+            }
+            return Ok(crate::stream::RelayJoin::Paired(
+                crate::stream::RelayPaired {
+                    incoming: own_rx,
+                    outgoing: first_tx,
+                },
+            ));
+        }
+        if self.relay_waiting.len() >= 128 {
+            return Err(AccessError::Invalid("relay wait queue is full".into()));
+        }
+        let (pair_tx, pair_rx) = tokio::sync::mpsc::unbounded_channel();
+        self.relay_waiting
+            .insert(service_id.to_owned(), (pair_tx, own_tx));
+        Ok(crate::stream::RelayJoin::Waiting(
+            crate::stream::RelayWaiting {
+                incoming: own_rx,
+                pair: pair_rx,
+            },
+        ))
+    }
+
+    pub(crate) fn cancel_relay(&mut self, service_id: &str) {
+        self.relay_waiting.remove(service_id);
     }
 
     /// Returns the exact bytes served for an authorized object transfer.

@@ -23,6 +23,27 @@ pub enum ServiceStreamMode {
     /// Echo opaque frames with backpressure; useful for connectivity and
     /// end-to-end encrypted live streams.
     Echo,
+    /// Pair two authorized streams and relay opaque frames between them.
+    Relay,
+}
+
+/// Result of joining a relay service. The first participant waits for a peer;
+/// the second receives both directions.
+pub(crate) enum RelayJoin {
+    Waiting(RelayWaiting),
+    Paired(RelayPaired),
+}
+
+/// First relay participant waiting for a peer.
+pub(crate) struct RelayWaiting {
+    pub(crate) incoming: tokio::sync::mpsc::Receiver<StreamFrame>,
+    pub(crate) pair: tokio::sync::mpsc::UnboundedReceiver<tokio::sync::mpsc::Sender<StreamFrame>>,
+}
+
+/// Two paired relay participants.
+pub(crate) struct RelayPaired {
+    pub(crate) incoming: tokio::sync::mpsc::Receiver<StreamFrame>,
+    pub(crate) outgoing: tokio::sync::mpsc::Sender<StreamFrame>,
 }
 
 /// Interaction class reported to clients. There is no silent fallback to
