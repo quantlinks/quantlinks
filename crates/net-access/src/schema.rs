@@ -199,6 +199,7 @@ fn declarations() -> BTreeMap<String, Declared> {
                 }
                 let mut current = String::new();
                 let mut skipped = false;
+                let mut variant_rename = None;
                 for body in lines.by_ref() {
                     if body == "}" {
                         break;
@@ -206,8 +207,12 @@ fn declarations() -> BTreeMap<String, Declared> {
                     let trimmed = body.trim_start();
                     if trimmed == "#[serde(skip)]" {
                         skipped = true;
+                    } else if trimmed.starts_with("#[serde(rename =") {
+                        variant_rename = quoted(trimmed, "rename");
                     } else if is_enum && body.starts_with("    ") && body.ends_with(" {") {
-                        current = kebab(trimmed.trim_end_matches(" {"));
+                        current = variant_rename
+                            .take()
+                            .unwrap_or_else(|| kebab(trimmed.trim_end_matches(" {")));
                     } else if let Some(field) = field_name(trimmed)
                         && !core::mem::take(&mut skipped)
                     {
