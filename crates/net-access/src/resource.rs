@@ -154,12 +154,18 @@ pub trait ResourceProvider: Send {
 
     /// Exports durable public state when this backend supports snapshotting.
     fn export_state(&self) -> Option<Vec<ResourceRecordState>>;
+
+    /// Durable generation of external configuration. Providers that return
+    /// one get a write-ahead intent record around every applied change.
+    fn config_generation(&self) -> Option<u64> {
+        None
+    }
 }
 
 /// In-memory resource model used by a daemon adapter. The adapter supplies
 /// validated public fields; this type owns optimistic concurrency, write-only
 /// secret handling, and bounded change projection.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct ResourceStore {
     resources: BTreeMap<String, ResourceRecord>,
     secrets: BTreeMap<(String, String), Vec<u8>>,

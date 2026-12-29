@@ -111,7 +111,7 @@ fn tampering_with_content_manifest_or_identity_fails_before_returning_bytes() {
     )
     .unwrap();
     let mut changed_chunk = object.clone();
-    changed_chunk.body.chunks[0].ciphertext[20] ^= 1;
+    changed_chunk.chunks[0][20] ^= 1;
     assert!(changed_chunk.open(&laptop, 200).is_err());
     let mut changed_metadata = object.clone();
     changed_metadata.body.manifest.ciphertext[20] ^= 1;

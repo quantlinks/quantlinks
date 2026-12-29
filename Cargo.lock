@@ -3258,6 +3258,7 @@ dependencies = [
  "noq",
  "quantlinks-net-access-platform",
  "quantlinks-net-crypto",
+ "redb",
  "serde",
  "serde_json",
  "tokio",
@@ -3649,6 +3650,7 @@ dependencies = [
 name = "quantlinks-net-verification"
 version = "1.4.1"
 dependencies = [
+ "quantlinks-net-access",
  "quantlinks-net-auth",
  "quantlinks-net-blobs",
  "quantlinks-net-constrained",

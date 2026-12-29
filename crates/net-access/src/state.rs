@@ -176,6 +176,52 @@ impl StateFile {
         Ok(())
     }
 
+    /// Verifies legacy state for migration. Version 1 objects are signed by
+    /// their senders and cannot be converted, so they stay in the old file.
+    pub fn read_for_migration(
+        &self,
+        server: &crate::PublicKey,
+    ) -> Result<(AccessSnapshot, usize), AccessError> {
+        if fs::metadata(&self.path)?.len() > MAX_STATE_BYTES {
+            return Err(AccessError::Invalid("state file is too large".into()));
+        }
+        let bytes = fs::read(&self.path)?;
+        let mut envelope: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let raw = raw_snapshot(&bytes)
+            .ok_or_else(|| AccessError::Encoding("legacy state layout is unknown".into()))?;
+        let signature: SignatureBytes = serde_json::from_value(
+            envelope
+                .get_mut("signature")
+                .map(serde_json::Value::take)
+                .unwrap_or_default(),
+        )?;
+        let mut message = STATE_DOMAIN.to_vec();
+        message.extend_from_slice(raw);
+        verify_signature(server, &message, &signature)?;
+        let mut value = envelope
+            .get_mut("snapshot")
+            .map(serde_json::Value::take)
+            .unwrap_or_default();
+        let fields = value
+            .as_object_mut()
+            .ok_or_else(|| AccessError::Encoding("legacy state is not an object".into()))?;
+        let dropped = fields
+            .get("objects")
+            .and_then(serde_json::Value::as_array)
+            .map_or(0, Vec::len);
+        for name in ["objects", "outbox"] {
+            fields.insert(name.into(), serde_json::Value::Array(Vec::new()));
+        }
+        let snapshot: AccessSnapshot = serde_json::from_value(value)?;
+        if self
+            .read_epoch()?
+            .is_some_and(|epoch| epoch > snapshot.revocation_epoch)
+        {
+            return Err(AccessError::Revoked);
+        }
+        Ok((snapshot, dropped))
+    }
+
     fn epoch_path(&self) -> PathBuf {
         let mut path = self.path.as_os_str().to_os_string();
         path.push(".epoch");

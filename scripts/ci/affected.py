@@ -77,6 +77,7 @@ FULL_PATHS = {
 }
 
 Fuzz_CRATES = {
+    "quantlinks-net-access",
     "quantlinks-net-air-iface",
     "quantlinks-net-api",
     "quantlinks-net-auth",

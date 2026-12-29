@@ -12,6 +12,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
+net-access = { package = "quantlinks-net-access", path = "../crates/net-access" }
 net-air-iface = { package = "quantlinks-net-air-iface", path = "../crates/net-air-iface" }
 net-api = { package = "quantlinks-net-api", path = "../crates/net-api" }
 net-auth = { package = "quantlinks-net-auth", path = "../crates/net-auth" }
@@ -34,6 +35,13 @@ bytes = "1.12.2"
 noq-proto = { version = "=1.7.0", default-features = false, features = ["rustls-aws-lc-rs"] }
 prost = "0.14.1"
 serde_json = "1.0.157"
+
+[[bin]]
+name = "decode_access_inputs"
+path = "fuzz_targets/decode_access_inputs.rs"
+test = false
+doc = false
+bench = false
 
 [[bin]]
 name = "decode_config_inputs"

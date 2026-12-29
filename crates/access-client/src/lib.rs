@@ -25,6 +25,18 @@
     clippy::std_instead_of_alloc,
     clippy::std_instead_of_core,
     clippy::large_enum_variant,
+    clippy::as_conversions,
+    clippy::cast_possible_truncation,
+    clippy::too_long_first_doc_paragraph,
+    clippy::doc_markdown,
+    clippy::too_many_arguments,
+    clippy::needless_pass_by_ref_mut,
+    clippy::significant_drop_tightening,
+    clippy::redundant_closure_for_method_calls,
+    clippy::type_complexity,
+    clippy::items_after_statements,
+    clippy::manual_let_else,
+    variant_size_differences,
     reason = "client/CLI facade mirrors protocol fields and groups by API surface; parsing bounds are checked explicitly; safety lints remain enabled"
 )]
 
@@ -33,36 +45,51 @@ use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
-use net_access::remote::{RemoteControlClient, RemotePairingClient, RemoteServiceStream};
+use net_access::channel::{Channel, ControlSession};
+use net_access::local::LocalControlClient;
+use net_access::remote::{RemoteControlClient, RemotePairingClient};
 use net_access::{
     AccessError, ChangeOutcome, ChangeRequest, ContentMode, DeviceDirectory, EncryptionKeyPair,
-    Grant, ObjectDocument, ObjectId, ObjectMetadata, OpenedObject, PairingClientRequest,
-    PairingClientResponse, PairingInvitation, PairingRequest, PendingPairing, PublicKey, Recipient,
-    Request, ResourceId, ResourceKind, ResourceRevision, ResourceSnapshot, Response,
-    RevocationEpoch, ServiceObjectDelivery, TransferTicket,
+    Grant, Handshake, KeyPair, ObjectDocument, ObjectId, ObjectMetadata, OpenedObject,
+    PairingClientRequest, PairingClientResponse, PairingInvitation, PairingRequest, PendingPairing,
+    PublicKey, Recipient, Request, ResourceId, ResourceKind, ResourceRevision, ResourceSnapshot,
+    Response, RevocationEpoch, ServiceObjectDelivery, TransferTicket,
 };
-#[cfg(unix)]
-use net_access::{ClientProof, Handshake, ServerChallenge, Welcome};
 use net_local_ipc::{LocalConnection, LocalEndpoint};
 use serde_json::Value;
+
+mod objects;
+pub use objects::{CANCELLED, DownloadProgress, ObjectReader};
 
 /// Public client connection to a quantlinks integration service.
 ///
 /// Local and remote variants expose the same typed operations.
+#[derive(Debug)]
 pub enum AccessClient {
-    /// Local user-scoped control channel with production descriptor handoff.
-    #[cfg(unix)]
+    /// Local user-scoped control channel with private data handoff.
     Local(LocalAccessClient),
     /// Remote mutually authenticated QUIC control and data carrier.
     Remote(RemoteAccessClient),
 }
 
-impl core::fmt::Debug for AccessClient {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            #[cfg(unix)]
-            Self::Local(client) => formatter.debug_tuple("Local").field(client).finish(),
-            Self::Remote(client) => formatter.debug_tuple("Remote").field(client).finish(),
+/// Identity and pending data channel shared by both carriers.
+struct Link {
+    application: KeyPair,
+    server: PublicKey,
+    /// Local data channel received with the latest ticket response.
+    pending: Option<([u8; 24], Channel)>,
+}
+
+impl Link {
+    fn new(grant: &Grant, application: KeyPair) -> Self {
+        Self {
+            server: grant
+                .body
+                .server
+                .clone()
+                .unwrap_or_else(|| grant.body.issuer.clone()),
+            application,
+            pending: None,
         }
     }
 }
@@ -71,9 +98,45 @@ impl AccessClient {
     /// Sends one authenticated protocol request.
     pub fn request(&mut self, request: Request) -> Result<Response, AccessError> {
         match self {
-            #[cfg(unix)]
             Self::Local(client) => client.request(request),
             Self::Remote(client) => client.request(request),
+        }
+    }
+
+    fn call(&mut self, request: Request) -> Result<Response, AccessError> {
+        expect_ok(self.request(request)?)
+    }
+
+    fn session(&self) -> &ControlSession {
+        match self {
+            Self::Local(client) => client.inner.session(),
+            Self::Remote(client) => client.inner.session(),
+        }
+    }
+
+    fn link(&self) -> &Link {
+        match self {
+            Self::Local(client) => &client.link,
+            Self::Remote(client) => &client.link,
+        }
+    }
+
+    /// Optional protocol capabilities agreed with the server.
+    #[must_use]
+    pub fn capabilities(&self) -> &[String] {
+        self.session().capabilities()
+    }
+
+    /// Pinned service key that signs tickets and service deliveries.
+    #[must_use]
+    pub fn server_key(&self) -> &PublicKey {
+        &self.link().server
+    }
+
+    fn channel(&mut self, ticket_id: [u8; 24]) -> Result<Channel, AccessError> {
+        match self {
+            Self::Local(client) => client.take_channel(ticket_id),
+            Self::Remote(client) => client.inner.dialer().data(),
         }
     }
 
@@ -165,34 +228,29 @@ impl AccessClient {
     /// Opens a registered interactive service over a separately authenticated
     /// data channel. The returned stream carries opaque bounded frames.
     pub fn open_service(&mut self, service_id: &str) -> Result<ServiceStream, AccessError> {
-        let response = self.request(Request::OpenService {
+        let Response::ServiceTicket { ticket, .. } = self.call(Request::OpenService {
             service_id: service_id.to_owned(),
-        })?;
-        let Response::ServiceTicket { ticket, .. } = response else {
-            return match response {
-                Response::Error { code } => Err(error_for_code(code)),
-                _ => Err(AccessError::Invalid("expected service ticket".into())),
-            };
+        })?
+        else {
+            return Err(unexpected());
         };
-        match self {
-            #[cfg(unix)]
-            Self::Local(client) => {
-                let data = net_access::local::receive_handoff(&client.stream)?;
-                Ok(ServiceStream::Local(
-                    net_access::local::open_service_stream(data, &ticket, &client.application)?,
-                ))
-            }
-            Self::Remote(client) => Ok(ServiceStream::Remote(
-                client
-                    .inner
-                    .open_service_stream(&ticket, &client.application)?,
-            )),
-        }
+        ServiceStream::open(
+            self.channel(ticket.ticket_id)?,
+            &ticket,
+            &self.link().application,
+        )
     }
 
-    /// Requests and downloads exactly one authorized byte range of an object.
-    /// The caller remains responsible for verifying/assembling bytes; use
-    /// [`verify_and_save_object`] for atomic local file adoption.
+    fn ticket(&mut self, request: Request) -> Result<(TransferTicket, Channel), AccessError> {
+        let Response::Ticket { ticket } = self.call(request)? else {
+            return Err(unexpected());
+        };
+        let channel = self.channel(ticket.ticket_id)?;
+        Ok((ticket, channel))
+    }
+
+    /// Requests and downloads exactly one authorized byte range of an object's
+    /// encoding. Use [`AccessClient::open_object`] for verified reads.
     pub fn download_range(
         &mut self,
         object_id: &ObjectId,
@@ -200,27 +258,35 @@ impl AccessClient {
         offset: u64,
         length: u64,
     ) -> Result<Vec<u8>, AccessError> {
-        let request = Request::RequestRead {
+        self.fetch(object_id, mailbox, offset, length, |_| Ok(()))
+    }
+
+    fn fetch(
+        &mut self,
+        object_id: &ObjectId,
+        mailbox: &str,
+        offset: u64,
+        length: u64,
+        progress: impl FnMut(&[u8]) -> Result<(), AccessError>,
+    ) -> Result<Vec<u8>, AccessError> {
+        let (ticket, channel) = self.ticket(Request::RequestRead {
             object_id: object_id.clone(),
             mailbox: mailbox.to_owned(),
             offset,
             length,
-        };
-        let response = self.request(request)?;
-        let Response::Ticket { ticket } = response else {
-            return match response {
-                Response::Error { code } => Err(error_for_code(code)),
-                _ => Err(AccessError::Invalid("expected transfer ticket".into())),
-            };
-        };
-        self.download_ticket(&ticket)
+        })?;
+        if ticket.object_id != *object_id
+            || ticket.offset != offset
+            || (length != 0 && ticket.length != length)
+        {
+            return Err(AccessError::Authentication);
+        }
+        net_access::channel::read_transfer(channel, &ticket, &self.link().application, progress)
     }
 
-    /// Downloads the complete sealed object bytes using one bounded ticket per
-    /// call. Callers can request smaller ranges for media seeking.
+    /// Downloads the bytes named by the most recently issued ticket.
     pub fn download_ticket(&mut self, ticket: &TransferTicket) -> Result<Vec<u8>, AccessError> {
         match self {
-            #[cfg(unix)]
             Self::Local(client) => client.download_ticket(ticket),
             Self::Remote(client) => client.download_ticket(ticket),
         }
@@ -228,154 +294,94 @@ impl AccessClient {
 }
 
 fn error_for_code(code: net_access::ErrorCode) -> AccessError {
-    match code {
-        net_access::ErrorCode::Authentication => AccessError::Authentication,
-        net_access::ErrorCode::Expired => AccessError::Expired,
-        net_access::ErrorCode::Revoked => AccessError::Revoked,
-        net_access::ErrorCode::Denied => AccessError::Denied,
-        net_access::ErrorCode::BindingMismatch => AccessError::BindingMismatch,
-        net_access::ErrorCode::Invalid => AccessError::Invalid("request rejected".into()),
-        net_access::ErrorCode::Conflict => AccessError::Conflict,
-        net_access::ErrorCode::ApprovalRequired => AccessError::ApprovalRequired,
-        net_access::ErrorCode::Internal => AccessError::Crypto("server failure".into()),
+    code.into()
+}
+
+fn unexpected() -> AccessError {
+    AccessError::Invalid("unexpected response".into())
+}
+
+fn expect_ok(response: Response) -> Result<Response, AccessError> {
+    match response {
+        Response::Error { code } => Err(code.into()),
+        other => Ok(other),
     }
 }
 
 /// Authenticated interactive service stream over the active carrier.
-pub enum ServiceStream {
-    /// Local socket-pair handoff stream.
-    #[cfg(unix)]
-    Local(net_access::local::LocalServiceStream),
-    /// Remote QUIC interactive stream.
-    Remote(RemoteServiceStream),
-}
+pub type ServiceStream = net_access::ServiceChannel;
 
-impl core::fmt::Debug for ServiceStream {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            #[cfg(unix)]
-            Self::Local(stream) => formatter.debug_tuple("Local").field(stream).finish(),
-            Self::Remote(stream) => formatter.debug_tuple("Remote").field(stream).finish(),
-        }
-    }
-}
-
-impl ServiceStream {
-    /// Sends one opaque bounded frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns frame validation or transport failure.
-    pub fn send(&mut self, data: Vec<u8>) -> Result<(), AccessError> {
-        match self {
-            #[cfg(unix)]
-            Self::Local(stream) => stream.send(data),
-            Self::Remote(stream) => stream.send(data),
-        }
-    }
-
-    /// Receives one frame, returning `None` after orderly close.
-    ///
-    /// # Errors
-    ///
-    /// Returns transport or frame validation failure.
-    pub fn recv(&mut self) -> Result<Option<Vec<u8>>, AccessError> {
-        match self {
-            #[cfg(unix)]
-            Self::Local(stream) => stream.recv(),
-            Self::Remote(stream) => stream.recv(),
-        }
-    }
-
-    /// Sends an orderly close frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns transport failure.
-    pub fn close(&mut self) -> Result<(), AccessError> {
-        match self {
-            #[cfg(unix)]
-            Self::Local(stream) => stream.close(),
-            Self::Remote(stream) => stream.close(),
-        }
-    }
-}
-
-/// Local control connection over a user-only Unix socket. Data arrives over a
-/// socket-pair descriptor passed through this authenticated channel, so there
-/// is no discoverable transfer socket.
-#[cfg(unix)]
+/// Local control connection over a user-only socket or pipe.
 pub struct LocalAccessClient {
-    stream: std::os::unix::net::UnixStream,
-    application: net_access::KeyPair,
+    inner: LocalControlClient,
+    link: Link,
 }
 
-#[cfg(unix)]
 impl core::fmt::Debug for LocalAccessClient {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.write_str("LocalAccessClient")
+        formatter
+            .debug_tuple("LocalAccessClient")
+            .field(&self.inner)
+            .finish()
     }
 }
 
-#[cfg(unix)]
 impl LocalAccessClient {
     /// Connects and completes the grant/proof handshake against a local
     /// control endpoint.
-    ///
-    /// # Errors
-    ///
-    /// Returns transport, challenge, proof, or grant binding failure.
     pub fn connect(
         control_path: &Path,
         grant: &Grant,
-        application: net_access::KeyPair,
+        application: KeyPair,
     ) -> Result<Self, AccessError> {
-        let mut stream = std::os::unix::net::UnixStream::connect(control_path)
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-        let grant_id = grant.id()?;
-        let owner = grant.body.issuer.clone();
-        let server = match &grant.body.server {
-            Some(server) => server.clone(),
-            None => owner.clone(),
-        };
-        let handshake = Handshake::new(grant_id, &application.public_key())?;
-        net_access::write_frame(&mut stream, handshake.hello())?;
-        let challenge: ServerChallenge = net_access::read_frame(&mut stream)?;
-        let proof: ClientProof =
-            handshake.answer_for_service(&owner, &server, &challenge, &application)?;
-        net_access::write_frame(&mut stream, &proof)?;
-        let _welcome: Welcome = net_access::read_frame(&mut stream)?;
+        let handshake = Handshake::new(grant.id()?, &application.public_key())?;
         Ok(Self {
-            stream,
-            application,
+            inner: LocalControlClient::connect(control_path, grant, &application, &handshake)?,
+            link: Link::new(grant, application),
         })
     }
 
     /// Sends one request on the established local session.
     pub fn request(&mut self, request: Request) -> Result<Response, AccessError> {
-        net_access::write_frame(&mut self.stream, &request)?;
-        net_access::read_frame(&mut self.stream)
+        let (response, channel) = self.inner.call(&request)?;
+        self.link.pending = match (&response, channel) {
+            (Response::Ticket { ticket }, Some(channel)) => Some((ticket.ticket_id, channel)),
+            (Response::ServiceTicket { ticket, .. }, Some(channel)) => {
+                Some((ticket.ticket_id, channel))
+            }
+            _ => None,
+        };
+        Ok(response)
     }
 
-    /// Receives the handed-off socket pair and downloads the authorized range.
+    fn take_channel(&mut self, ticket_id: [u8; 24]) -> Result<Channel, AccessError> {
+        match self.link.pending.take() {
+            Some((id, channel)) if id == ticket_id => Ok(channel),
+            _ => Err(AccessError::Invalid(
+                "no data channel for this ticket".into(),
+            )),
+        }
+    }
+
+    /// Downloads the authorized range over the handed-off channel.
     pub fn download_ticket(&mut self, ticket: &TransferTicket) -> Result<Vec<u8>, AccessError> {
-        let data = net_access::local::receive_handoff(&self.stream)?;
-        net_access::local::download_range_stream(data, ticket, &self.application)
+        let channel = self.take_channel(ticket.ticket_id)?;
+        net_access::channel::read_transfer(channel, ticket, &self.link.application, |_| Ok(()))
     }
 }
 
 /// Remote control client with separate QUIC data ranges.
 pub struct RemoteAccessClient {
     inner: RemoteControlClient,
-    application: net_access::KeyPair,
+    link: Link,
 }
 
 impl core::fmt::Debug for RemoteAccessClient {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         formatter
-            .debug_struct("RemoteAccessClient")
-            .field("peer", &self.inner.peer_address())
-            .finish_non_exhaustive()
+            .debug_tuple("RemoteAccessClient")
+            .field(&self.inner)
+            .finish()
     }
 }
 
@@ -386,16 +392,18 @@ impl RemoteAccessClient {
         server_name: &str,
         certificate_der: &[u8],
         grant: &Grant,
-        application: net_access::KeyPair,
+        application: KeyPair,
     ) -> Result<Self, AccessError> {
-        let inner = RemoteControlClient::connect(
-            address,
-            server_name,
-            certificate_der,
-            grant,
-            &application,
-        )?;
-        Ok(Self { inner, application })
+        Ok(Self {
+            inner: RemoteControlClient::connect(
+                address,
+                server_name,
+                certificate_der,
+                grant,
+                &application,
+            )?,
+            link: Link::new(grant, application),
+        })
     }
 
     /// Sends one remote control request.
@@ -405,7 +413,7 @@ impl RemoteAccessClient {
 
     /// Opens a separate authenticated data connection for a ticket.
     pub fn download_ticket(&mut self, ticket: &TransferTicket) -> Result<Vec<u8>, AccessError> {
-        self.inner.download_range(ticket, &self.application)
+        self.inner.download_range(ticket, &self.link.application)
     }
 }
 
@@ -582,19 +590,19 @@ pub fn verify_and_save_object_with_service(
     now: u64,
     destination: &Path,
 ) -> Result<SavedObject, AccessError> {
-    let (object_id, opened) =
-        if let Ok(delivery) = serde_json::from_slice::<ServiceObjectDelivery>(sealed_bytes) {
-            let service = service_key.ok_or(AccessError::Authentication)?;
-            (delivery.object_id.clone(), Some(delivery.open(service)?))
-        } else {
-            let document: ObjectDocument = serde_json::from_slice(sealed_bytes)?;
-            document.verify(now)?;
-            let opened = match device {
-                Some(device) => Some(document.open(device, now)?),
-                None => None,
-            };
-            (document.id, opened)
+    let (object_id, opened) = if sealed_bytes.starts_with(&net_access::content::DELIVERY_MAGIC) {
+        let service = service_key.ok_or(AccessError::Authentication)?;
+        let delivery = ServiceObjectDelivery::decode(sealed_bytes, service)?;
+        (delivery.object_id.clone(), Some(delivery.into_opened()))
+    } else {
+        let document = ObjectDocument::decode(sealed_bytes)?;
+        document.verify(now)?;
+        let opened = match device {
+            Some(device) => Some(document.open(device, now)?),
+            None => None,
         };
+        (document.id, opened)
+    };
     let bytes = match &opened {
         Some(opened) => opened.plaintext.as_slice(),
         None => sealed_bytes,
@@ -635,21 +643,13 @@ pub fn verify_and_save_object_with_service(
     })
 }
 
-/// Convenience: seals a new object as a service-terminated or personal object
-/// and sends it to a destination mesh endpoint through the local client.
+/// Uploads a sealed object and queues it for a destination mesh endpoint.
 pub fn send_object(
     client: &mut AccessClient,
     destination: String,
     object: ObjectDocument,
 ) -> Result<net_access::ObjectSummary, AccessError> {
-    match client.request(Request::SendObject {
-        destination,
-        object: Box::new(object),
-    })? {
-        Response::ObjectStored { summary } => Ok(summary),
-        Response::Error { code } => Err(error_for_code(code)),
-        _ => Err(AccessError::Invalid("unexpected response".into())),
-    }
+    client.upload(&object, Some(&destination), |_| true)
 }
 
 /// A directory resolved for one mailbox and checked against the client's
@@ -812,7 +812,7 @@ pub struct SealedPersonalObject {
 pub fn seal_personal_object(
     client: &mut AccessClient,
     resolver: &mut DirectoryResolver,
-    sender: &net_access::KeyPair,
+    sender: &KeyPair,
     mailbox: &str,
     metadata: ObjectMetadata,
     plaintext: &[u8],

@@ -59,7 +59,10 @@ pub const VECTOR_ROLES: [(&str, &str); 5] = [
 ];
 
 /// Roles with published v2 live-service boundary vector files.
-pub const VECTOR_ROLES_V2: [(&str, &str); 1] = [("services", "services-v2.json")];
+pub const VECTOR_ROLES_V2: [(&str, &str); 2] = [
+    ("services", "services-v2.json"),
+    ("access", "access-v2.json"),
+];
 
 /// Verification summary for one role vector file.
 #[non_exhaustive]
@@ -156,7 +159,9 @@ pub fn verify_vector_file(role: &str, file: &str, text: &str) -> Result<RoleRepo
         let expected = vector
             .get("expected")
             .ok_or_else(|| format!("{file}:{id}: missing expected"))?;
-        let result = if is_v2 {
+        let result = if is_v2 && role == "access" {
+            net_access::conformance::check(kind, input, expected)
+        } else if is_v2 {
             service_vectors::verify_service_vector(role, kind, input, expected)
         } else {
             verify_vector(role, kind, input, expected)

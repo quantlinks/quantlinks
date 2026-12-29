@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 
 use crate::capability::{IntegrationCapability, ResourceId, ResourceKind};
-use crate::content::{EncryptionKey, EncryptionKeyPair, ObjectId, ServiceObjectDelivery};
+use crate::content::{EncryptionKey, EncryptionKeyPair, ObjectId};
 use crate::error::AccessError;
 use crate::grant::GrantId;
 use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
@@ -21,12 +21,19 @@ use crate::session::{SessionAuthority, SessionId};
 use crate::stream::{
     ServiceDeliveryClass, ServiceStreamMode, ServiceTicket, StreamFrame, VerifiedServiceTicket,
 };
-use crate::transfer::{
-    ObjectStore, ObjectSummary, OutboundObject, TransferPurpose, TransferTicket,
-};
+use crate::transfer::{ObjectStore, ObjectSummary, OutboundObject, TransferTicket};
 
 /// Public control protocol major version.
-pub const PROTOCOL_VERSION: u16 = 1;
+pub const PROTOCOL_VERSION: u16 = 2;
+/// Streaming upload over a data channel, with resume.
+pub const CAP_STREAMING_UPLOAD: &str = "streaming-upload";
+/// Every optional protocol capability this build supports.
+pub const CAPABILITIES: &[&str] = &[CAP_STREAMING_UPLOAD];
+const MAX_OFFERED_CAPABILITIES: usize = 64;
+
+mod persist;
+mod transfers;
+pub use persist::{ChangeIntent, LegacyState, OutboxEntry, QuotaRecord};
 /// Maximum encoded control frame. Bulk bytes never use this protocol.
 pub const MAX_CONTROL_FRAME: usize = 1024 * 1024;
 
@@ -59,6 +66,25 @@ pub enum ErrorCode {
     ApprovalRequired,
     /// Internal cryptographic or storage failure.
     Internal,
+    /// The request needs a protocol capability that was not negotiated.
+    Unsupported,
+}
+
+impl From<ErrorCode> for AccessError {
+    fn from(code: ErrorCode) -> Self {
+        match code {
+            ErrorCode::Authentication => Self::Authentication,
+            ErrorCode::Expired => Self::Expired,
+            ErrorCode::Revoked => Self::Revoked,
+            ErrorCode::Denied => Self::Denied,
+            ErrorCode::BindingMismatch => Self::BindingMismatch,
+            ErrorCode::Invalid => Self::Invalid("request rejected".into()),
+            ErrorCode::Conflict => Self::Conflict,
+            ErrorCode::ApprovalRequired => Self::ApprovalRequired,
+            ErrorCode::Internal => Self::Crypto("server failure".into()),
+            ErrorCode::Unsupported => Self::Invalid("protocol capability not negotiated".into()),
+        }
+    }
 }
 
 impl From<&AccessError> for ErrorCode {
@@ -72,7 +98,10 @@ impl From<&AccessError> for ErrorCode {
             AccessError::Invalid(_) => Self::Invalid,
             AccessError::Conflict => Self::Conflict,
             AccessError::ApprovalRequired => Self::ApprovalRequired,
-            AccessError::Crypto(_) | AccessError::Encoding(_) => Self::Internal,
+            AccessError::Crypto(_)
+            | AccessError::Encoding(_)
+            | AccessError::Transport(_)
+            | AccessError::Storage(_) => Self::Internal,
         }
     }
 }
@@ -88,6 +117,9 @@ pub struct ClientHello {
     pub subject: PublicKey,
     /// Fresh client nonce for this connection.
     pub client_nonce: [u8; 24],
+    /// Optional protocol capabilities the client offers.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
 }
 
 /// Server challenge proving control of the owner authority and supplying
@@ -101,6 +133,9 @@ pub struct ServerChallenge {
     pub owner: PublicKey,
     /// Fresh server nonce.
     pub server_nonce: [u8; 24],
+    /// Offered capabilities the server accepted, in offered order.
+    #[serde(default)]
+    pub capabilities: Vec<String>,
     /// Service signature over the hello, owner, server key, and nonce.
     pub signature: SignatureBytes,
 }
@@ -148,6 +183,7 @@ pub enum Request {
         /// Declared secret field.
         field: String,
         /// Write-only value.
+        #[serde(with = "crate::wire::bytes")]
         value: Vec<u8>,
     },
     /// Resume a bounded resource watch.
@@ -217,7 +253,21 @@ pub enum Request {
         /// Signed sealed object.
         object: Box<crate::ObjectDocument>,
     },
-    /// Request a one-use ticket for a bounded object read.
+    /// Request a one-use ticket to stream an encoded object over a data
+    /// channel. Repeating the request for the same object resumes it.
+    /// Requires the `streaming-upload` capability.
+    RequestWrite {
+        /// Identifier of the object about to be sent.
+        object_id: ObjectId,
+        /// Mailbox named inside the object.
+        mailbox: String,
+        /// Length of the complete encoded object.
+        length: u64,
+        /// Destination mesh endpoint, or none to store on this node only.
+        destination: Option<String>,
+    },
+    /// Request a one-use ticket for a bounded object read. A zero `length`
+    /// asks for the rest of the object.
     RequestRead {
         /// Object being read.
         object_id: ObjectId,
@@ -322,6 +372,25 @@ pub enum Response {
         /// Stable public category.
         code: ErrorCode,
     },
+}
+
+impl Request {
+    /// Optional protocol capability this request needs.
+    #[must_use]
+    pub const fn required_capability(&self) -> Option<&'static str> {
+        match self {
+            Self::RequestWrite { .. } => Some(CAP_STREAMING_UPLOAD),
+            _ => None,
+        }
+    }
+}
+
+impl Response {
+    /// Whether this response grants a data channel.
+    #[must_use]
+    pub const fn needs_channel(&self) -> bool {
+        matches!(self, Self::Ticket { .. } | Self::ServiceTicket { .. })
+    }
 }
 
 /// Complete public durable access state. It contains no private keys, client
@@ -501,6 +570,22 @@ pub struct Connection {
     session_id: SessionId,
     binding: [u8; 48],
     closed: bool,
+    capabilities: Vec<String>,
+    carrier: Option<crate::channel::Carrier>,
+}
+
+impl Connection {
+    /// Whether `capability` was negotiated for this connection.
+    #[must_use]
+    pub fn supports(&self, capability: &str) -> bool {
+        self.capabilities.iter().any(|known| known == capability)
+    }
+
+    /// Carrier that delivered this connection, when known.
+    #[must_use]
+    pub const fn carrier(&self) -> Option<&crate::channel::Carrier> {
+        self.carrier.as_ref()
+    }
 }
 
 /// Owner-side access service composed from access state, resources, objects,
@@ -527,8 +612,12 @@ pub struct AccessService {
     ticket_replay: crate::transfer::TicketReplayCache,
     boot_epoch: [u8; 24],
     state_file: Option<crate::StateFile>,
-    outbox: Vec<OutboundObject>,
+    outbox: Vec<OutboxEntry>,
     operations: Vec<OperationRecord>,
+    transfers: transfers::Transfers,
+    supported: Vec<String>,
+    persist: Option<persist::Persist>,
+    extra: persist::Extra,
 }
 
 impl AccessService {
@@ -593,6 +682,10 @@ impl AccessService {
             state_file: None,
             outbox: Vec::new(),
             operations: Vec::new(),
+            transfers: transfers::Transfers::default(),
+            supported: supported_capabilities(),
+            persist: None,
+            extra: persist::Extra::default(),
         })
     }
 
@@ -602,31 +695,10 @@ impl AccessService {
     ///
     /// Returns an error if a grant identifier cannot be derived.
     pub fn snapshot(&self) -> Result<AccessSnapshot, AccessError> {
-        let (grants, revoked) = self.authority.export_grants();
         Ok(AccessSnapshot {
-            version: 1,
-            owner: self.owner_key(),
-            grants,
-            revoked,
-            revocation_epoch: self.authority.revocation_epoch(),
-            revocation_record: self.authority.revocation_record().cloned(),
-            resources: self
-                .provider
-                .as_ref()
-                .and_then(|provider| provider.export_state())
-                .unwrap_or_else(|| self.resources.export_state()),
             objects: self.objects.export_objects(),
-            outbox: self.outbox.clone(),
-            operations: self.operations.clone(),
-            services: self.services.values().cloned().collect(),
-            device_directories: self
-                .directories
-                .iter()
-                .map(|(mailbox, directory)| PublishedDirectory {
-                    mailbox: mailbox.clone(),
-                    directory: directory.clone(),
-                })
-                .collect(),
+            outbox: self.legacy_outbox(),
+            ..self.public_snapshot()?
         })
     }
 
@@ -668,7 +740,15 @@ impl AccessService {
         resources.import_state(snapshot.resources)?;
         let mut objects = ObjectStore::default();
         objects.restore_objects(snapshot.objects, now)?;
-        let outbox = snapshot.outbox;
+        let outbox: Vec<OutboxEntry> = snapshot
+            .outbox
+            .into_iter()
+            .map(|entry| OutboxEntry {
+                destination: entry.destination,
+                object_id: entry.object.id,
+                expires_at: entry.object.body.expires_at,
+            })
+            .collect();
         let operations = snapshot.operations;
         if operations.len() > MAX_OPERATION_RECORDS {
             return Err(AccessError::Invalid(
@@ -712,6 +792,10 @@ impl AccessService {
             state_file: None,
             outbox,
             operations,
+            transfers: transfers::Transfers::default(),
+            supported: supported_capabilities(),
+            persist: None,
+            extra: persist::Extra::default(),
         })
     }
 
@@ -738,9 +822,7 @@ impl AccessService {
         grant: crate::Grant,
         now: u64,
     ) -> Result<GrantId, AccessError> {
-        let id = self.authority.register_grant(grant, now)?;
-        self.persist_state()?;
-        Ok(id)
+        self.transact(|service| service.authority.register_grant(grant, now))
     }
 
     /// Revokes a grant and its sessions.
@@ -749,8 +831,7 @@ impl AccessService {
     ///
     /// Returns an error for an unknown grant.
     pub fn revoke_grant(&mut self, grant_id: &GrantId) -> Result<(), AccessError> {
-        self.authority.revoke_grant(grant_id)?;
-        self.persist_state()
+        self.transact(|service| service.authority.revoke_grant(grant_id))
     }
 
     /// Returns the highest revocation epoch published by this service.
@@ -771,9 +852,11 @@ impl AccessService {
         now: u64,
     ) -> Result<u64, AccessError> {
         let owner = self.owner_key();
-        let epoch = self.authority.apply_revocation_epoch(record, &owner, now)?;
-        self.persist_state()?;
-        Ok(epoch)
+        self.transact(|service| {
+            service
+                .authority
+                .apply_revocation_epoch(record, &owner, now)
+        })
     }
 
     /// Publishes and applies a new owner-signed revocation epoch. Available
@@ -795,19 +878,6 @@ impl AccessService {
     /// persist before their response is returned.
     pub fn attach_state_file(&mut self, state_file: crate::StateFile) {
         self.state_file = Some(state_file);
-    }
-
-    /// Persists current public state when a state file is attached.
-    ///
-    /// # Errors
-    ///
-    /// Returns snapshot or signed state-write failure.
-    pub fn persist_state(&self) -> Result<(), AccessError> {
-        let Some(state_file) = &self.state_file else {
-            return Ok(());
-        };
-        let snapshot = self.snapshot()?;
-        state_file.save_snapshot(&snapshot, &self.server)
     }
 
     /// Installs a daemon-owned resource provider. The built-in store remains
@@ -869,10 +939,12 @@ impl AccessService {
                 .ok_or(AccessError::Denied)?
                 .verify(&self.owner, mailbox, directory)?;
         }
-        self.directories
-            .insert(mailbox.to_owned(), directory.clone());
-        self.persist_state()?;
-        Ok(directory.body.version)
+        self.transact(|service| {
+            service
+                .directories
+                .insert(mailbox.to_owned(), directory.clone());
+            Ok(directory.body.version)
+        })
     }
 
     /// Installs a node-held service encryption key for a service mailbox. The
@@ -890,8 +962,10 @@ impl AccessService {
         if mailbox.is_empty() || mailbox.len() > 256 || mailbox.chars().any(char::is_control) {
             return Err(AccessError::Invalid("invalid service mailbox".into()));
         }
-        self.service_keys.insert(mailbox, key);
-        Ok(())
+        self.transact(|service| {
+            service.service_keys.insert(mailbox, key);
+            Ok(())
+        })
     }
 
     /// Lists enrolled service mailboxes and their public encryption keys.
@@ -967,38 +1041,6 @@ impl AccessService {
         }
     }
 
-    /// Returns the exact bytes served for an authorized object transfer.
-    /// Personal-endpoint objects remain sealed ciphertext. Service-terminated
-    /// objects are decrypted by the node-held service key and returned as a
-    /// node-signed plaintext delivery for the authenticated data channel.
-    ///
-    /// # Errors
-    ///
-    /// Returns missing service key, authentication, expiry, or crypto failure.
-    pub fn object_transfer_bytes(&self, id: &ObjectId, now: u64) -> Result<Vec<u8>, AccessError> {
-        let object = self.objects.get(id).ok_or(AccessError::Denied)?;
-        match object.body.recipient.mode {
-            crate::ContentMode::PersonalEndpoint => Ok(serde_json::to_vec(object)?),
-            crate::ContentMode::ServiceTerminated => {
-                let key = self
-                    .service_keys
-                    .get(&object.body.recipient.mailbox)
-                    .ok_or_else(|| {
-                        AccessError::Invalid("service mailbox key is not enrolled".into())
-                    })?;
-                let opened = object.open(key, now)?;
-                let delivery = ServiceObjectDelivery::create(
-                    &self.server,
-                    object.id.clone(),
-                    opened.sender,
-                    opened.metadata,
-                    opened.plaintext,
-                )?;
-                Ok(serde_json::to_vec(&delivery)?)
-            }
-        }
-    }
-
     fn resource_snapshot(&self, id: &ResourceId) -> Option<ResourceSnapshot> {
         match self.provider.as_deref() {
             Some(provider) => provider.snapshot(id),
@@ -1028,18 +1070,20 @@ impl AccessService {
         if hello.version != PROTOCOL_VERSION {
             return Err(AccessError::Invalid("unsupported protocol version".into()));
         }
+        let capabilities = negotiate(&hello.capabilities, &self.supported)?;
         let server = self.server.public_key();
         let signature = self.server.sign(&transcript_between(
             CHALLENGE_DOMAIN,
             hello,
             &self.owner,
             &server,
-            server_nonce,
+            (server_nonce, &capabilities),
         )?)?;
         Ok(ServerChallenge {
             server,
             owner: self.owner.clone(),
             server_nonce,
+            capabilities,
             signature,
         })
     }
@@ -1063,19 +1107,13 @@ impl AccessService {
                 hello,
                 &challenge.owner,
                 &challenge.server,
-                challenge.server_nonce,
+                (challenge.server_nonce, &challenge.capabilities),
             )?,
             &challenge.signature,
         )?;
-        let proof_message = proof_transcript(hello, challenge.server_nonce, exporter)?;
+        let proof_message = proof_transcript(hello, challenge, exporter)?;
         verify_signature(&hello.subject, &proof_message, &proof.signature)?;
-        let mut binding_input = Vec::from(BINDING_DOMAIN);
-        binding_input.extend_from_slice(&proof_message);
-        if let Some(exporter) = exporter {
-            binding_input.extend_from_slice(b"\0exporter\0");
-            binding_input.extend_from_slice(exporter);
-        }
-        let binding = net_crypto::hash::sha384(&binding_input)?;
+        let binding = session_binding(proof_message, exporter)?;
         self.verify_grant_server(&hello.grant_id)?;
         let session =
             self.authority
@@ -1085,6 +1123,8 @@ impl AccessService {
                 session_id: session.id.clone(),
                 binding,
                 closed: false,
+                capabilities: challenge.capabilities.clone(),
+                carrier: None,
             },
             Welcome {
                 session_id: session.id,
@@ -1117,16 +1157,44 @@ impl AccessService {
         if connection.closed {
             return Err(AccessError::Revoked);
         }
-        let persist = matches!(
+        if let Some(required) = request.required_capability()
+            && !connection.supports(required)
+        {
+            return Ok(Response::Error {
+                code: ErrorCode::Unsupported,
+            });
+        }
+        let change = matches!(
             request,
-            Request::ApplyChange { .. }
-                | Request::ApplyChangeApproved { .. }
-                | Request::SetSecret { .. }
-                | Request::SendObject { .. }
-                | Request::RegisterService { .. }
-                | Request::PublishDirectory { .. }
-        );
-        let result = match request {
+            Request::ApplyChange { .. } | Request::ApplyChangeApproved { .. }
+        ) && self.provider.is_some();
+        let persist = !change
+            && matches!(
+                request,
+                Request::ApplyChange { .. }
+                    | Request::ApplyChangeApproved { .. }
+                    | Request::SetSecret { .. }
+                    | Request::SendObject { .. }
+                    | Request::RegisterService { .. }
+                    | Request::PublishDirectory { .. }
+            );
+        if persist {
+            return self.transact(|service| service.route(connection, request, now));
+        }
+        let result = self.route(connection, request, now)?;
+        if change {
+            self.persist_state()?;
+        }
+        Ok(result)
+    }
+
+    fn route(
+        &mut self,
+        connection: &mut Connection,
+        request: Request,
+        now: u64,
+    ) -> Result<Response, AccessError> {
+        match request {
             Request::ListResources { kind } => self.list_resources(connection, kind, now),
             Request::GetResource { id } => self.get_resource(connection, &id, now),
             Request::ApplyChange {
@@ -1172,6 +1240,12 @@ impl AccessService {
                 destination,
                 object,
             } => self.send_object(connection, &destination, &object, now),
+            Request::RequestWrite {
+                object_id,
+                mailbox,
+                length,
+                destination,
+            } => self.request_write(connection, object_id, mailbox, length, destination, now),
             Request::RequestRead {
                 object_id,
                 mailbox,
@@ -1183,11 +1257,7 @@ impl AccessService {
                 connection.closed = true;
                 Ok(Response::Closed)
             }
-        }?;
-        if persist {
-            self.persist_state()?;
         }
-        Ok(result)
     }
 
     fn publish_directory(
@@ -1542,71 +1612,20 @@ impl AccessService {
         Ok(frame)
     }
 
-    fn send_object(
-        &mut self,
-        connection: &Connection,
-        destination: &str,
-        object: &crate::ObjectDocument,
-        now: u64,
-    ) -> Result<Response, AccessError> {
-        if destination.is_empty()
-            || destination.len() > 256
-            || destination.chars().any(char::is_control)
-        {
-            return Err(AccessError::Invalid("invalid destination".into()));
-        }
-        let resource = crate::transfer::object_resource_id(&object.id)?;
-        self.authority.authorize(
-            &connection.session_id,
-            &connection.binding,
-            IntegrationCapability::ObjectSend,
-            ResourceKind::Object,
-            &resource,
-            now,
-        )?;
-        let summary = self.objects.put(object.clone(), now)?;
-        if !self
-            .outbox
-            .iter()
-            .any(|entry| entry.object.id == object.id && entry.destination == destination)
-        {
-            if self.outbox.len() >= 256 {
-                return Err(AccessError::Invalid("outbox limit reached".into()));
-            }
-            self.outbox.push(OutboundObject {
-                destination: destination.to_owned(),
-                object: object.clone(),
-            });
-        }
-        Ok(Response::ObjectStored { summary })
-    }
-
-    /// Returns a snapshot of durable outbound objects for the mesh delivery
-    /// worker. Delivered objects remain until they expire so retries are
-    /// idempotent across restarts; receivers reject changed duplicate ids.
+    /// Reads every pending outbound object.
     #[must_use]
-    pub fn outbound_objects(&self) -> &[OutboundObject] {
-        self.outbox.as_slice()
+    pub fn outbound_objects(&self) -> Vec<OutboundObject> {
+        self.legacy_outbox()
     }
 
-    /// Removes expired outbound objects after their delivery window ends.
-    pub fn prune_outbox(&mut self, now: u64) {
-        self.outbox
-            .retain(|entry| now < entry.object.body.expires_at);
-    }
-
-    /// Accepts a verified encrypted object arriving from the mesh and stores
-    /// it in its mailbox without requiring any decryption key.
-    ///
-    /// # Errors
-    ///
-    /// Returns signature, recipient, or storage, or quota failure.
+    /// Accepts a verified encrypted object and stores it durably in its
+    /// mailbox without requiring any decryption key.
     pub fn receive_object(
         &mut self,
         object: crate::ObjectDocument,
         now: u64,
     ) -> Result<ObjectSummary, AccessError> {
-        self.objects.put(object, now)
+        self.transact(|service| service.objects.put(object, now))
     }
 
     fn list_resources(
@@ -1762,22 +1781,7 @@ impl AccessService {
         } else {
             None
         };
-        let outcome = match self.provider.as_mut() {
-            Some(provider) => provider.apply(change, None)?,
-            None => self.resources.apply(change, None)?,
-        };
-        if let Some((grant_id, key, digest)) = scope {
-            if self.operations.len() >= MAX_OPERATION_RECORDS {
-                self.operations.remove(0);
-            }
-            self.operations.push(OperationRecord {
-                grant_id,
-                key,
-                digest,
-                outcome: outcome.clone(),
-            });
-        }
-        Ok(outcome)
+        self.apply_with_intent(connection, change, scope)
     }
 
     fn set_secret(
@@ -1843,7 +1847,7 @@ impl AccessService {
     }
 
     fn list_objects(
-        &self,
+        &mut self,
         connection: &Connection,
         mailbox: &str,
         now: u64,
@@ -1861,11 +1865,12 @@ impl AccessService {
             .objects
             .list(mailbox)
             .into_iter()
+            .filter(|summary| now < summary.expires_at)
             .map(|mut summary| {
                 if summary.recipient.mode == crate::ContentMode::ServiceTerminated
-                    && let Ok(bytes) = self.object_transfer_bytes(&summary.id, now)
+                    && let Ok(source) = self.source_for(&summary.id, now)
                 {
-                    summary.sealed_size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+                    summary.sealed_size = source.len();
                 }
                 summary
             })
@@ -1873,59 +1878,9 @@ impl AccessService {
         Ok(Response::Objects { objects })
     }
 
-    fn request_read(
-        &mut self,
-        connection: &Connection,
-        object_id: &ObjectId,
-        mailbox: &str,
-        offset: u64,
-        length: u64,
-        now: u64,
-    ) -> Result<Response, AccessError> {
-        let resource = crate::transfer::object_resource_id(object_id)?;
-        self.authority.authorize(
-            &connection.session_id,
-            &connection.binding,
-            IntegrationCapability::ObjectTransfer,
-            ResourceKind::Object,
-            &resource,
-            now,
-        )?;
-        let object = self.objects.get(object_id).ok_or(AccessError::Denied)?;
-        if object.body.recipient.mailbox != mailbox {
-            return Err(AccessError::Denied);
-        }
-        let sealed_len = u64::try_from(self.object_transfer_bytes(object_id, now)?.len())
-            .map_err(|_| AccessError::Invalid("object is too large".into()))?;
-        if offset
-            .checked_add(length)
-            .is_none_or(|end| end > sealed_len)
-        {
-            return Err(AccessError::Invalid("range is outside the object".into()));
-        }
-        let grant = self
-            .authority
-            .grant_for(&connection.session_id, &connection.binding, now)?;
-        let ticket = TransferTicket::issue(
-            &self.server,
-            self.boot_epoch,
-            grant.id()?,
-            connection_subject(&self.authority, connection, now)?,
-            object_id.clone(),
-            mailbox.to_owned(),
-            offset,
-            length,
-            TransferPurpose::Read,
-            now,
-            60,
-        )?;
-        self.objects.pin_range(object_id, ticket.expires_at);
-        Ok(Response::Ticket { ticket })
-    }
-
     /// Removes expired, unpinned objects from the object store.
     pub fn collect_objects(&mut self, now: u64) -> Vec<ObjectId> {
-        self.objects.remove_expired(now)
+        self.collect_garbage(now).unwrap_or_default()
     }
 
     /// Returns the random generation identifying this process's transfer
@@ -1933,41 +1888,6 @@ impl AccessService {
     #[must_use]
     pub const fn boot_epoch(&self) -> [u8; 24] {
         self.boot_epoch
-    }
-
-    /// Verifies and consumes a data ticket against live authority. Data
-    /// transports call this after proving the device key named by the ticket.
-    ///
-    /// # Errors
-    ///
-    /// Returns signature, expiry, restart generation, replay, revocation, or
-    /// capability failure.
-    pub fn consume_ticket(
-        &mut self,
-        ticket: &TransferTicket,
-        now: u64,
-    ) -> Result<crate::VerifiedTicket, AccessError> {
-        let verified = ticket.verify(&self.server.public_key(), now)?;
-        if verified.server_epoch != self.boot_epoch {
-            return Err(AccessError::Expired);
-        }
-        if verified.purpose != TransferPurpose::Read {
-            return Err(AccessError::Denied);
-        }
-        let resource = crate::transfer::object_resource_id(&verified.object_id)?;
-        let grant = self.authority.authorize_grant(
-            &verified.grant_id,
-            &verified.subject,
-            IntegrationCapability::ObjectTransfer,
-            ResourceKind::Object,
-            &resource,
-            now,
-        )?;
-        if grant.body.subject != verified.subject {
-            return Err(AccessError::Authentication);
-        }
-        self.ticket_replay.consume(&verified, now)?;
-        Ok(verified)
     }
 }
 
@@ -2031,12 +1951,36 @@ fn write_capability(kind: ResourceKind) -> Option<IntegrationCapability> {
     })
 }
 
+/// Selects the offered capabilities the server supports, in offered order.
+pub(crate) fn negotiate(
+    offered: &[String],
+    supported: &[String],
+) -> Result<Vec<String>, AccessError> {
+    if offered.len() > MAX_OFFERED_CAPABILITIES || offered.iter().any(|name| name.len() > 64) {
+        return Err(AccessError::Invalid("too many capabilities offered".into()));
+    }
+    let mut agreed: Vec<String> = Vec::new();
+    for name in offered {
+        if supported.contains(name) && !agreed.contains(name) {
+            agreed.push(name.clone());
+        }
+    }
+    Ok(agreed)
+}
+
+fn supported_capabilities() -> Vec<String> {
+    CAPABILITIES.iter().map(|name| (*name).to_owned()).collect()
+}
+
 fn proof_transcript(
     hello: &ClientHello,
-    server_nonce: [u8; 24],
+    challenge: &ServerChallenge,
     exporter: Option<&[u8; 48]>,
 ) -> Result<Vec<u8>, AccessError> {
-    let mut message = transcript(PROOF_DOMAIN, hello, server_nonce)?;
+    let mut message = crate::wire::domain_bytes(
+        PROOF_DOMAIN,
+        &(hello, challenge.server_nonce, &challenge.capabilities),
+    )?;
     if let Some(exporter) = exporter {
         message.extend_from_slice(b"\0exporter\0");
         message.extend_from_slice(exporter);
@@ -2044,16 +1988,14 @@ fn proof_transcript(
     Ok(message)
 }
 
-fn transcript(
-    domain: &[u8],
-    hello: &ClientHello,
-    server_nonce: [u8; 24],
-) -> Result<Vec<u8>, AccessError> {
-    let encoded = serde_json::to_vec(&(hello, server_nonce))?;
-    let mut output = Vec::with_capacity(domain.len().saturating_add(encoded.len()));
-    output.extend_from_slice(domain);
-    output.extend_from_slice(&encoded);
-    Ok(output)
+fn session_binding(proof: Vec<u8>, exporter: Option<&[u8; 48]>) -> Result<[u8; 48], AccessError> {
+    let mut input = Vec::from(BINDING_DOMAIN);
+    input.extend_from_slice(&proof);
+    if let Some(exporter) = exporter {
+        input.extend_from_slice(b"\0exporter\0");
+        input.extend_from_slice(exporter);
+    }
+    Ok(net_crypto::hash::sha384(&input)?)
 }
 
 fn transcript_between(
@@ -2061,13 +2003,9 @@ fn transcript_between(
     hello: &ClientHello,
     owner: &PublicKey,
     server: &PublicKey,
-    server_nonce: [u8; 24],
+    negotiated: ([u8; 24], &[String]),
 ) -> Result<Vec<u8>, AccessError> {
-    let encoded = serde_json::to_vec(&(hello, owner, server, server_nonce))?;
-    let mut output = Vec::with_capacity(domain.len().saturating_add(encoded.len()));
-    output.extend_from_slice(domain);
-    output.extend_from_slice(&encoded);
-    Ok(output)
+    crate::wire::domain_bytes(domain, &(hello, owner, server, negotiated))
 }
 
 /// Client-side handshake input values for a real transport.
@@ -2089,8 +2027,16 @@ impl Handshake {
                 grant_id,
                 subject: subject.clone(),
                 client_nonce: net_crypto::random_array::<24>()?,
+                capabilities: supported_capabilities(),
             },
         })
+    }
+
+    /// Replaces the offered protocol capabilities.
+    #[must_use]
+    pub fn offering(mut self, capabilities: &[&str]) -> Self {
+        self.hello.capabilities = capabilities.iter().map(|name| (*name).to_owned()).collect();
+        self
     }
 
     /// Returns the hello message to send.
@@ -2157,16 +2103,12 @@ impl Handshake {
                 &self.hello,
                 &challenge.owner,
                 &challenge.server,
-                challenge.server_nonce,
+                (challenge.server_nonce, &challenge.capabilities),
             )?,
             &challenge.signature,
         )?;
         Ok(ClientProof {
-            signature: client.sign(&proof_transcript(
-                &self.hello,
-                challenge.server_nonce,
-                exporter,
-            )?)?,
+            signature: client.sign(&proof_transcript(&self.hello, challenge, exporter)?)?,
         })
     }
 
@@ -2180,12 +2122,10 @@ impl Handshake {
         challenge: &ServerChallenge,
         exporter: &[u8; 48],
     ) -> Result<[u8; 48], AccessError> {
-        let proof = proof_transcript(&self.hello, challenge.server_nonce, Some(exporter))?;
-        let mut input = Vec::from(BINDING_DOMAIN);
-        input.extend_from_slice(&proof);
-        input.extend_from_slice(b"\0exporter\0");
-        input.extend_from_slice(exporter);
-        Ok(net_crypto::hash::sha384(&input)?)
+        session_binding(
+            proof_transcript(&self.hello, challenge, Some(exporter))?,
+            Some(exporter),
+        )
     }
 
     /// Computes the private channel binding for the client after challenge
@@ -2195,13 +2135,7 @@ impl Handshake {
     ///
     /// Returns an encoding or cryptographic failure.
     pub fn binding(&self, challenge: &ServerChallenge) -> Result<[u8; 48], AccessError> {
-        let mut input = Vec::from(BINDING_DOMAIN);
-        input.extend_from_slice(&transcript(
-            PROOF_DOMAIN,
-            &self.hello,
-            challenge.server_nonce,
-        )?);
-        Ok(net_crypto::hash::sha384(&input)?)
+        session_binding(proof_transcript(&self.hello, challenge, None)?, None)
     }
 }
 
@@ -2217,15 +2151,9 @@ pub fn write_frame<T: Serialize, W: Write>(writer: &mut W, value: &T) -> Result<
     }
     let length = u32::try_from(encoded.len())
         .map_err(|_| AccessError::Invalid("control frame exceeds limit".into()))?;
-    writer
-        .write_all(&length.to_be_bytes())
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    writer
-        .write_all(&encoded)
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    writer
-        .flush()
-        .map_err(|error| AccessError::Invalid(error.to_string()))
+    writer.write_all(&length.to_be_bytes())?;
+    writer.write_all(&encoded)?;
+    Ok(writer.flush()?)
 }
 
 /// Reads one bounded, length-prefixed JSON control frame.
@@ -2235,18 +2163,14 @@ pub fn write_frame<T: Serialize, W: Write>(writer: &mut W, value: &T) -> Result<
 /// Returns an I/O, encoding, length, or trailing-data error.
 pub fn read_frame<T: for<'de> Deserialize<'de>, R: Read>(reader: &mut R) -> Result<T, AccessError> {
     let mut length_bytes = [0_u8; 4];
-    reader
-        .read_exact(&mut length_bytes)
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
+    reader.read_exact(&mut length_bytes)?;
     let length = usize::try_from(u32::from_be_bytes(length_bytes))
         .map_err(|_| AccessError::Invalid("control frame length is invalid".into()))?;
     if length == 0 || length > MAX_CONTROL_FRAME {
         return Err(AccessError::Invalid("control frame exceeds limit".into()));
     }
     let mut encoded = vec![0_u8; length];
-    reader
-        .read_exact(&mut encoded)
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
+    reader.read_exact(&mut encoded)?;
     serde_json::from_slice(&encoded).map_err(AccessError::from)
 }
 
@@ -2255,6 +2179,18 @@ pub fn read_frame<T: for<'de> Deserialize<'de>, R: Read>(reader: &mut R) -> Resu
 pub struct ServerConnection {
     pub(crate) service: Arc<Mutex<AccessService>>,
     connection: Option<Connection>,
+    carrier: Option<crate::channel::Carrier>,
+}
+
+impl Drop for ServerConnection {
+    fn drop(&mut self) {
+        if let Some(connection) = self.connection.take()
+            && !connection.closed
+            && let Ok(mut service) = self.service.lock()
+        {
+            service.authority.close_session(&connection.session_id);
+        }
+    }
 }
 
 impl ServerConnection {
@@ -2265,7 +2201,12 @@ impl ServerConnection {
         Self {
             service,
             connection: None,
+            carrier: None,
         }
+    }
+
+    pub(crate) fn set_carrier(&mut self, carrier: crate::channel::Carrier) {
+        self.carrier = Some(carrier);
     }
 
     /// Produces the server challenge after checking the client hello
@@ -2291,8 +2232,9 @@ impl ServerConnection {
         now: u64,
         lifetime: u64,
     ) -> Result<Welcome, AccessError> {
-        let (connection, welcome) =
+        let (mut connection, welcome) =
             lock_service(&self.service)?.open(hello, challenge, proof, now, lifetime, None)?;
+        connection.carrier.clone_from(&self.carrier);
         self.connection = Some(connection);
         Ok(welcome)
     }
@@ -2312,7 +2254,7 @@ impl ServerConnection {
         lifetime: u64,
         exporter: &[u8; 48],
     ) -> Result<Welcome, AccessError> {
-        let (connection, welcome) = lock_service(&self.service)?.open(
+        let (mut connection, welcome) = lock_service(&self.service)?.open(
             hello,
             challenge,
             proof,
@@ -2320,6 +2262,7 @@ impl ServerConnection {
             lifetime,
             Some(exporter),
         )?;
+        connection.carrier.clone_from(&self.carrier);
         self.connection = Some(connection);
         Ok(welcome)
     }

@@ -12,33 +12,28 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 
+use core::time::Duration;
 use noq::crypto::rustls::{QuicClientConfig, QuicServerConfig};
 use noq::rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use noq::rustls::{RootCertStore, version};
 use noq::{Connection, Endpoint, RecvStream, SendStream};
-use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
-use tokio::runtime::Runtime;
 
+use serde::{Deserialize, Serialize};
+use tokio::runtime::{Handle, Runtime};
+
+use crate::channel::{self, Carrier, Channel, ChannelControl, ControlSession, ServiceChannel};
 use crate::error::AccessError;
 use crate::grant::Grant;
-use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
+use crate::key::{KeyPair, PublicKey};
 use crate::owner::{PairingClientRequest, PairingClientResponse};
 use crate::pairing::{PairingInvitation, PairingRequest, PendingPairing};
-use crate::protocol::{
-    AccessService, ClientHello, ClientProof, Handshake, MAX_CONTROL_FRAME, PROTOCOL_VERSION,
-    Request, Response, ServerChallenge, Welcome,
-};
-use crate::stream::{
-    RelayJoin, ServiceStreamMode, ServiceTicket, StreamChallenge, StreamFrame,
-    StreamHandshakeResult, StreamProof,
-};
+use crate::protocol::{AccessService, Handshake, Request, Response, read_frame, write_frame};
 use crate::transfer::TransferTicket;
 
 /// ALPN for remote control sessions.
-pub const ALPN_CONTROL: &[u8] = b"quantlinks/access-control/1";
+pub const ALPN_CONTROL: &[u8] = b"quantlinks/access-control/2";
 /// ALPN for remote ranged object data sessions.
-pub const ALPN_DATA: &[u8] = b"quantlinks/access-data/1";
+pub const ALPN_DATA: &[u8] = b"quantlinks/access-data/2";
 /// ALPN for admission-controlled remote pairing.
 pub const ALPN_PAIRING: &[u8] = b"quantlinks/access-pairing/1";
 /// TLS exporter label used for connection binding.
@@ -49,7 +44,7 @@ pub const EXPORTER_CONTEXT: &[u8] = b"quantlinks.integration.v1";
 pub const MAX_REMOTE_CONNECTIONS: usize = 128;
 /// Maximum concurrent remote connections from one address.
 pub const MAX_REMOTE_CONNECTIONS_PER_ADDRESS: usize = 16;
-const DATA_PROOF_DOMAIN: &[u8] = b"quantlinks.integration.remote-data-proof.v1\0";
+const DATA_OPEN: u8 = 0;
 const TLS_SERVER_NAME: &str = "quantlinks-access";
 
 /// Pins a remote certificate and exposes only the invitation's certificate.
@@ -110,47 +105,12 @@ fn secure_transport() -> Result<noq::TransportConfig, AccessError> {
     config.max_concurrent_bidi_streams(64_u32.into());
     config.max_concurrent_uni_streams(0_u32.into());
     config.max_idle_timeout(Some(
-        core::time::Duration::from_secs(30)
+        Duration::from_secs(30)
             .try_into()
             .map_err(|_| AccessError::Invalid("idle timeout is invalid".into()))?,
     ));
+    config.keep_alive_interval(Some(Duration::from_secs(10)));
     Ok(config)
-}
-
-async fn write_async_frame<T: Serialize + Sync>(
-    send: &mut SendStream,
-    value: &T,
-) -> Result<(), AccessError> {
-    let encoded = serde_json::to_vec(value)?;
-    if encoded.is_empty() || encoded.len() > MAX_CONTROL_FRAME {
-        return Err(AccessError::Invalid("remote frame exceeds limit".into()));
-    }
-    let length = u32::try_from(encoded.len())
-        .map_err(|_| AccessError::Invalid("remote frame exceeds limit".into()))?;
-    send.write_all(&length.to_be_bytes())
-        .await
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    send.write_all(&encoded)
-        .await
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    Ok(())
-}
-
-async fn read_async_frame<T: DeserializeOwned>(recv: &mut RecvStream) -> Result<T, AccessError> {
-    let mut length_bytes = [0_u8; 4];
-    recv.read_exact(&mut length_bytes)
-        .await
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    let length = usize::try_from(u32::from_be_bytes(length_bytes))
-        .map_err(|_| AccessError::Invalid("remote frame length invalid".into()))?;
-    if length == 0 || length > MAX_CONTROL_FRAME {
-        return Err(AccessError::Invalid("remote frame exceeds limit".into()));
-    }
-    let mut encoded = vec![0_u8; length];
-    recv.read_exact(&mut encoded)
-        .await
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    Ok(serde_json::from_slice(&encoded)?)
 }
 
 fn negotiated_alpn(connection: &Connection) -> Option<Vec<u8>> {
@@ -167,325 +127,245 @@ fn exporter(connection: &Connection) -> Result<[u8; 48], AccessError> {
     Ok(output)
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum DataMode {
-    #[default]
-    Object,
-    Service,
+fn transport(error: impl core::fmt::Display) -> AccessError {
+    AccessError::Transport(error.to_string())
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct DataHello {
-    version: u16,
-    #[serde(default)]
-    mode: DataMode,
-}
+/// Tokio runtime driving blocking QUIC channels. It may be dropped from any
+/// thread, including an async one.
+struct Driver(Option<Runtime>);
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct DataChallenge {
-    nonce: [u8; 24],
-}
+impl Driver {
+    fn new() -> Result<Arc<Self>, AccessError> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .thread_name("ql-access-quic")
+            .build()?;
+        Ok(Arc::new(Self(Some(runtime))))
+    }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct DataProof {
-    ticket: TransferTicket,
-    signature: SignatureBytes,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-#[allow(
-    variant_size_differences,
-    clippy::large_enum_variant,
-    reason = "data response has one ready length field and one compact error category"
-)]
-enum DataResponse {
-    Ready { length: u64 },
-    Error { code: crate::ErrorCode },
-}
-
-fn data_error(code: crate::ErrorCode) -> AccessError {
-    match code {
-        crate::ErrorCode::Authentication => AccessError::Authentication,
-        crate::ErrorCode::Expired => AccessError::Expired,
-        crate::ErrorCode::Revoked => AccessError::Revoked,
-        crate::ErrorCode::Denied => AccessError::Denied,
-        crate::ErrorCode::BindingMismatch => AccessError::BindingMismatch,
-        crate::ErrorCode::Invalid => AccessError::Invalid("data request rejected".into()),
-        crate::ErrorCode::Conflict => AccessError::Conflict,
-        crate::ErrorCode::ApprovalRequired => AccessError::ApprovalRequired,
-        crate::ErrorCode::Internal => AccessError::Crypto("remote data failure".into()),
+    fn handle(&self) -> Result<Handle, AccessError> {
+        self.0
+            .as_ref()
+            .map(|runtime| runtime.handle().clone())
+            .ok_or_else(|| transport("QUIC runtime stopped"))
     }
 }
 
-fn data_proof_message(challenge: &DataChallenge, ticket: &TransferTicket) -> Vec<u8> {
-    let mut message = Vec::from(DATA_PROOF_DOMAIN);
-    message.extend_from_slice(&challenge.nonce);
-    message.extend_from_slice(&ticket.ticket_id);
-    message.extend_from_slice(ticket.object_id.as_bytes());
-    message.extend_from_slice(&ticket.offset.to_be_bytes());
-    message.extend_from_slice(&ticket.length.to_be_bytes());
-    message
-}
-
-async fn serve_data_stream(
-    mut send: SendStream,
-    mut recv: RecvStream,
-    service: Arc<Mutex<AccessService>>,
-) -> Result<(), AccessError> {
-    let hello: DataHello = read_async_frame(&mut recv).await?;
-    if hello.version != 1 {
-        return Err(AccessError::Invalid("unsupported data version".into()));
-    }
-    match hello.mode {
-        DataMode::Object => {
-            let result = serve_object_data(&mut send, &mut recv, service).await;
-            drop(send.finish());
-            result
+impl Drop for Driver {
+    fn drop(&mut self) {
+        if let Some(runtime) = self.0.take() {
+            runtime.shutdown_background();
         }
-        DataMode::Service => serve_service_data(send, recv, service).await,
     }
 }
 
-async fn serve_service_data(
-    mut send: SendStream,
-    mut recv: RecvStream,
-    service: Arc<Mutex<AccessService>>,
-) -> Result<(), AccessError> {
-    let challenge = StreamChallenge::generate()?;
-    write_async_frame(&mut send, &challenge).await?;
-    let proof: StreamProof = read_async_frame(&mut recv).await?;
-    let verified = proof.verify(&challenge).and_then(|()| {
-        service
+struct QuicLink {
+    handle: Handle,
+    peer: SocketAddr,
+    exporter: [u8; 48],
+    timeout: Mutex<Option<Duration>>,
+    closed: tokio::sync::watch::Sender<bool>,
+    _keepalive: Option<(Connection, Endpoint, Arc<Driver>)>,
+}
+
+impl QuicLink {
+    fn run<T>(&self, operation: impl Future<Output = std::io::Result<T>>) -> std::io::Result<T> {
+        if Handle::try_current().is_ok() {
+            return Err(std::io::Error::other(
+                "blocking QUIC channel used inside an async runtime",
+            ));
+        }
+        let timeout = *self
+            .timeout
             .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-            .consume_stream_ticket(&proof.ticket, unix_now())
-    });
-    let verified = match verified {
-        Ok(verified) => {
-            write_async_frame(&mut send, &StreamHandshakeResult::Accepted).await?;
-            verified
-        }
-        Err(error) => {
-            write_async_frame(
-                &mut send,
-                &StreamHandshakeResult::Rejected {
-                    code: crate::ErrorCode::from(&error),
-                },
-            )
-            .await?;
-            return Err(error);
-        }
-    };
-    let mode = service
-        .lock()
-        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-        .service_mode(&verified.service_id)
-        .unwrap_or(ServiceStreamMode::Echo);
-    if mode == ServiceStreamMode::Relay {
-        return serve_relay_remote(send, recv, service, verified).await;
-    }
-    loop {
-        let frame: StreamFrame = read_async_frame(&mut recv).await?;
-        let close = matches!(frame, StreamFrame::Close);
-        let echoed = {
-            let locked = service
-                .lock()
-                .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-            locked.echo_stream_frame(&verified, frame, unix_now())?
-        };
-        write_async_frame(&mut send, &echoed).await?;
-        if close {
-            break;
-        }
-    }
-    drop(send.finish());
-    Ok(())
-}
-
-async fn serve_relay_remote(
-    mut send: SendStream,
-    mut recv: RecvStream,
-    service: Arc<Mutex<AccessService>>,
-    verified: crate::stream::VerifiedServiceTicket,
-) -> Result<(), AccessError> {
-    let (own_tx, own_rx) = tokio::sync::mpsc::channel(32);
-    let waiter = own_tx.clone();
-    let join = service
-        .lock()
-        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-        .join_relay(&verified.service_id, own_tx, own_rx)?;
-    let (mut incoming, outgoing) = match join {
-        RelayJoin::Waiting(mut waiting) => {
-            let paired =
-                tokio::time::timeout(core::time::Duration::from_secs(15), waiting.pair.recv())
-                    .await
-                    .ok()
-                    .flatten();
-            let Some(outgoing) = paired else {
-                if let Ok(mut locked) = service.lock() {
-                    locked.cancel_relay(&verified.service_id, &waiter);
+            .map_err(|_| std::io::Error::other("poisoned"))?;
+        let mut closed = self.closed.subscribe();
+        self.handle.block_on(async {
+            let bounded = async {
+                match timeout {
+                    Some(limit) => tokio::time::timeout(limit, operation)
+                        .await
+                        .unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into())),
+                    None => operation.await,
                 }
-                return Err(AccessError::Expired);
             };
-            (waiting.incoming, outgoing)
-        }
-        RelayJoin::Paired(paired) => (paired.incoming, paired.outgoing),
-    };
-    drop(waiter);
-    let writer_service = Arc::clone(&service);
-    let writer_ticket = verified.clone();
-    let mut writer = tokio::spawn(async move {
-        while let Some(frame) = incoming.recv().await {
-            if relay_authorized(&writer_service, &writer_ticket).is_err()
-                || write_async_frame(&mut send, &frame).await.is_err()
-                || matches!(frame, StreamFrame::Close)
-            {
-                break;
-            }
-        }
-        drop(send.finish());
-    });
-    let (outcome, writer_done) = {
-        let reader = async {
-            loop {
-                let frame: StreamFrame = read_async_frame(&mut recv).await?;
-                let close = matches!(frame, StreamFrame::Close);
-                frame.validate()?;
-                relay_authorized(&service, &verified)?;
-                outgoing
-                    .send(frame)
-                    .await
-                    .map_err(|_| AccessError::Denied)?;
-                if close {
-                    return Ok(());
-                }
-            }
-        };
-        let mut watchdog = tokio::time::interval(core::time::Duration::from_millis(250));
-        let mut reader = core::pin::pin!(reader);
-        loop {
             tokio::select! {
-                outcome = &mut reader => break (outcome, false),
-                _joined = &mut writer => break (Ok(()), true),
-                _tick = watchdog.tick() => {
-                    if let Err(error) = relay_authorized(&service, &verified) {
-                        break (Err(error), false);
-                    }
+                biased;
+                result = bounded => result,
+                _ = closed.wait_for(|closed| *closed) => {
+                    Err(std::io::ErrorKind::ConnectionAborted.into())
                 }
             }
+        })
+    }
+}
+
+impl Drop for QuicLink {
+    fn drop(&mut self) {
+        if let Some((connection, _, _)) = &self._keepalive {
+            let _guard = self.handle.enter();
+            connection.close(0_u32.into(), b"done");
         }
-    };
-    drop(outgoing);
-    drop(recv.stop(noq::VarInt::from_u32(0)));
-    if !writer_done {
-        let drained = outcome.is_ok()
-            && tokio::time::timeout(core::time::Duration::from_secs(2), &mut writer)
+    }
+}
+
+struct QuicReader {
+    stream: RecvStream,
+    link: Arc<QuicLink>,
+}
+
+struct QuicWriter {
+    stream: SendStream,
+    link: Arc<QuicLink>,
+}
+
+struct QuicControl(Arc<QuicLink>);
+
+impl std::io::Read for QuicReader {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let stream = &mut self.stream;
+        self.link.run(async {
+            stream
+                .read(buffer)
                 .await
-                .is_ok();
-        if !drained {
-            writer.abort();
+                .map(Option::unwrap_or_default)
+                .map_err(std::io::Error::other)
+        })
+    }
+}
+
+impl std::io::Write for QuicWriter {
+    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+        let stream = &mut self.stream;
+        self.link
+            .run(async { stream.write(buffer).await.map_err(std::io::Error::other) })
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Drop for QuicWriter {
+    fn drop(&mut self) {
+        drop(self.stream.finish());
+    }
+}
+
+impl ChannelControl for QuicControl {
+    fn set_timeout(&self, timeout: Option<Duration>) {
+        if let Ok(mut current) = self.0.timeout.lock() {
+            *current = timeout;
         }
     }
-    outcome
+    fn shutdown(&self) {
+        self.0.closed.send_replace(true);
+    }
+    fn exporter(&self) -> Option<[u8; 48]> {
+        Some(self.0.exporter)
+    }
+    fn carrier(&self) -> Carrier {
+        Carrier::Quic {
+            peer: self.0.peer.to_string(),
+        }
+    }
 }
 
-fn relay_authorized(
-    service: &Mutex<AccessService>,
-    verified: &crate::stream::VerifiedServiceTicket,
-) -> Result<(), AccessError> {
-    service
-        .lock()
-        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-        .authorize_stream(verified, unix_now())
-}
-
-async fn serve_object_data(
-    send: &mut SendStream,
-    recv: &mut RecvStream,
-    service: Arc<Mutex<AccessService>>,
-) -> Result<(), AccessError> {
-    let challenge = DataChallenge {
-        nonce: net_crypto::random_array::<24>()?,
-    };
-    write_async_frame(send, &challenge).await?;
-    let proof: DataProof = read_async_frame(recv).await?;
-    verify_signature(
-        &proof.ticket.subject,
-        &data_proof_message(&challenge, &proof.ticket),
-        &proof.signature,
-    )?;
-    let verified = {
-        let mut locked = service
-            .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-        locked.consume_ticket(&proof.ticket, unix_now())?
-    };
-    let bytes = {
-        let locked = service
-            .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-        locked.object_transfer_bytes(&verified.object_id, unix_now())?
-    };
-    let start = usize::try_from(verified.offset)
-        .map_err(|_| AccessError::Invalid("offset is not representable".into()))?;
-    let length = usize::try_from(verified.length)
-        .map_err(|_| AccessError::Invalid("length is not representable".into()))?;
-    let end = start
-        .checked_add(length)
-        .ok_or_else(|| AccessError::Invalid("range overflows".into()))?;
-    let range = bytes
-        .get(start..end)
-        .ok_or_else(|| AccessError::Invalid("range is outside the object".into()))?;
-    write_async_frame(
-        send,
-        &DataResponse::Ready {
-            length: verified.length,
-        },
-    )
-    .await?;
-    send.write_all(range)
-        .await
-        .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    Ok(())
-}
-
-async fn serve_control_stream(
-    mut send: SendStream,
-    mut recv: RecvStream,
+fn bridge(
+    handle: Handle,
     connection: &Connection,
-    service: Arc<Mutex<AccessService>>,
-) -> Result<(), AccessError> {
-    let exporter = exporter(connection)?;
-    let hello: ClientHello = read_async_frame(&mut recv).await?;
-    if hello.version != PROTOCOL_VERSION {
-        return Err(AccessError::Invalid("unsupported protocol version".into()));
+    peer: SocketAddr,
+    send: SendStream,
+    recv: RecvStream,
+    keepalive: Option<(Endpoint, Arc<Driver>)>,
+) -> Result<Channel, AccessError> {
+    let link = Arc::new(QuicLink {
+        _keepalive: keepalive.map(|(endpoint, driver)| (connection.clone(), endpoint, driver)),
+        handle,
+        exporter: exporter(connection)?,
+        peer,
+        timeout: Mutex::new(None),
+        closed: tokio::sync::watch::Sender::new(false),
+    });
+    Ok(Channel::new(
+        QuicReader {
+            stream: recv,
+            link: Arc::clone(&link),
+        },
+        QuicWriter {
+            stream: send,
+            link: Arc::clone(&link),
+        },
+        QuicControl(link),
+    ))
+}
+
+/// Runs a blocking channel handler without occupying a runtime worker.
+async fn run_blocking(work: impl FnOnce() + Send + 'static) {
+    let (done, finished) = tokio::sync::oneshot::channel::<()>();
+    let spawned = thread::Builder::new()
+        .name(String::from("ql-access-conn"))
+        .spawn(move || {
+            work();
+            done.send(()).unwrap_or(());
+        });
+    if spawned.is_ok() {
+        finished.await.unwrap_or(());
     }
-    let mut server = crate::ServerConnection::new(service);
-    let challenge = server.challenge(&hello)?;
-    write_async_frame(&mut send, &challenge).await?;
-    let proof: ClientProof = read_async_frame(&mut recv).await?;
-    let welcome =
-        server.complete_with_exporter(&hello, &challenge, &proof, unix_now(), 300, &exporter)?;
-    write_async_frame(&mut send, &welcome).await?;
-    loop {
-        let Ok(request) = read_async_frame::<Request>(&mut recv).await else {
-            break;
-        };
-        let response =
-            server
-                .request(request, unix_now())
-                .unwrap_or_else(|error| Response::Error {
-                    code: crate::ErrorCode::from(&error),
-                });
-        write_async_frame(&mut send, &response).await?;
-        if matches!(response, Response::Closed) {
-            break;
-        }
+}
+
+fn dial(
+    driver: &Arc<Driver>,
+    address: SocketAddr,
+    server_name: &str,
+    certificate_der: &[u8],
+    alpn: &[u8],
+) -> Result<Channel, AccessError> {
+    if Handle::try_current().is_ok() {
+        return Err(AccessError::Invalid(
+            "the blocking QUIC client cannot run inside an async runtime".into(),
+        ));
     }
-    drop(send.finish());
-    Ok(())
+    let config = client_config(certificate_der, alpn)?;
+    let handle = driver.handle()?;
+    let (endpoint, connection, send, recv) = handle.block_on(async {
+        tokio::time::timeout(channel::HANDSHAKE_TIMEOUT, async {
+            let bind: SocketAddr = if address.is_ipv4() {
+                (core::net::Ipv4Addr::UNSPECIFIED, 0).into()
+            } else {
+                (core::net::Ipv6Addr::UNSPECIFIED, 0).into()
+            };
+            let endpoint = Endpoint::client(bind)?;
+            endpoint.set_default_client_config(config);
+            let connection = endpoint
+                .connect(address, server_name)
+                .map_err(transport)?
+                .await
+                .map_err(|error| match error {
+                    noq::ConnectionError::TimedOut => transport(error),
+                    _ => AccessError::Authentication,
+                })?;
+            let (mut send, recv) = connection.open_bi().await.map_err(transport)?;
+            if alpn == ALPN_DATA {
+                // QUIC announces a stream only once it carries bytes, and the
+                // server speaks first on data channels.
+                send.write_all(&[DATA_OPEN]).await.map_err(transport)?;
+            }
+            Ok::<_, AccessError>((endpoint, connection, send, recv))
+        })
+        .await
+        .map_err(transport)?
+    })?;
+    bridge(
+        handle,
+        &connection,
+        address,
+        send,
+        recv,
+        Some((endpoint, Arc::clone(driver))),
+    )
 }
 
 /// Server-side handler for remote pairing admission and polling.
@@ -518,31 +398,27 @@ struct RemotePairingHello {
     request: PairingRequest,
 }
 
-async fn serve_pairing_stream(
-    mut send: SendStream,
-    mut recv: RecvStream,
-    handler: Arc<dyn RemotePairingHandler>,
+fn serve_pairing(
+    mut channel: Channel,
+    handler: &dyn RemotePairingHandler,
 ) -> Result<(), AccessError> {
-    let hello: RemotePairingHello = read_async_frame(&mut recv).await?;
+    channel.set_timeout(Some(channel::HANDSHAKE_TIMEOUT));
+    let hello: RemotePairingHello = read_frame(&mut channel)?;
     let pending =
         match handler.submit_remote_pairing(&hello.invitation, &hello.secret, &hello.request) {
             Ok(pending) => pending,
             Err(error) => {
-                write_async_frame(&mut send, &PairingClientResponse::from(&error)).await?;
-                return Ok(());
+                return write_frame(&mut channel, &PairingClientResponse::from(&error));
             }
         };
-    write_async_frame(
-        &mut send,
+    write_frame(
+        &mut channel,
         &PairingClientResponse::Pending {
             pending: pending.clone(),
         },
-    )
-    .await?;
-    loop {
-        let Ok(request) = read_async_frame::<PairingClientRequest>(&mut recv).await else {
-            break;
-        };
+    )?;
+    channel.set_timeout(Some(Duration::from_secs(300)));
+    while let Ok(request) = read_frame::<PairingClientRequest, _>(&mut channel) {
         let response = match request {
             PairingClientRequest::Poll { id } if id == pending.id => {
                 match handler.poll_remote_pairing(&id) {
@@ -553,22 +429,53 @@ async fn serve_pairing_stream(
                     Err(error) => PairingClientResponse::from(&error),
                 }
             }
-            PairingClientRequest::Poll { .. } => PairingClientResponse::Notice {
+            _ => PairingClientResponse::Notice {
                 code: crate::ErrorCode::Invalid,
             },
-            PairingClientRequest::Begin { .. } | PairingClientRequest::Cancel { .. } => {
-                PairingClientResponse::Notice {
-                    code: crate::ErrorCode::Invalid,
-                }
-            }
         };
-        write_async_frame(&mut send, &response).await?;
-        if let PairingClientResponse::Notice { .. } = response {
+        write_frame(&mut channel, &response)?;
+        if matches!(response, PairingClientResponse::Notice { .. }) {
             break;
         }
     }
-    drop(send.finish());
     Ok(())
+}
+
+async fn serve_connection(
+    connection: Connection,
+    peer: SocketAddr,
+    service: Arc<Mutex<AccessService>>,
+    pairing: Arc<dyn RemotePairingHandler>,
+) {
+    let Some(alpn) = negotiated_alpn(&connection) else {
+        return;
+    };
+    if let Ok(Ok((send, recv))) =
+        tokio::time::timeout(channel::HANDSHAKE_TIMEOUT, connection.accept_bi()).await
+        && let Ok(mut bridged) = bridge(Handle::current(), &connection, peer, send, recv, None)
+    {
+        run_blocking(move || {
+            let outcome = if alpn == ALPN_CONTROL {
+                channel::serve_control(&mut bridged, &service, |_| Ok(()))
+            } else if alpn == ALPN_DATA {
+                let mut opener = [0_u8; 1];
+                bridged.set_timeout(Some(channel::HANDSHAKE_TIMEOUT));
+                match std::io::Read::read_exact(&mut bridged, &mut opener) {
+                    Ok(()) if opener == [DATA_OPEN] => channel::serve_data(bridged, &service),
+                    _ => Err(AccessError::Encoding("invalid data stream opener".into())),
+                }
+            } else if alpn == ALPN_PAIRING {
+                serve_pairing(bridged, pairing.as_ref())
+            } else {
+                Ok(())
+            };
+            drop(outcome);
+        })
+        .await;
+        // Let the client read the final reply before the connection closes.
+        drop(tokio::time::timeout(Duration::from_secs(2), connection.closed()).await);
+    }
+    connection.close(1_u32.into(), b"closed");
 }
 
 /// Running remote QUIC listener. Dropping it stops accepting new connections.
@@ -661,9 +568,7 @@ impl RemoteAccessServer {
                         let _address_result = address_sender.send(Err(()));
                         return;
                     };
-                    let local = endpoint
-                        .local_addr()
-                        .unwrap_or(listen);
+                    let local = endpoint.local_addr().unwrap_or(listen);
                     let _address_result = address_sender.send(Ok(local));
                     let admission = Arc::new(Admission {
                         total: AtomicUsize::new(0),
@@ -686,7 +591,7 @@ impl RemoteAccessServer {
                                 let admission = Arc::clone(&admission);
                                 tokio::spawn(async move {
                                     let Ok(connection) = tokio::time::timeout(
-                                        core::time::Duration::from_secs(5),
+                                        Duration::from_secs(5),
                                         incoming,
                                     ).await else {
                                         admission.release(remote);
@@ -696,29 +601,7 @@ impl RemoteAccessServer {
                                         admission.release(remote);
                                         return;
                                     };
-                                    if let Some(alpn) = negotiated_alpn(&connection) {
-                                        if alpn == ALPN_CONTROL {
-                                            if let Ok((send, recv)) = connection.accept_bi().await {
-                                                drop(serve_control_stream(send, recv, &connection, service).await);
-                                            }
-                                            connection.close(1_u32.into(), b"closed");
-                                        } else if alpn == ALPN_DATA {
-                                            if let Ok((send, recv)) = connection.accept_bi().await
-                                                && serve_data_stream(send, recv, service).await.is_ok()
-                                            {
-                                                drop(tokio::time::timeout(
-                                                    core::time::Duration::from_secs(1),
-                                                    connection.closed(),
-                                                ).await);
-                                            }
-                                            connection.close(1_u32.into(), b"closed");
-                                        } else if alpn == ALPN_PAIRING {
-                                            if let Ok((send, recv)) = connection.accept_bi().await {
-                                                drop(serve_pairing_stream(send, recv, pairing).await);
-                                            }
-                                            connection.close(1_u32.into(), b"closed");
-                                        }
-                                    }
+                                    serve_connection(connection, remote, service, pairing).await;
                                     drop(endpoint);
                                     admission.release(remote);
                                 });
@@ -727,6 +610,7 @@ impl RemoteAccessServer {
                     }
                     endpoint.close(0_u32.into(), b"shutdown");
                 });
+                runtime.shutdown_background();
             })
             .map_err(|error| AccessError::Invalid(error.to_string()))?;
         let local_addr = address_receiver
@@ -768,26 +652,50 @@ impl Drop for RemoteAccessServer {
     }
 }
 
-/// Client-side remote control connection. It owns a private Tokio runtime so
-/// callers such as the native binding can use a blocking typed interface.
-pub struct RemoteControlClient {
-    endpoint: Endpoint,
-    _connection: Connection,
-    send: SendStream,
-    recv: RecvStream,
+/// Opens authenticated data connections to one remote node.
+#[derive(Clone)]
+pub struct RemoteDialer {
+    driver: Arc<Driver>,
     address: SocketAddr,
     server_name: String,
     certificate_der: Vec<u8>,
-    runtime: Option<Arc<Runtime>>,
 }
 
-impl core::fmt::Debug for RemoteControlClient {
+impl core::fmt::Debug for RemoteDialer {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         formatter
-            .debug_struct("RemoteControlClient")
+            .debug_struct("RemoteDialer")
             .field("address", &self.address)
             .finish_non_exhaustive()
     }
+}
+
+impl RemoteDialer {
+    fn open(&self, alpn: &[u8]) -> Result<Channel, AccessError> {
+        dial(
+            &self.driver,
+            self.address,
+            &self.server_name,
+            &self.certificate_der,
+            alpn,
+        )
+    }
+
+    /// Opens one unauthenticated data channel over a separate connection.
+    ///
+    /// # Errors
+    ///
+    /// Returns TLS or transport failure.
+    pub fn data(&self) -> Result<Channel, AccessError> {
+        self.open(ALPN_DATA)
+    }
+}
+
+/// Client-side remote control connection.
+#[derive(Debug)]
+pub struct RemoteControlClient {
+    session: ControlSession,
+    dialer: RemoteDialer,
 }
 
 impl RemoteControlClient {
@@ -805,75 +713,60 @@ impl RemoteControlClient {
         grant: &Grant,
         application: &KeyPair,
     ) -> Result<Self, AccessError> {
-        let runtime = Runtime::new().map_err(|error| AccessError::Invalid(error.to_string()))?;
-        let config = client_config(certificate_der, ALPN_CONTROL)?;
-        let owner = grant.body.issuer.clone();
-        let server = match &grant.body.server {
-            Some(server) => server.clone(),
-            None => owner.clone(),
-        };
-        let grant_id = grant.id()?;
-        let (endpoint, connection, send, recv) = runtime.block_on(async {
-            tokio::time::timeout(core::time::Duration::from_secs(5), async {
-                let endpoint = Endpoint::client(
-                    "0.0.0.0:0"
-                        .parse()
-                        .map_err(|_| AccessError::Invalid("client bind address invalid".into()))?,
-                )
-                .map_err(|error| AccessError::Invalid(error.to_string()))?;
-                endpoint.set_default_client_config(config);
-                let connection = endpoint
-                    .connect(address, server_name)
-                    .map_err(|error| AccessError::Invalid(error.to_string()))?
-                    .await
-                    .map_err(|_| AccessError::Authentication)?;
-                let exporter = exporter(&connection)?;
-                let (mut send, mut recv) = connection
-                    .open_bi()
-                    .await
-                    .map_err(|error| AccessError::Invalid(error.to_string()))?;
-                let handshake = Handshake::new(grant_id, &application.public_key())?;
-                write_async_frame(&mut send, handshake.hello()).await?;
-                let challenge: ServerChallenge = read_async_frame(&mut recv).await?;
-                let proof = handshake.answer_for_service_with_exporter(
-                    &owner,
-                    &server,
-                    &challenge,
-                    application,
-                    Some(&exporter),
-                )?;
-                write_async_frame(&mut send, &proof).await?;
-                let _welcome: Welcome = read_async_frame(&mut recv).await?;
-                Ok::<_, AccessError>((endpoint, connection, send, recv))
-            })
-            .await
-            .map_err(|_| AccessError::Authentication)?
-        })?;
-        Ok(Self {
-            runtime: Some(Arc::new(runtime)),
-            endpoint,
-            _connection: connection,
-            send,
-            recv,
+        let handshake = Handshake::new(grant.id()?, &application.public_key())?;
+        Self::connect_with(
+            address,
+            server_name,
+            certificate_der,
+            grant,
+            application,
+            &handshake,
+        )
+    }
+
+    /// Connects with a prepared handshake offer.
+    ///
+    /// # Errors
+    ///
+    /// Returns TLS, handshake, exporter, grant, or authentication failure.
+    pub fn connect_with(
+        address: SocketAddr,
+        server_name: &str,
+        certificate_der: &[u8],
+        grant: &Grant,
+        application: &KeyPair,
+        handshake: &Handshake,
+    ) -> Result<Self, AccessError> {
+        let dialer = RemoteDialer {
+            driver: Driver::new()?,
             address,
             server_name: server_name.to_owned(),
             certificate_der: certificate_der.to_vec(),
-        })
+        };
+        let session =
+            ControlSession::open_with(dialer.open(ALPN_CONTROL)?, grant, application, handshake)?;
+        Ok(Self { session, dialer })
+    }
+
+    /// Established session.
+    #[must_use]
+    pub const fn session(&self) -> &ControlSession {
+        &self.session
+    }
+
+    /// Handle for opening data channels.
+    #[must_use]
+    pub fn dialer(&self) -> RemoteDialer {
+        self.dialer.clone()
     }
 
     /// Sends one authenticated control request and waits for its response.
     ///
     /// # Errors
     ///
-    /// Returns transport, authorization, conflict, or protocol failure.
+    /// Returns transport or encoding failure.
     pub fn request(&mut self, request: Request) -> Result<Response, AccessError> {
-        let Some(runtime) = self.runtime.as_ref() else {
-            return Err(AccessError::Authentication);
-        };
-        runtime.block_on(async {
-            write_async_frame(&mut self.send, &request).await?;
-            read_async_frame::<Response>(&mut self.recv).await
-        })
+        self.session.request(&request)
     }
 
     /// Opens a separate QUIC data connection and authenticates one ranged
@@ -887,88 +780,15 @@ impl RemoteControlClient {
         ticket: &TransferTicket,
         application: &KeyPair,
     ) -> Result<Vec<u8>, AccessError> {
-        let config = client_config(&self.certificate_der, ALPN_DATA)?;
-        let address = self.address;
-        let server_name = self.server_name.clone();
-        let Some(runtime) = self.runtime.as_ref() else {
-            return Err(AccessError::Authentication);
-        };
-        runtime.block_on(async {
-            let endpoint = Endpoint::client(
-                "0.0.0.0:0"
-                    .parse()
-                    .map_err(|_| AccessError::Invalid("client bind address invalid".into()))?,
-            )
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-            endpoint.set_default_client_config(config);
-            let connection = endpoint
-                .connect(address, server_name.as_str())
-                .map_err(|error| AccessError::Invalid(error.to_string()))?
-                .await
-                .map_err(|_| AccessError::Authentication)?;
-            let (mut send, mut recv) = connection
-                .open_bi()
-                .await
-                .map_err(|error| AccessError::Invalid(error.to_string()))?;
-            write_async_frame(
-                &mut send,
-                &DataHello {
-                    version: 1,
-                    mode: DataMode::Object,
-                },
-            )
-            .await?;
-            let challenge: DataChallenge = read_async_frame(&mut recv).await?;
-            let signature = application.sign(&data_proof_message(&challenge, ticket))?;
-            write_async_frame(
-                &mut send,
-                &DataProof {
-                    ticket: ticket.clone(),
-                    signature,
-                },
-            )
-            .await?;
-            let response: DataResponse = tokio::time::timeout(
-                core::time::Duration::from_secs(3),
-                read_async_frame(&mut recv),
-            )
-            .await
-            .map_err(|_| AccessError::Expired)??;
-            let length = match response {
-                DataResponse::Ready { length } => {
-                    if length != ticket.length {
-                        return Err(AccessError::Invalid("server range length mismatch".into()));
-                    }
-                    length
-                }
-                DataResponse::Error { code } => return Err(data_error(code)),
-            };
-            let length = usize::try_from(length)
-                .map_err(|_| AccessError::Invalid("length is not representable".into()))?;
-            let mut bytes = vec![0_u8; length];
-            recv.read_exact(&mut bytes)
-                .await
-                .map_err(|error| AccessError::Invalid(error.to_string()))?;
-            drop(endpoint);
-            drop(connection);
-            Ok(bytes)
-        })
+        channel::read_transfer(self.dialer.data()?, ticket, application, |_| Ok(()))
     }
 
     /// Returns the connected remote address.
     #[must_use]
     pub const fn peer_address(&self) -> SocketAddr {
-        self.address
+        self.dialer.address
     }
 
-    /// Returns whether the connection exists (it is never moved into 0-RTT).
-    #[must_use]
-    pub fn endpoint_address(&self) -> Option<SocketAddr> {
-        self.endpoint.local_addr().ok()
-    }
-}
-
-impl RemoteControlClient {
     /// Opens a separate QUIC data connection for an interactive service stream
     /// and authenticates its one-use ticket with the application key.
     ///
@@ -977,145 +797,21 @@ impl RemoteControlClient {
     /// Returns TLS, proof, ticket, revocation, or handshake failure.
     pub fn open_service_stream(
         &mut self,
-        ticket: &ServiceTicket,
+        ticket: &crate::stream::ServiceTicket,
         application: &KeyPair,
-    ) -> Result<RemoteServiceStream, AccessError> {
-        let config = client_config(&self.certificate_der, ALPN_DATA)?;
-        let address = self.address;
-        let server_name = self.server_name.clone();
-        let Some(runtime) = self.runtime.as_ref().map(Arc::clone) else {
-            return Err(AccessError::Authentication);
-        };
-        let (endpoint, connection, send, recv) = runtime.block_on(async {
-            let endpoint = Endpoint::client(
-                "0.0.0.0:0"
-                    .parse()
-                    .map_err(|_| AccessError::Invalid("client bind address invalid".into()))?,
-            )
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-            endpoint.set_default_client_config(config);
-            let connection = endpoint
-                .connect(address, server_name.as_str())
-                .map_err(|error| AccessError::Invalid(error.to_string()))?
-                .await
-                .map_err(|_| AccessError::Authentication)?;
-            let (mut send, mut recv) = connection
-                .open_bi()
-                .await
-                .map_err(|error| AccessError::Invalid(error.to_string()))?;
-            write_async_frame(
-                &mut send,
-                &DataHello {
-                    version: 1,
-                    mode: DataMode::Service,
-                },
-            )
-            .await?;
-            let challenge: StreamChallenge = read_async_frame(&mut recv).await?;
-            let proof = StreamProof::create(application, &challenge, ticket)?;
-            write_async_frame(&mut send, &proof).await?;
-            match read_async_frame::<StreamHandshakeResult>(&mut recv).await? {
-                StreamHandshakeResult::Accepted => {
-                    Ok::<_, AccessError>((endpoint, connection, send, recv))
-                }
-                StreamHandshakeResult::Rejected { .. } => Err(AccessError::Denied),
-            }
-        })?;
-        Ok(RemoteServiceStream {
-            runtime,
-            _endpoint: endpoint,
-            _connection: connection,
-            send,
-            recv,
-        })
-    }
-}
-
-/// Authenticated remote interactive service stream over one QUIC connection.
-pub struct RemoteServiceStream {
-    runtime: Arc<Runtime>,
-    _endpoint: Endpoint,
-    _connection: Connection,
-    send: SendStream,
-    recv: RecvStream,
-}
-
-impl core::fmt::Debug for RemoteServiceStream {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter.write_str("RemoteServiceStream")
-    }
-}
-
-impl RemoteServiceStream {
-    /// Sends one opaque bounded frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns validation or transport failure.
-    pub fn send(&mut self, data: Vec<u8>) -> Result<(), AccessError> {
-        let frame = StreamFrame::Data { data };
-        frame.validate()?;
-        self.runtime
-            .block_on(write_async_frame(&mut self.send, &frame))
-    }
-
-    /// Receives one frame, returning `None` after orderly close.
-    ///
-    /// # Errors
-    ///
-    /// Returns transport or frame validation failure.
-    pub fn recv(&mut self) -> Result<Option<Vec<u8>>, AccessError> {
-        match self
-            .runtime
-            .block_on(read_async_frame::<StreamFrame>(&mut self.recv))?
-        {
-            StreamFrame::Data { data } => Ok(Some(data)),
-            StreamFrame::Close => Ok(None),
-        }
-    }
-
-    /// Sends an orderly close frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns transport failure.
-    pub fn close(&mut self) -> Result<(), AccessError> {
-        self.runtime
-            .block_on(write_async_frame(&mut self.send, &StreamFrame::Close))
-    }
-}
-
-impl Drop for RemoteControlClient {
-    fn drop(&mut self) {
-        self._connection.close(0_u32.into(), b"done");
-        if let Some(runtime) = self.runtime.take()
-            && let Ok(runtime) = Arc::try_unwrap(runtime)
-        {
-            runtime.shutdown_timeout(core::time::Duration::from_millis(100));
-        }
+    ) -> Result<ServiceChannel, AccessError> {
+        ServiceChannel::open(self.dialer.data()?, ticket, application)
     }
 }
 
 /// Client-side remote pairing session. The client pins the invitation's owner
 /// and service key and the exact TLS certificate before submitting anything.
+#[derive(Debug)]
 pub struct RemotePairingClient {
-    _endpoint: Endpoint,
-    _connection: Connection,
-    send: SendStream,
-    recv: RecvStream,
+    channel: Channel,
     id: [u8; 24],
     pending: PendingPairing,
     expected_service: PublicKey,
-    runtime: Option<Arc<Runtime>>,
-}
-
-impl core::fmt::Debug for RemotePairingClient {
-    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        formatter
-            .debug_struct("RemotePairingClient")
-            .field("id", &self.id)
-            .finish_non_exhaustive()
-    }
 }
 
 impl RemotePairingClient {
@@ -1155,48 +851,31 @@ impl RemotePairingClient {
         {
             return Err(AccessError::Authentication);
         }
-        let runtime = Runtime::new().map_err(|error| AccessError::Invalid(error.to_string()))?;
-        let config = client_config(certificate_der, ALPN_PAIRING)?;
         let hello = RemotePairingHello {
             invitation: invitation.clone(),
             secret: invitation.secret,
             request,
         };
-        let (endpoint, connection, send, recv, pending) = runtime.block_on(async {
-            let endpoint = Endpoint::client(
-                "0.0.0.0:0"
-                    .parse()
-                    .map_err(|_| AccessError::Invalid("client bind address invalid".into()))?,
-            )
-            .map_err(|error| AccessError::Invalid(error.to_string()))?;
-            endpoint.set_default_client_config(config);
-            let connection = endpoint
-                .connect(address, server_name)
-                .map_err(|error| AccessError::Invalid(error.to_string()))?
-                .await
-                .map_err(|_| AccessError::Authentication)?;
-            let (mut send, mut recv) = connection
-                .open_bi()
-                .await
-                .map_err(|error| AccessError::Invalid(error.to_string()))?;
-            write_async_frame(&mut send, &hello).await?;
-            let response: PairingClientResponse = read_async_frame(&mut recv).await?;
-            let PairingClientResponse::Pending { pending } = response else {
-                return Err(AccessError::Authentication);
-            };
-            Ok::<_, AccessError>((endpoint, connection, send, recv, pending))
-        })?;
+        let mut channel = dial(
+            &Driver::new()?,
+            address,
+            server_name,
+            certificate_der,
+            ALPN_PAIRING,
+        )?;
+        channel.set_timeout(Some(channel::HANDSHAKE_TIMEOUT));
+        write_frame(&mut channel, &hello)?;
+        let response: PairingClientResponse = read_frame(&mut channel)?;
+        let PairingClientResponse::Pending { pending } = response else {
+            return Err(AccessError::Authentication);
+        };
         if pending.ceremony.transcript.server != invitation.server
             || pending.ceremony.transcript.client != hello.request.client
         {
             return Err(AccessError::Authentication);
         }
         Ok(Self {
-            runtime: Some(Arc::new(runtime)),
-            _endpoint: endpoint,
-            _connection: connection,
-            send,
-            recv,
+            channel,
             id: pending.id,
             pending,
             expected_service: service,
@@ -1216,13 +895,11 @@ impl RemotePairingClient {
     ///
     /// Returns transport, rejection, or grant verification failure.
     pub fn poll(&mut self, now: u64) -> Result<Option<Grant>, AccessError> {
-        let Some(runtime) = self.runtime.as_ref() else {
-            return Err(AccessError::Authentication);
-        };
-        let response = runtime.block_on(async {
-            write_async_frame(&mut self.send, &PairingClientRequest::Poll { id: self.id }).await?;
-            read_async_frame::<PairingClientResponse>(&mut self.recv).await
-        })?;
+        write_frame(
+            &mut self.channel,
+            &PairingClientRequest::Poll { id: self.id },
+        )?;
+        let response: PairingClientResponse = read_frame(&mut self.channel)?;
         match response {
             PairingClientResponse::Pending { pending } => {
                 self.pending = pending;
@@ -1246,17 +923,6 @@ impl RemotePairingClient {
     }
 }
 
-impl Drop for RemotePairingClient {
-    fn drop(&mut self) {
-        self._connection.close(0_u32.into(), b"done");
-        if let Some(runtime) = self.runtime.take()
-            && let Ok(runtime) = Arc::try_unwrap(runtime)
-        {
-            runtime.shutdown_timeout(core::time::Duration::from_millis(100));
-        }
-    }
-}
-
 /// Returns the certificate fingerprint used in invitations.
 ///
 /// # Errors
@@ -1270,14 +936,4 @@ pub fn certificate_fingerprint(certificate_der: &[u8]) -> Result<[u8; 32], Acces
 #[must_use]
 pub const fn tls_server_name() -> &'static str {
     TLS_SERVER_NAME
-}
-
-#[allow(
-    clippy::disallowed_methods,
-    reason = "remote transport supplies wall time to time-injected protocol methods"
-)]
-fn unix_now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs())
 }

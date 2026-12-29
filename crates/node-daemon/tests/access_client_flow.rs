@@ -71,7 +71,7 @@ fn client_pairs_downloads_decrypts_and_saves_without_daemon_credentials() {
         now.saturating_add(3600),
     )
     .unwrap();
-    let sealed = serde_json::to_vec(&object).unwrap();
+    let sealed = object.encode().unwrap();
     let sealed_len = u64::try_from(sealed.len()).unwrap();
 
     let daemon = node_daemon::Daemon::start(
