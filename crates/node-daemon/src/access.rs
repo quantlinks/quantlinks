@@ -7,7 +7,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -280,10 +280,7 @@ impl DaemonResourceProvider {
         inner.store.synchronize(
             ResourceKind::Node,
             ResourceId::new("node")?,
-            ResourceSchema {
-                managed_fields: BTreeSet::new(),
-                secret_fields: BTreeSet::new(),
-            },
+            ResourceSchema::declare(&[], &[]),
             node_desired,
             node_observed,
         )?;
@@ -324,16 +321,7 @@ impl DaemonResourceProvider {
             inner.store.synchronize(
                 ResourceKind::Interface,
                 id,
-                ResourceSchema {
-                    managed_fields: BTreeSet::from([
-                        "name".into(),
-                        "kind".into(),
-                        "role".into(),
-                        "enabled".into(),
-                        "mtu".into(),
-                    ]),
-                    secret_fields: BTreeSet::new(),
-                },
+                ResourceSchema::declare(&["name", "kind", "role", "enabled", "mtu"], &[]),
                 desired,
                 observed,
             )?;
@@ -360,22 +348,19 @@ impl DaemonResourceProvider {
         inner.store.synchronize(
             ResourceKind::Radio,
             ResourceId::new("radio")?,
-            ResourceSchema {
-                managed_fields: BTreeSet::from([
-                    "enabled".into(),
-                    "kind".into(),
-                    "region_preset".into(),
-                    "device".into(),
-                    "baud".into(),
-                    "mtu".into(),
-                    "frequency_hz".into(),
-                    "bandwidth_khz".into(),
-                    "spreading_factor".into(),
-                    "coding_rate".into(),
-                    "tx_power_dbm".into(),
-                ]),
-                secret_fields: BTreeSet::new(),
-            },
+            ResourceSchema::declare(
+                &["enabled", "baud", "mtu"],
+                &[
+                    "kind",
+                    "region_preset",
+                    "device",
+                    "frequency_hz",
+                    "bandwidth_khz",
+                    "spreading_factor",
+                    "coding_rate",
+                    "tx_power_dbm",
+                ],
+            ),
             radio_desired,
             radio_observed,
         )?;
@@ -396,15 +381,7 @@ impl DaemonResourceProvider {
             inner.store.synchronize(
                 ResourceKind::Peer,
                 id,
-                ResourceSchema {
-                    managed_fields: BTreeSet::from([
-                        "petname".into(),
-                        "claimed_name".into(),
-                        "verified".into(),
-                        "blocked".into(),
-                    ]),
-                    secret_fields: BTreeSet::new(),
-                },
+                ResourceSchema::declare(&["petname", "claimed_name"], &["verified", "blocked"]),
                 desired,
                 BTreeMap::from([("present".into(), json!(true))]),
             )?;
@@ -422,20 +399,14 @@ impl DaemonResourceProvider {
             inner.store.synchronize(
                 ResourceKind::Path,
                 ResourceId::new(format!("path:{}", path.destination))?,
-                ResourceSchema {
-                    managed_fields: BTreeSet::new(),
-                    secret_fields: BTreeSet::new(),
-                },
+                ResourceSchema::declare(&[], &[]),
                 BTreeMap::new(),
                 observed.clone(),
             )?;
             inner.store.synchronize(
                 ResourceKind::Link,
                 ResourceId::new(format!("link:{}", path.destination))?,
-                ResourceSchema {
-                    managed_fields: BTreeSet::new(),
-                    secret_fields: BTreeSet::new(),
-                },
+                ResourceSchema::declare(&[], &[]),
                 BTreeMap::new(),
                 observed,
             )?;
@@ -453,6 +424,10 @@ impl DaemonResourceProvider {
 }
 
 impl ResourceProvider for DaemonResourceProvider {
+    fn schema(&self, id: &ResourceId) -> Option<ResourceSchema> {
+        self.inner.lock().ok()?.store.schema(id).cloned()
+    }
+
     fn snapshot(&self, id: &ResourceId) -> Option<ResourceSnapshot> {
         drop(self.sync());
         let inner = self.inner.lock().ok()?;
@@ -484,11 +459,11 @@ impl ResourceProvider for DaemonResourceProvider {
         if snapshot.revision != request.expected_revision {
             return Err(AccessError::Conflict);
         }
-        if request.set.is_empty() || request.set.len() > ResourceStore::MAX_FIELDS {
-            return Err(AccessError::Invalid(
-                "a change must set between 1 and 64 fields".into(),
-            ));
-        }
+        inner
+            .store
+            .schema(&request.resource)
+            .ok_or(AccessError::Denied)?
+            .check(request)?;
         match snapshot.kind {
             ResourceKind::Interface => {
                 let identity = inner
@@ -642,10 +617,34 @@ impl ResourceProvider for DaemonResourceProvider {
     }
 }
 
+static COMMAND_ORDER: Mutex<()> = Mutex::new(());
+
+type Invitations = Arc<Mutex<Vec<PairingInvitation>>>;
+
+/// Admits a verified invitation. A separate lock lets the access service
+/// admit invitations without inverting the pairing lock order.
+fn admit(
+    invitations: &Invitations,
+    invitation: PairingInvitation,
+    now: u64,
+) -> Result<(), AccessError> {
+    let mut held = invitations
+        .lock()
+        .map_err(|_| AccessError::Crypto("invitation state lock poisoned".into()))?;
+    held.retain(|entry| now < entry.expires_at);
+    if held.len() >= 128 {
+        return Err(AccessError::Invalid("too many remote invitations".into()));
+    }
+    if held.iter().any(|entry| entry.id == invitation.id) {
+        return Err(AccessError::Invalid("duplicate invitation".into()));
+    }
+    held.push(invitation);
+    Ok(())
+}
+
 struct RuntimeMeta {
     pairings: PairingRegistry,
     approved_pairings: BTreeMap<[u8; 24], Grant>,
-    invitations: Vec<PairingInvitation>,
 }
 
 /// Durable owner-side access authority and integration service runtime.
@@ -654,6 +653,7 @@ pub struct AccessRuntime {
     owner: PublicKey,
     service: Arc<Mutex<AccessService>>,
     meta: Mutex<RuntimeMeta>,
+    invitations: Invitations,
     tls_certificate: Vec<u8>,
     tls_private_key: Vec<u8>,
     tls_fingerprint: [u8; 32],
@@ -769,7 +769,11 @@ impl AccessRuntime {
             endpoint.map(|endpoint| endpoint.to_string()),
             crate::access_delivery::route_limit(Arc::clone(&port), radio),
         );
+        let invitations = Invitations::default();
+        let admitted = Arc::clone(&invitations);
+        service.set_invitation_admission(move |invitation, now| admit(&admitted, invitation, now));
         let runtime = Arc::new_cyclic(|this| Self {
+            invitations,
             this: alloc::sync::Weak::clone(this),
             access_dir,
             owner,
@@ -777,7 +781,6 @@ impl AccessRuntime {
             meta: Mutex::new(RuntimeMeta {
                 pairings: PairingRegistry::default(),
                 approved_pairings: BTreeMap::new(),
-                invitations: Vec::new(),
             }),
             tls_certificate,
             tls_private_key,
@@ -843,7 +846,31 @@ impl AccessRuntime {
         &self,
         command: &net_access::command::SignedCommand,
     ) -> Result<u64, AccessError> {
+        let action = command.inspect()?.action;
+        // Hold this across the commit so listener changes follow sequence order.
+        let _order = COMMAND_ORDER
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let net_access::command::OwnerCommand::SetRemote { listen: Some(_) } = action
+            && self.remote_listen_addr()?.is_some()
+        {
+            command.verify(&self.owner, &self.service_key()?, now_secs())?;
+            return Err(AccessError::Invalid(
+                "remote listener is already enabled".into(),
+            ));
+        }
         let sequence = self.with_service(|service| service.apply_command(command, now_secs()))?;
+        if let net_access::command::OwnerCommand::SetRemote { listen } = action {
+            match listen {
+                Some(listen) => self
+                    .this
+                    .upgrade()
+                    .ok_or(AccessError::Denied)?
+                    .enable_remote(&listen)
+                    .map(drop)?,
+                None => self.disable_remote()?,
+            }
+        }
         self.audit("command.apply", "node", "success", &sequence.to_string())?;
         Ok(sequence)
     }
@@ -1052,23 +1079,7 @@ impl AccessRuntime {
         now: u64,
     ) -> Result<(), AccessError> {
         invitation.verify(&self.owner, now)?;
-        let mut meta = self
-            .meta
-            .lock()
-            .map_err(|_| AccessError::Crypto("pairing state lock poisoned".into()))?;
-        meta.invitations.retain(|entry| now < entry.expires_at);
-        if meta.invitations.len() >= 128 {
-            return Err(AccessError::Invalid("too many remote invitations".into()));
-        }
-        if meta
-            .invitations
-            .iter()
-            .any(|entry| entry.id == invitation.id)
-        {
-            return Err(AccessError::Invalid("duplicate invitation".into()));
-        }
-        meta.invitations.push(invitation);
-        Ok(())
+        admit(&self.invitations, invitation, now)
     }
 
     /// Verifies and consumes a registered invitation using its admission
@@ -1084,18 +1095,16 @@ impl AccessRuntime {
         now: u64,
     ) -> Result<(), AccessError> {
         invitation.verify(&self.owner, now)?;
-        let mut meta = self
-            .meta
-            .lock()
-            .map_err(|_| AccessError::Crypto("pairing state lock poisoned".into()))?;
-        meta.invitations.retain(|entry| now < entry.expires_at);
-        let index = meta
+        let mut held = self
             .invitations
+            .lock()
+            .map_err(|_| AccessError::Crypto("invitation state lock poisoned".into()))?;
+        held.retain(|entry| now < entry.expires_at);
+        let index = held
             .iter()
             .position(|entry| entry.id == invitation.id && *entry == *invitation)
             .ok_or(AccessError::Authentication)?;
-        let expected = meta
-            .invitations
+        let expected = held
             .get(index)
             .map(|entry| entry.secret)
             .ok_or(AccessError::Authentication)?;
@@ -1106,7 +1115,7 @@ impl AccessRuntime {
         if difference != 0 {
             return Err(AccessError::Authentication);
         }
-        let invitation = meta.invitations.remove(index);
+        let invitation = held.remove(index);
         drop(invitation);
         self.audit("invitation.admit", "remote", "success", "")?;
         Ok(())
@@ -1121,13 +1130,12 @@ impl AccessRuntime {
         &self,
         now: u64,
     ) -> Result<Vec<net_access::InvitationSummary>, AccessError> {
-        let mut meta = self
-            .meta
-            .lock()
-            .map_err(|_| AccessError::Crypto("pairing state lock poisoned".into()))?;
-        meta.invitations.retain(|entry| now < entry.expires_at);
-        Ok(meta
+        let mut held = self
             .invitations
+            .lock()
+            .map_err(|_| AccessError::Crypto("invitation state lock poisoned".into()))?;
+        held.retain(|entry| now < entry.expires_at);
+        Ok(held
             .iter()
             .map(|entry| net_access::InvitationSummary {
                 id: entry.id,
@@ -1196,38 +1204,56 @@ impl AccessRuntime {
         })
     }
 
-    /// Lists pending operations requiring owner presence.
-    ///
-    /// # Errors
-    ///
-    /// Returns a lock error if the service mutex is poisoned.
+    /// Lists operations awaiting an owner decision.
     pub fn pending_operations(
         &self,
         now: u64,
-    ) -> Result<Vec<net_access::PendingApproval>, AccessError> {
-        Ok(self
-            .service
-            .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-            .pending_approvals(now))
+    ) -> Result<Vec<net_access::presence::PendingOperation>, AccessError> {
+        self.with_service(|service| Ok(service.pending_operations(now)))
     }
 
-    /// Installs an owner-signed operation approval.
-    ///
-    /// # Errors
-    ///
-    /// Returns signature, field binding, expiry, or lock failure.
-    pub fn approve_operation(
+    /// Applies one owner-signed decision.
+    pub fn decide_operation(
         &self,
-        approval: net_access::OperationApproval,
+        decision: net_access::presence::OperationDecision,
         now: u64,
-    ) -> Result<(), AccessError> {
-        self.service
-            .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-            .install_operation_approval(approval, now)?;
-        self.audit("operation.approve", "owner", "success", "")?;
-        Ok(())
+    ) -> Result<net_access::presence::OperationStatus, AccessError> {
+        use net_access::presence::{OperationState, OperationSummary};
+        let settled = self.with_service(|service| service.decide(decision, now));
+        let result = match &settled {
+            Ok(status) if matches!(status.status, OperationState::Failed { .. }) => "failed",
+            Ok(_) => "success",
+            Err(_) => "rejected",
+        };
+        let detail = settled.as_ref().map_or_else(
+            |_| String::new(),
+            |status| {
+                let summary = OperationSummary::of(status);
+                format!("{} {} {:?}", summary.operation, summary.id, summary.stage)
+            },
+        );
+        self.audit("operation.decide", "owner", result, &detail)?;
+        settled
+    }
+
+    /// Publishes a directory with optional owner consent for enrollment.
+    pub fn publish_consented_directory(
+        &self,
+        mailbox: &str,
+        directory: &net_access::DeviceDirectory,
+        binding: Option<&net_access::DirectoryBinding>,
+        consent: Option<&net_access::presence::DirectoryConsent>,
+    ) -> Result<u64, AccessError> {
+        let version = self.with_service(|service| {
+            service.publish_directory_consented(mailbox, directory, binding, consent)
+        })?;
+        self.audit(
+            "directory.publish",
+            mailbox,
+            "success",
+            &version.to_string(),
+        )?;
+        Ok(version)
     }
 
     /// Publishes a signed device directory through the local owner endpoint
@@ -1243,18 +1269,7 @@ impl AccessRuntime {
         directory: &net_access::DeviceDirectory,
         binding: Option<&net_access::DirectoryBinding>,
     ) -> Result<u64, AccessError> {
-        let version = self
-            .service
-            .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-            .publish_device_directory_owner(mailbox, directory, binding)?;
-        self.audit(
-            "directory.publish",
-            mailbox,
-            "success",
-            &version.to_string(),
-        )?;
-        Ok(version)
+        self.publish_consented_directory(mailbox, directory, binding, None)
     }
 
     /// Lists node-enrolled service mailboxes and public encryption keys.

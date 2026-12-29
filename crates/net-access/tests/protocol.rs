@@ -16,7 +16,7 @@
     reason = "tests use concise fixture setup and assertions"
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -115,10 +115,7 @@ impl Fixture {
             .register(
                 ResourceKind::Interface,
                 self.iface.clone(),
-                ResourceSchema {
-                    managed_fields: BTreeSet::from(["mode".to_owned(), "enabled".to_owned()]),
-                    secret_fields: BTreeSet::from(["credential".to_owned()]),
-                },
+                ResourceSchema::declare(&["mode", "enabled"], &[]).with_secrets(&["credential"]),
                 BTreeMap::from([("mode".to_owned(), json!("mesh"))]),
                 BTreeMap::new(),
             )

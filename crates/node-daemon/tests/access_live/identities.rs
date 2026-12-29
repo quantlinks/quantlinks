@@ -108,6 +108,7 @@ fn senders_reach_an_identity_hosted_by_another_node() {
         mailbox: "ana".into(),
         directory: first.clone(),
         binding: Some(binding),
+        consent: None,
     });
     // The signed host keeps a captured directory off other nodes.
     let misplaced =
@@ -119,6 +120,7 @@ fn senders_reach_an_identity_hosted_by_another_node() {
                 mailbox: "ana".into(),
                 directory: first.clone(),
                 binding: Some(misplaced),
+                consent: None,
             })
             .is_err()
     );

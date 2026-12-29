@@ -45,11 +45,25 @@ fn reply(result: Result<AdminResponse, AccessError>) -> AdminResponse {
 fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminResponse {
     let now = now_secs();
     match request {
-        AdminRequest::SubmitCommand { command } => reply(runtime.apply_command(&command).map(
-            |sequence| AdminResponse::Accepted {
-                detail: format!("applied command {sequence}"),
-            },
-        )),
+        AdminRequest::SubmitCommand { command } => {
+            let remote = command.inspect().is_ok_and(|body| {
+                matches!(
+                    body.action,
+                    net_access::command::OwnerCommand::SetRemote { .. }
+                )
+            });
+            reply(runtime.apply_command(&command).and_then(|sequence| {
+                let detail = if remote {
+                    runtime.remote_listen_addr()?.map_or_else(
+                        || String::from("remote listener disabled"),
+                        |address| format!("remote listener enabled at {address}"),
+                    )
+                } else {
+                    format!("applied command {sequence}")
+                };
+                Ok(AdminResponse::Accepted { detail })
+            }))
+        }
         AdminRequest::Settings => reply(runtime.with_service(|service| {
             Ok(AdminResponse::Settings {
                 settings: service.settings(),
@@ -178,53 +192,35 @@ fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminRes
                 message: String::from("pending operations are unavailable"),
             },
         },
-        AdminRequest::SubmitOperationApproval { approval } => {
-            match runtime.approve_operation(approval, now) {
-                Ok(()) => AdminResponse::Accepted {
-                    detail: String::from("operation approval installed"),
-                },
-                Err(error) => AdminResponse::Error {
-                    code: error_code(&error),
-                    message: String::from("operation approval was rejected"),
-                },
-            }
+        AdminRequest::SubmitDecision { decision } => {
+            reply(runtime.decide_operation(*decision, now).map(|operation| {
+                AdminResponse::Decided {
+                    operation: Box::new(operation),
+                }
+            }))
         }
         AdminRequest::PublishDeviceDirectory {
             mailbox,
             directory,
             binding,
-        } => match runtime.publish_device_directory(&mailbox, &directory, binding.as_ref()) {
-            Ok(version) => AdminResponse::Accepted {
-                detail: format!("published directory {mailbox} version {version}"),
-            },
-            Err(error) => AdminResponse::Error {
-                code: error_code(&error),
-                message: format!("device directory was rejected: {error}"),
-            },
-        },
+            consent,
+        } => reply(
+            runtime
+                .publish_consented_directory(
+                    &mailbox,
+                    &directory,
+                    binding.as_ref(),
+                    consent.as_ref(),
+                )
+                .map(|version| AdminResponse::Accepted {
+                    detail: format!("published directory {mailbox} version {version}"),
+                }),
+        ),
         AdminRequest::ListInvitations => match runtime.list_invitations(now) {
             Ok(invitations) => AdminResponse::Invitations { invitations },
             Err(error) => AdminResponse::Error {
                 code: error_code(&error),
                 message: String::from("invitation state is unavailable"),
-            },
-        },
-        AdminRequest::EnableRemote { listen } => match runtime.enable_remote(&listen) {
-            Ok(address) => AdminResponse::Accepted {
-                detail: format!("remote listener enabled at {address}"),
-            },
-            Err(error) => AdminResponse::Error {
-                code: error_code(&error),
-                message: String::from("remote listener was not enabled"),
-            },
-        },
-        AdminRequest::DisableRemote => match runtime.disable_remote() {
-            Ok(()) => AdminResponse::Accepted {
-                detail: String::from("remote listener disabled"),
-            },
-            Err(error) => AdminResponse::Error {
-                code: error_code(&error),
-                message: String::from("remote listener state is unavailable"),
             },
         },
         AdminRequest::RemoteStatus => match runtime.remote_listen_addr() {

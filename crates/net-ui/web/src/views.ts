@@ -5298,10 +5298,10 @@ function renderOwnerAccessCard(ctx: ViewContext): HTMLElement {
       }))
     ),
     button("owner-access-enable-remote", "owner-access-enable-remote", () =>
-      run(async () => ctx.client.ownerAccess("remote-enable", { listen: endpoint.value.trim() }))
+      run(async () => ctx.client.ownerAccess("remote-enable", { listen: endpoint.value.trim(), passphrase: passphrase.value }))
     ),
     button("owner-access-disable-remote", "owner-access-disable-remote", () =>
-      run(async () => ctx.client.ownerAccess("remote-disable"))
+      run(async () => ctx.client.ownerAccess("remote-disable", { passphrase: passphrase.value }))
     ),
     output,
   ];

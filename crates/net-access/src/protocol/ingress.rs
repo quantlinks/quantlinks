@@ -94,6 +94,7 @@ impl AccessService {
         NodeSettings {
             sequence: self.setting("command-sequence"),
             ingress: self.setting("ingress"),
+            presence: self.presence_policy(),
         }
     }
 
@@ -109,6 +110,17 @@ impl AccessService {
                 OwnerCommand::SetIngress { policy } => {
                     policy.validate()?;
                     service.put_setting("ingress", &policy)?;
+                }
+                OwnerCommand::SetPresence { policy } => {
+                    service.put_setting("presence", &policy)?;
+                }
+                OwnerCommand::SetRemote { listen } => {
+                    // The host runtime acts on this once the sequence commits.
+                    if let Some(listen) = listen {
+                        listen.parse::<std::net::SocketAddr>().map_err(|_| {
+                            AccessError::Invalid("remote listen address is invalid".into())
+                        })?;
+                    }
                 }
             }
             Ok(body.sequence)

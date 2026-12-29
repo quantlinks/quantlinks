@@ -52,13 +52,6 @@ pub enum AdminRequest {
     },
     /// List active registered invitations without secrets.
     ListInvitations,
-    /// Explicitly enable the remote QUIC listener at one address.
-    EnableRemote {
-        /// Socket address text.
-        listen: String,
-    },
-    /// Disable the remote listener.
-    DisableRemote,
     /// Return current listener state.
     RemoteStatus,
     /// Enroll a node-held service encryption key using an owner-signed record.
@@ -72,10 +65,10 @@ pub enum AdminRequest {
     ListServices,
     /// List pending owner-presence operations.
     ListPendingOperations,
-    /// Submit an owner-signed operation approval.
-    SubmitOperationApproval {
-        /// Owner-signed approval.
-        approval: crate::OperationApproval,
+    /// Deliver an owner-signed decision on a pending operation.
+    SubmitDecision {
+        /// Signed decision.
+        decision: Box<crate::presence::OperationDecision>,
     },
     /// Publish a signed personal device directory.
     PublishDeviceDirectory {
@@ -86,6 +79,9 @@ pub enum AdminRequest {
         /// Owner-signed binding; required the first time a mailbox is bound.
         #[serde(default)]
         binding: Option<DirectoryBinding>,
+        /// Owner consent, required when policy gates enrollment.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        consent: Option<crate::presence::DirectoryConsent>,
     },
     /// Applies an owner-signed command.
     SubmitCommand {
@@ -146,10 +142,15 @@ pub enum AdminResponse {
         /// Bound address text, when enabled.
         listen: Option<String>,
     },
-    /// Pending owner-presence operations.
+    /// Operations awaiting an owner decision.
     PendingOperations {
         /// Pending operations.
-        pending: Vec<crate::PendingApproval>,
+        pending: Vec<crate::presence::PendingOperation>,
+    },
+    /// Outcome of an accepted decision.
+    Decided {
+        /// The settled operation.
+        operation: Box<crate::presence::OperationStatus>,
     },
     /// Enrolled node service mailboxes.
     Services {

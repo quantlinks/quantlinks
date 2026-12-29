@@ -38,6 +38,8 @@ pub enum IntegrationCapability {
     DirectoryResolve,
     /// Publish a newer signed personal device directory for a mailbox.
     DirectoryPublish,
+    /// Propose grants and invitations for the owner to approve.
+    AccessRequest,
 }
 
 /// The kind of a resource visible through the integration contract.
@@ -194,6 +196,7 @@ pub const fn capability_applies_to(capability: IntegrationCapability, kind: Reso
         ) | (IntegrationCapability::PeerRead, ResourceKind::Peer)
             | (IntegrationCapability::ContactManage, ResourceKind::Peer)
             | (IntegrationCapability::PathRead, ResourceKind::Path)
+            | (IntegrationCapability::AccessRequest, ResourceKind::Node)
             | (
                 IntegrationCapability::ServiceRead | IntegrationCapability::ServiceRegister,
                 ResourceKind::Service

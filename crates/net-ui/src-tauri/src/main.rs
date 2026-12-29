@@ -1148,7 +1148,16 @@ fn owner_call(
     };
     let mut signs = true;
     match method {
-        "directories" => {
+        "approve-operation" | "deny-operation" => {
+            call.args.push(owner_text(params, "id")?);
+            call.option("digest", &owner_text(params, "digest")?);
+            call.passphrase = Some(
+                owner_secret(params, "passphrase")
+                    .ok_or_else(|| String::from("missing owner access parameter passphrase"))?,
+            );
+            return Ok(Some(call));
+        }
+        "directories" | "pending-operations" => {
             return Ok(Some(call));
         }
         "device-inspect" => {
@@ -1336,10 +1345,14 @@ fn owner_access_dispatch(
             args.push(text("pendingId")?.to_owned());
         }
         "remote-status" => args.push(String::from("remote-status")),
-        "remote-disable" => args.push(String::from("remote-disable")),
+        "remote-disable" => {
+            args.push(String::from("remote-disable"));
+            passphrase = Some(text("passphrase")?);
+        }
         "remote-enable" => {
             args.push(String::from("remote-enable"));
             args.push(text("listen")?.to_owned());
+            passphrase = Some(text("passphrase")?);
         }
         "approve" => {
             args.push(String::from("approve"));
@@ -1659,6 +1672,43 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{apply_peer_path_events, desktop_state_dir_from_env, owner_call, probe_url};
+
+    #[test]
+    fn approval_calls_carry_the_reviewed_digest_and_a_passphrase() {
+        use serde_json::json;
+        let state = std::path::Path::new("/data/quantlinks");
+        let call = owner_call(
+            state,
+            "approve-operation",
+            &json!({"id": "ab", "digest": "cd", "passphrase": "secret-pass"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(call.args, ["approve-operation", "ab", "--digest", "cd"]);
+        assert_eq!(call.passphrase.as_deref(), Some("secret-pass"));
+        assert!(
+            owner_call(
+                state,
+                "deny-operation",
+                &json!({"id": "ab", "passphrase": "x"})
+            )
+            .is_err()
+        );
+        assert!(
+            owner_call(
+                state,
+                "approve-operation",
+                &json!({"id": "ab", "digest": "cd"})
+            )
+            .is_err()
+        );
+        assert!(run_missing(state));
+    }
+
+    fn run_missing(state: &std::path::Path) -> bool {
+        super::owner_access_dispatch(state, "remote-disable".into(), serde_json::json!({}))
+            .is_err_and(|error| error.contains("passphrase"))
+    }
 
     #[test]
     fn identity_calls_are_allowlisted_and_keep_keys_outside_state() {

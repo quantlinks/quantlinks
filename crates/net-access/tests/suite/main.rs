@@ -65,6 +65,7 @@
 mod delivery;
 mod foundations;
 mod identities;
+mod presence;
 mod revocation;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -103,6 +104,7 @@ fn all_rules() -> Vec<CapabilityRule> {
         (C::ObjectSend, K::Object),
         (C::DirectoryResolve, K::Mailbox),
         (C::DirectoryPublish, K::Mailbox),
+        (C::AccessRequest, K::Node),
     ]
     .into_iter()
     .map(|(capability, kind)| rule(capability, kind))
@@ -140,10 +142,7 @@ fn seal(device: &EncryptionKeyPair, mailbox: &str, bytes: &[u8], created: u64) -
 }
 
 fn interface_schema() -> ResourceSchema {
-    ResourceSchema {
-        managed_fields: BTreeSet::from(["enabled".to_owned()]),
-        secret_fields: BTreeSet::new(),
-    }
+    ResourceSchema::declare(&["enabled"], &[])
 }
 
 fn resources() -> ResourceStore {

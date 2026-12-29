@@ -44,6 +44,106 @@ pub struct ResourceSchema {
     pub managed_fields: BTreeSet<String>,
     /// Fields that are write-only and never included in a snapshot.
     pub secret_fields: BTreeSet<String>,
+    /// Sensitivity of each managed field. A managed field without a
+    /// declaration counts as sensitive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub sensitivity: BTreeMap<String, Sensitivity>,
+}
+
+/// Who may change a managed field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Sensitivity {
+    /// Any client holding the write capability.
+    Routine,
+    /// The owner must approve each change.
+    OwnerApproval,
+}
+
+/// Fields that always need owner approval, whatever a schema declares.
+#[must_use]
+pub fn always_sensitive(kind: ResourceKind, field: &str) -> bool {
+    match kind {
+        ResourceKind::Peer => matches!(field, "verified" | "blocked"),
+        ResourceKind::Radio => matches!(
+            field,
+            "region_preset"
+                | "frequency_hz"
+                | "bandwidth_khz"
+                | "tx_power_dbm"
+                | "spreading_factor"
+                | "coding_rate"
+                | "device"
+                | "kind"
+        ),
+        _ => false,
+    }
+}
+
+impl ResourceSchema {
+    /// Declares each managed field with its sensitivity.
+    #[must_use]
+    pub fn declare(routine: &[&str], sensitive: &[&str]) -> Self {
+        let sensitivity: BTreeMap<String, Sensitivity> = routine
+            .iter()
+            .map(|field| ((*field).to_owned(), Sensitivity::Routine))
+            .chain(
+                sensitive
+                    .iter()
+                    .map(|field| ((*field).to_owned(), Sensitivity::OwnerApproval)),
+            )
+            .collect();
+        Self {
+            managed_fields: sensitivity.keys().cloned().collect(),
+            secret_fields: BTreeSet::new(),
+            sensitivity,
+        }
+    }
+
+    /// Adds write-only fields.
+    #[must_use]
+    pub fn with_secrets(mut self, secrets: &[&str]) -> Self {
+        self.secret_fields
+            .extend(secrets.iter().map(|field| (*field).to_owned()));
+        self
+    }
+
+    /// Rejects empty changes, undeclared or secret fields, and oversized
+    /// values.
+    pub fn check(&self, change: &ChangeRequest) -> Result<(), AccessError> {
+        if change.set.is_empty() || change.set.len() > ResourceStore::MAX_FIELDS {
+            return Err(AccessError::Invalid(
+                "a change must set between 1 and 64 fields".into(),
+            ));
+        }
+        for (field, value) in &change.set {
+            if self.secret_fields.contains(field) {
+                return Err(AccessError::Invalid(
+                    "secrets require the write-only secret operation".into(),
+                ));
+            }
+            if !self.managed_fields.contains(field) {
+                return Err(AccessError::Invalid(format!(
+                    "field {field} is not managed through integration access"
+                )));
+            }
+            validate_value(value)?;
+        }
+        Ok(())
+    }
+
+    /// Checks `change` and reports whether it needs owner approval.
+    pub fn needs_approval(
+        &self,
+        kind: ResourceKind,
+        change: &ChangeRequest,
+    ) -> Result<bool, AccessError> {
+        self.check(change)?;
+        Ok(change.set.keys().any(|field| {
+            always_sensitive(kind, field)
+                || self.sensitivity.get(field) != Some(&Sensitivity::Routine)
+        }))
+    }
 }
 
 /// Request to change fields on exactly one resource.
@@ -155,6 +255,14 @@ pub trait ResourceProvider: Send {
     /// Exports durable public state when this backend supports snapshotting.
     fn export_state(&self) -> Option<Vec<ResourceRecordState>>;
 
+    /// Schema of one resource. Changes are refused without one.
+    fn schema(&self, id: &ResourceId) -> Option<ResourceSchema> {
+        self.export_state()?
+            .into_iter()
+            .find(|record| record.snapshot.id == *id)
+            .map(|record| record.schema)
+    }
+
     /// Durable generation of external configuration. Providers that return
     /// one get a write-ahead intent record around every applied change.
     fn config_generation(&self) -> Option<u64> {
@@ -239,6 +347,12 @@ impl ResourceStore {
             .map(|record| &record.snapshot)
     }
 
+    /// Returns the schema of one resource.
+    #[must_use]
+    pub fn schema(&self, id: &ResourceId) -> Option<&ResourceSchema> {
+        self.resources.get(id.as_str()).map(|record| &record.schema)
+    }
+
     /// Lists complete snapshots of one kind, ordered by identifier.
     #[must_use]
     pub fn list(&self, kind: ResourceKind) -> Vec<ResourceSnapshot> {
@@ -291,19 +405,7 @@ impl ResourceStore {
         if record.snapshot.revision != request.expected_revision {
             return Err(AccessError::Conflict);
         }
-        for (field, value) in &request.set {
-            if record.schema.secret_fields.contains(field) {
-                return Err(AccessError::Invalid(
-                    "secrets require the write-only secret operation".into(),
-                ));
-            }
-            if !record.schema.managed_fields.contains(field) {
-                return Err(AccessError::Invalid(format!(
-                    "field {field} is not managed through integration access"
-                )));
-            }
-            validate_value(value)?;
-        }
+        record.schema.check(request)?;
         let next = ResourceRevision(
             record
                 .snapshot
@@ -542,6 +644,10 @@ impl ResourceStore {
 }
 
 impl ResourceProvider for ResourceStore {
+    fn schema(&self, id: &ResourceId) -> Option<ResourceSchema> {
+        self.schema(id).cloned()
+    }
+
     fn snapshot(&self, id: &ResourceId) -> Option<ResourceSnapshot> {
         self.snapshot(id).cloned()
     }
@@ -584,7 +690,7 @@ impl ResourceProvider for ResourceStore {
     }
 }
 
-fn validate_value(value: &Value) -> Result<(), AccessError> {
+pub(crate) fn validate_value(value: &Value) -> Result<(), AccessError> {
     fn walk(value: &Value, depth: usize, budget: &mut usize) -> Result<(), AccessError> {
         if depth > 8 {
             return Err(AccessError::Invalid("value nesting is too deep".into()));

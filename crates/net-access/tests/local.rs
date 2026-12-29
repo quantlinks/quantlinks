@@ -15,7 +15,7 @@
     reason = "tests use concise fixture setup and assertions"
 )]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
@@ -87,10 +87,7 @@ fn paired_client_downloads_and_decrypts_a_range_from_local_service() {
         .register(
             ResourceKind::Node,
             ResourceId::new("node").unwrap(),
-            ResourceSchema {
-                managed_fields: BTreeSet::new(),
-                secret_fields: BTreeSet::new(),
-            },
+            ResourceSchema::declare(&[], &[]),
             BTreeMap::new(),
             BTreeMap::new(),
         )
