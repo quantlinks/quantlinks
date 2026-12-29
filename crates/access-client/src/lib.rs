@@ -601,6 +601,7 @@ impl RemotePairingSession {
         server_name: &str,
         invitation: &PairingInvitation,
         request: PairingRequest,
+        application: &KeyPair,
         now: u64,
         state: &AccessClientState,
     ) -> Result<Self, AccessError> {
@@ -614,6 +615,7 @@ impl RemotePairingSession {
             &certificate,
             invitation,
             request,
+            application,
             now,
         )?;
         Ok(Self {

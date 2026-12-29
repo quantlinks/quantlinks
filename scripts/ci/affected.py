@@ -100,7 +100,7 @@ Fuzz_CRATES = {
 
 KANI_CRATES = {"quantlinks-net-transport-proto", "quantlinks-net-auth", "quantlinks-net-blobs", "quantlinks-net-constrained"}
 SANITIZER_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-local-ipc", "quantlinks-net-api", "quantlinks-net-obs", "quantlinks-net-supervisor", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
-PRIVILEGED_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-resolver", "quantlinks-net-vpn", "quantlinks-node-daemon"}
+PRIVILEGED_CRATES = {"quantlinks-net-transport-io", "quantlinks-net-resolver", "quantlinks-net-vpn", "quantlinks-node-daemon", "quantlinks-net-access"}
 VERIFICATION_CRATES = {"quantlinks-net-verification", "quantlinks-net-policy", "quantlinks-net-envelope", "quantlinks-net-air", "quantlinks-net-constrained", "quantlinks-net-dtn", "quantlinks-net-transport-proto", "quantlinks-net-crypto", "quantlinks-net-obs", "quantlinks-net-transport-io", "quantlinks-net-vpn", "quantlinks-net-air-iface"}
 SYSTEM_INTEGRATION_CRATES = {"quantlinks-node-daemon", "quantlinks-net-supervisor", "quantlinks-net-api", "quantlinks-netctl", "quantlinks-net-release", "quantlinks-net-verification", "quantlinks-net-ui"}
 DOCS_PREFIXES = ("docs/",)

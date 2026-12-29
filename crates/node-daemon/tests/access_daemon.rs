@@ -700,6 +700,7 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
         &cert,
         &invitation,
         request,
+        &app,
         now_secs(),
     )
     .unwrap();
@@ -758,8 +759,8 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
             tls_server_name(),
             &cert,
             &invitation,
-            net_access::PairingRequest::new("replay", KeyPair::generate().unwrap().public_key())
-                .unwrap(),
+            net_access::PairingRequest::new("replay", app.public_key()).unwrap(),
+            &app,
             now_secs(),
         )
         .is_err()

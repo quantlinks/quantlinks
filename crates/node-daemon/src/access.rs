@@ -796,6 +796,7 @@ impl AccessRuntime {
                 &format!("{dropped} v1 objects retired"),
             )?;
         }
+        runtime.restore_remote();
         runtime.start_background(
             port,
             resources,
@@ -803,6 +804,21 @@ impl AccessRuntime {
             state.access_routes(),
         );
         Ok(runtime)
+    }
+
+    /// Restores the listener the owner enabled. An address that is not
+    /// available yet leaves the daemon running with the listener off.
+    fn restore_remote(self: &Arc<Self>) {
+        let Ok(Some(listen)) = self.with_service(|service| Ok(service.remote_setting())) else {
+            return;
+        };
+        let listen = listen.to_string();
+        let outcome = if self.enable_remote(&listen).is_ok() {
+            "success"
+        } else {
+            "failure"
+        };
+        drop(self.audit("remote.restore", "node", outcome, &listen));
     }
 
     fn start_background(
@@ -873,7 +889,12 @@ impl AccessRuntime {
                     .upgrade()
                     .ok_or(AccessError::Denied)?
                     .enable_remote(&listen)
-                    .map(drop)?,
+                    .map(drop)
+                    .or_else(|error| {
+                        // A refused address must not start later unasked.
+                        self.with_service(AccessService::forget_remote_setting)?;
+                        Err(error)
+                    })?,
                 None => self.disable_remote()?,
             }
         }

@@ -17,8 +17,7 @@ name = "net_access_platform"
 nix = { version = "0.32.0", default-features = false, features = ["socket", "uio"] }
 
 [target.'cfg(windows)'.dependencies]
-interprocess = { version = "=2.4.11", default-features = false }
-widestring = { version = "1.2.1", default-features = false, features = ["alloc"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"] }
 
 [lints]
 workspace = true

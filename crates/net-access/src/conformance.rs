@@ -289,6 +289,37 @@ fn evaluate(kind: &str, input: &Value) -> Option<Result<Value, AccessError>> {
                 crate::relay::secure::derive(&bytes(input, "shared")?, &transcript)?;
             Ok(json!({"caller": hex(&forward), "host": hex(&backward), "export": hex(&exported)}))
         })(),
+        "frame-length" => (|| {
+            let prefix = bytes(input, "prefix")?
+                .try_into()
+                .map_err(|_| bad("prefix"))?;
+            let limit = match text(input, "stage")? {
+                "handshake" => crate::admission::MAX_HANDSHAKE_FRAME,
+                "established" => crate::protocol::MAX_CONTROL_FRAME,
+                _ => return Err(bad("stage")),
+            };
+            Ok(json!({"length": crate::protocol::frame_length(prefix, limit)?}))
+        })(),
+        "admission-source" => (|| {
+            let address: core::net::IpAddr = text(input, "address")?
+                .parse()
+                .map_err(|_| bad("address"))?;
+            Ok(json!({"source": crate::admission::source_of(address).to_string()}))
+        })(),
+        "admission" => (|| {
+            let steps: Vec<crate::admission::AdmissionStep> = typed(input, "steps")?;
+            Ok(json!({"refusals": crate::admission::replay(typed(input, "limits")?, &steps)?}))
+        })(),
+        "data-proof" => (|| {
+            let proof: DataProof = typed(input, "proof")?;
+            let challenge = typed(input, "challenge")?;
+            let exporter: Option<String> = typed(input, "exporter")?;
+            let exporter: Option<[u8; 48]> = exporter
+                .map(|text| unhex(&text)?.try_into().map_err(|_| bad("exporter")))
+                .transpose()?;
+            proof.verify(&challenge, exporter.as_ref())?;
+            Ok(json!({"binding": hex(&proof.binding(&challenge, exporter.as_ref())?)}))
+        })(),
         _ => return None,
     })
 }
@@ -342,6 +373,12 @@ pub fn fuzz(data: &[u8]) {
     }
     crate::delivery::fuzz(data);
     crate::relay::fuzz(data);
+    crate::admission::fuzz(data);
+    let mut cursor = data;
+    drop(crate::protocol::read_frame_within::<crate::ClientHello, _>(
+        &mut cursor,
+        crate::admission::MAX_HANDSHAKE_FRAME,
+    ));
     parse::<crate::command::IngressPolicy>(data);
     if let Ok(command) = serde_json::from_slice::<crate::command::SignedCommand>(data) {
         drop(command.inspect());

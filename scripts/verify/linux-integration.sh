@@ -23,12 +23,18 @@ if [[ "$(uname -s)" != "Linux" ]]; then
   echo "error: linux-integration.sh requires Linux" >&2
   exit 1
 fi
-for tool in ip tc python3 cargo; do
+for tool in ip tc python3 cargo setpriv; do
   if ! command -v "$tool" >/dev/null 2>&1; then
     echo "error: $tool is required for Linux privileged integration" >&2
     exit 1
   fi
 done
+
+access_ns=ql-access-peer
+cleanup_access() {
+  priv ip netns del "$access_ns" 2>/dev/null || true
+}
+trap cleanup_access EXIT
 
 echo "linux-integration: running netns loss/latency transfer smoke"
 priv ip netns list >/dev/null
@@ -45,5 +51,34 @@ if [[ -c /dev/net/tun ]]; then
 else
   echo "linux-integration: /dev/net/tun unavailable in this runner; TUN device probe skipped (no claim of TUN execution)"
 fi
+
+echo "linux-integration: remote access across isolated network namespaces"
+access_bin="$(cargo test --locked --quiet -p quantlinks-node-daemon --test access_live --no-run --message-format=json |
+  python3 -c 'import json,sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("executable") and m["target"]["name"] == "access_live":
+        print(m["executable"])')"
+[[ -x "$access_bin" ]] || { echo "error: access_live test binary not found" >&2; exit 1; }
+cleanup_access
+priv ip netns add "$access_ns"
+priv ip link add ql-acc-host type veth peer name ql-acc-peer netns "$access_ns"
+priv ip -n "$access_ns" link set lo up
+priv ip addr add 10.98.0.1/24 dev ql-acc-host
+priv ip -n "$access_ns" addr add 10.98.0.2/24 dev ql-acc-peer
+priv ip link set ql-acc-host up
+priv ip -n "$access_ns" link set ql-acc-peer up
+priv tc -n "$access_ns" qdisc add dev ql-acc-peer root netem delay 5ms
+enter="ip netns exec $access_ns"
+if [[ "$(id -u)" -ne 0 ]]; then
+  enter="sudo -n -- $enter setpriv --reuid=$(id -u) --regid=$(id -g) --init-groups"
+fi
+live_output="$(QL_ACCESS_NETNS_HOST=10.98.0.1 QL_ACCESS_NETNS_ENTER="$enter" \
+  "$access_bin" --exact transport::a_separate_client_process_pairs_transfers_and_is_revoked)" || {
+  echo "$live_output" >&2
+  exit 1
+}
+grep -q "1 passed" <<<"$live_output" || { echo "$live_output" >&2; exit 1; }
+cleanup_access
 
 echo "linux-integration: privileged netns/TUN/resolver lane passed"

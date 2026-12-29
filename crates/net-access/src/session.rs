@@ -523,6 +523,10 @@ impl SessionAuthority {
         self.sessions.remove(session_id.as_str());
     }
 
+    pub(crate) fn session_count(&self) -> usize {
+        self.sessions.len()
+    }
+
     /// Removes expired sessions.
     pub fn expire_sessions(&mut self, now: u64) {
         self.sessions.retain(|_, session| now < session.expires_at);

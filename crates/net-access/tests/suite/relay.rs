@@ -1,6 +1,5 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-#![cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -69,8 +68,7 @@ struct App {
 }
 
 fn pair() -> (Channel, Channel) {
-    let (a, b) = std::os::unix::net::UnixStream::pair().unwrap();
-    (Channel::unix(a).unwrap(), Channel::unix(b).unwrap())
+    local_pair()
 }
 
 impl Node {

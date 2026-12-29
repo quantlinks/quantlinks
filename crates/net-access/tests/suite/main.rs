@@ -70,6 +70,7 @@ mod identities;
 mod presence;
 mod relay;
 mod revocation;
+mod transport;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -112,6 +113,10 @@ fn all_rules() -> Vec<CapabilityRule> {
     .into_iter()
     .map(|(capability, kind)| rule(capability, kind))
     .collect()
+}
+
+fn local_pair() -> (Channel, Channel) {
+    net_access::local::pair().unwrap()
 }
 
 fn temp_dir() -> PathBuf {

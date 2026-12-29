@@ -26,13 +26,16 @@ use crate::transfer::{
     MAX_STORED_OBJECT_BYTES, ObjectSummary, TransferPurpose, TransferTicket, VerifiedTicket,
 };
 
+mod guard;
 mod lanes;
+mod local;
 pub(crate) use lanes::{LaneWatch, join};
+pub(crate) use local::LocalGate;
 
 const DATA_PROOF_DOMAIN: &[u8] = b"quantlinks.integration.data-proof.v2\0";
 /// Lifetime of one control session in seconds.
 pub const SESSION_LIFETIME_SECS: u64 = 300;
-/// Time allowed for each step of a handshake.
+/// Time allowed for a whole server handshake.
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Time allowed for each bulk read or write.
 pub const TRANSFER_TIMEOUT: Duration = Duration::from_secs(30);
@@ -161,6 +164,8 @@ pub struct Channel {
     writer: ChannelWriter,
     control: SharedControl,
     guard: Option<Guard>,
+    limit: Option<guard::Limit>,
+    closed: Option<Arc<core::sync::atomic::AtomicBool>>,
 }
 
 struct Gate {
@@ -422,6 +427,8 @@ impl Channel {
             writer: ChannelWriter(Box::new(writer)),
             control: Arc::new(control),
             guard: None,
+            limit: None,
+            closed: None,
         }
     }
 
@@ -471,10 +478,6 @@ impl Channel {
         self.control.carrier()
     }
 
-    fn exporter(&self) -> Option<[u8; 48]> {
-        self.control.exporter()
-    }
-
     /// Splits into independent halves.
     #[must_use]
     pub fn split(self) -> (ChannelReader, ChannelWriter, ChannelCloser) {
@@ -519,15 +522,15 @@ pub fn serve_control(
     service: &Shared,
     mut handoff: impl FnMut(&mut Channel) -> Result<(), AccessError>,
 ) -> Result<(), AccessError> {
-    channel.set_timeout(Some(HANDSHAKE_TIMEOUT));
-    let hello: ClientHello = read_frame(channel)?;
+    let exporter = channel.required_exporter()?;
+    channel.begin_handshake();
+    let hello: ClientHello = channel.read_handshake()?;
     let mut connection = ServerConnection::new(Arc::clone(service));
     connection.set_carrier(channel.carrier(), channel.closer());
-    let challenge = connection.challenge(&hello)?;
+    let challenge = channel.work(1, || connection.challenge(&hello))?;
     write_frame(channel, &challenge)?;
-    let proof: ClientProof = read_frame(channel)?;
-    let exporter = channel.exporter();
-    let completed = match &exporter {
+    let proof: ClientProof = channel.read_handshake()?;
+    let completed = channel.work(3, || match &exporter {
         Some(exporter) => connection.complete_with_exporter(
             &hello,
             &challenge,
@@ -543,7 +546,7 @@ pub fn serve_control(
             unix_now(),
             SESSION_LIFETIME_SECS,
         ),
-    };
+    });
     let welcome = match completed {
         Ok(welcome) => welcome,
         // Revocation is reported only after the proof was verified.
@@ -555,10 +558,22 @@ pub fn serve_control(
         }
         Err(error) => return Err(error),
     };
+    channel.established()?;
     write_frame(channel, &welcome)?;
-    channel.set_timeout(None);
-    while let Ok(request) = read_frame::<Request, _>(channel) {
-        connection.await_epoch(&request)?;
+    let ends = unix_now().saturating_add(SESSION_LIFETIME_SECS);
+    loop {
+        // An idle connection gives its capacity back with its session.
+        let left = ends.saturating_sub(unix_now());
+        if left == 0 {
+            connection.expire_sessions(unix_now());
+            break;
+        }
+        channel.set_timeout(Some(Duration::from_secs(left)));
+        let Ok(request) = read_frame::<Request, _>(channel) else {
+            break;
+        };
+        channel.set_timeout(None);
+        connection.await_epoch(&request, || channel.abandoned())?;
         let response = connection
             .request(request, unix_now())
             .unwrap_or_else(|error| Response::Error {
@@ -634,10 +649,10 @@ impl ControlSession {
         }
         let owner = &grant.body.issuer;
         let server = grant.body.server.as_ref().unwrap_or(owner);
-        channel.set_timeout(Some(HANDSHAKE_TIMEOUT));
+        let exporter = channel.required_exporter()?;
+        channel.begin_handshake();
         write_frame(&mut channel, handshake.hello())?;
-        let challenge: ServerChallenge = read_frame(&mut channel)?;
-        let exporter = channel.exporter();
+        let challenge: ServerChallenge = channel.read_handshake()?;
         let proof = handshake.answer_for_service_with_exporter(
             owner,
             server,
@@ -667,6 +682,7 @@ impl ControlSession {
         } else if agreed && welcome.session_id.as_str().is_empty() {
             return Err(AccessError::Revoked);
         }
+        channel.established()?;
         channel.set_timeout(Some(TRANSFER_TIMEOUT));
         Ok(Self {
             channel,
@@ -969,13 +985,14 @@ pub(crate) fn serve_held_data<H>(
     service: &Shared,
     hold: H,
 ) -> Result<(), AccessError> {
-    channel.set_timeout(Some(HANDSHAKE_TIMEOUT));
+    let exporter = channel.required_exporter()?;
+    channel.begin_handshake();
     let challenge = StreamChallenge::generate()?;
     write_frame(&mut channel, &challenge)?;
-    let proof: DataProof = read_frame(&mut channel)?;
+    let proof: DataProof = channel.read_handshake()?;
     drop(hold);
-    let exporter = channel.exporter();
-    if let Err(error) = proof.verify(&challenge, exporter.as_ref()) {
+    let verified = channel.work(3, || Ok(proof.verify(&challenge, exporter.as_ref())))?;
+    if let Err(error) = verified {
         return refuse(&mut channel, error);
     }
     let admitted = Admitted {
@@ -1022,6 +1039,14 @@ pub(crate) fn serve_held_data<H>(
             return Err(AccessError::Revoked);
         }
     };
+    if let Err(error) = channel.established() {
+        if let Consumed::Relay(authority, Ok(lane)) = &consumed {
+            authority
+                .hub
+                .detach(lane, crate::relay::EndReason::TimedOut);
+        }
+        return Err(error);
+    }
     match consumed {
         Consumed::Transfer(ticket) => match ticket.purpose {
             TransferPurpose::Read => serve_read(channel, service, &ticket, admitted),
@@ -1296,9 +1321,10 @@ fn authenticate(
     if let Some(guard) = &watch.guard {
         guard.attach(channel.watch())?;
     }
+    let exporter = channel.required_exporter()?;
     channel.set_timeout(Some(TRANSFER_TIMEOUT));
-    let challenge: StreamChallenge = read_frame(channel).map_err(|error| watch.explain(error))?;
-    let exporter = channel.exporter();
+    let challenge: StreamChallenge =
+        crate::protocol::read_frame_within(channel, 1024).map_err(|error| watch.explain(error))?;
     let proof = DataProof::sign(
         application,
         &challenge,

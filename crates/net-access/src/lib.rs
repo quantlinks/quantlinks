@@ -59,6 +59,7 @@
 
 extern crate alloc;
 
+pub mod admission;
 pub mod capability;
 pub mod channel;
 pub mod command;

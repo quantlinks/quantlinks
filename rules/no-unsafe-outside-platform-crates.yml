@@ -4,7 +4,7 @@ severity: error
 message: Unsafe code is only permitted in approved platform I/O crates.
 note: >-
   Allowed crates are net-transport-io, net-vpn, net-air-iface, and
-  net-access-platform (narrow descriptor handoff only). Every unsafe block
+  net-access-platform (descriptor handoff and Windows pipes only). Every unsafe block
   must carry a SAFETY comment and be justified in review.
 files:
   - "**/*.rs"

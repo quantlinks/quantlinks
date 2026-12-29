@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Acceptance tests that drive real `netd` processes over real sockets.
 
-#![cfg(unix)]
 #![allow(
     clippy::redundant_pub_crate,
     clippy::manual_is_multiple_of,
@@ -65,13 +64,19 @@
     reason = "integration tests use concise fixtures and assertions"
 )]
 
+#[cfg(unix)]
 mod delivery;
+#[cfg(unix)]
 mod identities;
 mod objects;
+#[cfg(unix)]
 mod presence;
+#[cfg(unix)]
 mod relay;
 mod revocation;
+#[cfg(unix)]
 mod store;
+mod transport;
 
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
@@ -102,6 +107,15 @@ fn wait_for<T>(what: &str, mut probe: impl FnMut() -> Option<T>) -> T {
 
 fn unique() -> String {
     net_access::key::hex_bytes_for_platform(&net_crypto::random_array::<6>().unwrap())
+}
+
+fn scratch() -> PathBuf {
+    let root = if cfg!(unix) {
+        PathBuf::from("/tmp")
+    } else {
+        std::env::temp_dir()
+    };
+    root.join(format!("qlv-{}", unique()))
 }
 
 fn rule(capability: IntegrationCapability, kind: ResourceKind) -> CapabilityRule {
@@ -174,7 +188,7 @@ impl Node {
     }
 
     fn start_with(config: &str) -> Self {
-        let dir = PathBuf::from(format!("/tmp/qlv-{}", unique()));
+        let dir = scratch();
         std::fs::create_dir_all(&dir).unwrap();
         if !config.is_empty() {
             std::fs::write(dir.join("config.toml"), config).unwrap();
@@ -231,9 +245,7 @@ impl Node {
                     std::fs::read_to_string(self.dir.join("netd.log")).unwrap()
                 );
             }
-            self.dir
-                .join("access/control")
-                .exists()
+            (cfg!(windows) || self.control().exists())
                 .then_some(())
                 .filter(|()| node_daemon::admin_call(&self.dir, &AdminRequest::Info).is_ok())
         });

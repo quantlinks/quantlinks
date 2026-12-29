@@ -43,16 +43,18 @@ fn echo(client: &mut AccessClient) {
         .unwrap();
 }
 
+/// Copies directories and regular files, skipping the socket a killed node leaves on Unix.
 fn copy(from: &std::path::Path, to: &std::path::Path) {
-    assert!(
-        Command::new("cp")
-            .arg("-R")
-            .arg(from)
-            .arg(to)
-            .status()
-            .unwrap()
-            .success()
-    );
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else if entry.file_type().unwrap().is_file() {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -128,7 +130,14 @@ fn newer_epochs_propagate_and_revocation_cancels_live_channels() {
     // A client without that history learns it from the signed refusal.
     let fresh = AccessClientState::open(node.dir.join("fresh")).unwrap();
     fresh.enroll(&victim.grant).unwrap();
-    let address = node.remote();
+    let address = wait_for("restored listener", || {
+        match node.admin(AdminRequest::RemoteStatus) {
+            AdminResponse::RemoteStatus { listen, .. } => listen,
+            _ => None,
+        }
+    })
+    .parse()
+    .unwrap();
     let refused = Endpoint::Remote {
         address,
         server_name: net_access::remote::tls_server_name().into(),
@@ -144,12 +153,11 @@ fn newer_epochs_propagate_and_revocation_cancels_live_channels() {
 fn rolled_back_server_is_refused_on_reconnect() {
     let mut node = Node::start();
     let (keeper, victim) = (node.app(rules()), node.app(rules()));
-    let state_dir = PathBuf::from(format!("/tmp/qlv-{}", unique()));
+    let state_dir = scratch();
     let state = AccessClientState::open(state_dir.join("state")).unwrap();
     state.enroll(&keeper.grant).unwrap();
     let backup = state_dir.join("backup");
     node.kill();
-    std::fs::remove_file(node.control()).unwrap();
     copy(&node.dir.join("access"), &backup);
     node.boot();
 
