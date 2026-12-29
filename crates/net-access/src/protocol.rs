@@ -27,11 +27,15 @@ use crate::transfer::{ObjectStore, ObjectSummary, OutboundObject, TransferTicket
 pub const PROTOCOL_VERSION: u16 = 2;
 /// Streaming upload over a data channel, with resume.
 pub const CAP_STREAMING_UPLOAD: &str = "streaming-upload";
+/// Reliable cross-node delivery and delivery status queries.
+pub const CAP_DELIVERY: &str = "delivery";
 /// Every optional protocol capability this build supports.
-pub const CAPABILITIES: &[&str] = &[CAP_STREAMING_UPLOAD];
+pub const CAPABILITIES: &[&str] = &[CAP_DELIVERY, CAP_STREAMING_UPLOAD];
 const MAX_OFFERED_CAPABILITIES: usize = 64;
 
+mod ingress;
 mod persist;
+pub use ingress::{DeliveryRecord, DeliveryReport, RouteLimit};
 mod transfers;
 pub use persist::{ChangeIntent, LegacyState, OutboxEntry, QuotaRecord};
 /// Maximum encoded control frame. Bulk bytes never use this protocol.
@@ -278,6 +282,13 @@ pub enum Request {
         /// Number of sealed bytes.
         length: u64,
     },
+    /// Reports progress of an object queued for another node.
+    DeliveryStatus {
+        /// Destination given when sending.
+        destination: String,
+        /// Object that was sent.
+        object_id: ObjectId,
+    },
     /// Close the session without revoking its durable grant.
     Close,
 }
@@ -365,6 +376,11 @@ pub enum Response {
         /// Authorized, signed ticket.
         ticket: TransferTicket,
     },
+    /// Cross-node delivery progress.
+    DeliveryStatus {
+        /// Progress.
+        status: crate::delivery::DeliveryStatus,
+    },
     /// Session closed.
     Closed,
     /// Request was refused. Messages carry a closed category only.
@@ -380,6 +396,7 @@ impl Request {
     pub const fn required_capability(&self) -> Option<&'static str> {
         match self {
             Self::RequestWrite { .. } => Some(CAP_STREAMING_UPLOAD),
+            Self::DeliveryStatus { .. } => Some(CAP_DELIVERY),
             _ => None,
         }
     }
@@ -618,6 +635,7 @@ pub struct AccessService {
     supported: Vec<String>,
     persist: Option<persist::Persist>,
     extra: persist::Extra,
+    routes: ingress::Routes,
 }
 
 impl AccessService {
@@ -686,6 +704,7 @@ impl AccessService {
             supported: supported_capabilities(),
             persist: None,
             extra: persist::Extra::default(),
+            routes: ingress::Routes::default(),
         })
     }
 
@@ -796,6 +815,7 @@ impl AccessService {
             supported: supported_capabilities(),
             persist: None,
             extra: persist::Extra::default(),
+            routes: ingress::Routes::default(),
         })
     }
 
@@ -1252,6 +1272,10 @@ impl AccessService {
                 offset,
                 length,
             } => self.request_read(connection, &object_id, &mailbox, offset, length, now),
+            Request::DeliveryStatus {
+                destination,
+                object_id,
+            } => self.delivery_status(connection, &destination, &object_id, now),
             Request::Close => {
                 self.authority.close_session(&connection.session_id);
                 connection.closed = true;

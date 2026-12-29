@@ -1,0 +1,309 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+//! Drives cross-node object delivery for the daemon: UDP through the
+//! [`DeliveryEngine`] and radio through the resource runtime.
+
+#![allow(
+    clippy::redundant_pub_crate,
+    clippy::doc_markdown,
+    clippy::needless_pass_by_value,
+    clippy::single_match_else,
+    clippy::shadow_reuse,
+    clippy::let_underscore_must_use,
+    clippy::too_long_first_doc_paragraph,
+    reason = "internal delivery plumbing shares crate-visible helpers"
+)]
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use net_access::delivery::{
+    DeliveryEngine, DeliveryEvent, DeliveryHost, MAX_RADIO_OBJECT_BYTES, OfferDecision, backoff_ms,
+};
+use net_access::{AccessError, AccessService, ObjectDocument, ObjectHeader, ObjectId};
+use net_mesh::EndpointId;
+
+use crate::mesh_link::AccessPort;
+use crate::resource::{ManagedState, ResourceRuntime};
+
+const SYNC_EVERY_MS: u64 = 200;
+const RADIO_PATIENCE_MS: u64 = 120_000;
+
+pub(crate) fn parse_endpoint(text: &str) -> Option<EndpointId> {
+    if text.len() != 32 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    u128::from_str_radix(text, 16)
+        .ok()
+        .map(|value| EndpointId::from_bytes(value.to_be_bytes()))
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn now_secs() -> u64 {
+    net_access::channel::unix_now()
+}
+
+fn verify(bytes: &[u8]) -> Result<(ObjectDocument, ObjectHeader), AccessError> {
+    let object = ObjectDocument::decode(bytes)?;
+    let header = object.verified_header()?;
+    Ok((object, header))
+}
+
+fn store(service: &Mutex<AccessService>, peer: &str, bytes: &[u8]) -> Result<(), AccessError> {
+    let (object, header) = verify(bytes)?;
+    locked(service)
+        .admit_ingress(peer, &object, header, now_secs())
+        .map(drop)
+}
+
+fn load(service: &Mutex<AccessService>, id: &ObjectId) -> Option<Vec<u8>> {
+    let source = locked(service).objects().source(id);
+    source?.bytes().ok()
+}
+
+struct Host<'a>(&'a Mutex<AccessService>);
+
+impl DeliveryHost for Host<'_> {
+    fn offer(&mut self, peer: &str, object: &ObjectId, total: u64) -> OfferDecision {
+        locked(self.0).offer_ingress(peer, object, total)
+    }
+
+    fn commit(&mut self, peer: &str, object: &ObjectId, bytes: &[u8]) -> Result<(), AccessError> {
+        let (document, header) = verify(bytes)?;
+        if header.id() != object {
+            return Err(AccessError::Authentication);
+        }
+        locked(self.0)
+            .admit_ingress(peer, &document, header, now_secs())
+            .map(drop)
+    }
+
+    fn load(&mut self, object: &ObjectId) -> Option<Vec<u8>> {
+        load(self.0, object)
+    }
+
+    fn length(&mut self, object: &ObjectId) -> Option<u64> {
+        locked(self.0)
+            .objects()
+            .header(object)
+            .map(|header| header.layout().total_len())
+    }
+
+    fn delivered(&mut self, peer: &str, object: &ObjectId) -> Result<(), AccessError> {
+        locked(self.0).complete_delivery(peer, object)
+    }
+
+    fn accept_other(
+        &mut self,
+        _peer: &str,
+        _class: net_access::delivery::TransferClass,
+        _total: u64,
+    ) -> bool {
+        false
+    }
+}
+
+#[derive(Default)]
+struct RadioAttempt {
+    transfer: Option<(String, u64, u64)>,
+    attempts: u32,
+    due: u64,
+}
+
+/// Returns the size limit of the path toward a destination.
+pub(crate) fn route_limit(port: Arc<AccessPort>, radio: bool) -> net_access::protocol::RouteLimit {
+    Arc::new(move |destination| {
+        let endpoint = parse_endpoint(destination)?;
+        (radio && !port.knows(endpoint)).then_some(MAX_RADIO_OBJECT_BYTES)
+    })
+}
+
+pub(crate) struct Delivery {
+    port: Arc<AccessPort>,
+    resources: Arc<Mutex<ResourceRuntime>>,
+    // Weak, so a stopping worker cannot keep daemon state open.
+    service: std::sync::Weak<Mutex<AccessService>>,
+    engine: DeliveryEngine,
+    radio: BTreeMap<(String, Vec<u8>), RadioAttempt>,
+    started: Instant,
+    synced: Option<u64>,
+    owner: u64,
+}
+
+impl Drop for Delivery {
+    fn drop(&mut self) {
+        if self.port.owner() == self.owner {
+            self.port.detach(self.owner);
+            locked(&self.resources).managed_by_access(false);
+        }
+    }
+}
+
+impl Delivery {
+    pub(crate) fn new(
+        port: Arc<AccessPort>,
+        resources: Arc<Mutex<ResourceRuntime>>,
+        service: &Arc<Mutex<AccessService>>,
+    ) -> Self {
+        let owner = port.attach();
+        locked(&resources).managed_by_access(true);
+        let seed = net_crypto::random_array::<8>().map_or(0, u64::from_be_bytes);
+        Self {
+            port,
+            resources,
+            service: Arc::downgrade(service),
+            engine: DeliveryEngine::new(seed),
+            radio: BTreeMap::new(),
+            started: net_access::channel::monotonic_now(),
+            synced: None,
+            owner,
+        }
+    }
+
+    fn now(&self) -> u64 {
+        u64::try_from(
+            net_access::channel::monotonic_now()
+                .saturating_duration_since(self.started)
+                .as_millis(),
+        )
+        .unwrap_or(u64::MAX)
+    }
+
+    pub(crate) fn step(&mut self) {
+        let wait = if self.engine.active() > 0 { 5 } else { 100 };
+        let inbound = self.port.take_inbound(Duration::from_millis(wait));
+        let now = self.now();
+        let links: BTreeMap<String, u64> = self
+            .port
+            .links()
+            .into_iter()
+            .map(|(peer, (generation, _))| (peer.to_string(), generation))
+            .collect();
+        self.engine.set_links(&links, now);
+        let Some(service) = self.service.upgrade() else {
+            return;
+        };
+        let mut host = Host(&service);
+        for (peer, frame) in inbound {
+            self.engine
+                .receive(&peer.to_string(), &frame, &mut host, now);
+        }
+        let due = self
+            .synced
+            .is_none_or(|last| now.saturating_sub(last) >= SYNC_EVERY_MS);
+        if due {
+            self.synced = Some(now);
+            let wall = now_secs();
+            let entries: Vec<(String, ObjectId)> = locked(&service)
+                .outbox()
+                .iter()
+                .filter(|entry| wall < entry.expires_at)
+                .map(|entry| (entry.destination.clone(), entry.object_id.clone()))
+                .collect();
+            self.engine.sync_outbox(&entries, &mut host, now);
+            let progress = entries
+                .iter()
+                .map(|(peer, id)| (peer.clone(), id.clone(), self.engine.status(peer, id)))
+                .collect();
+            locked(&service).publish_delivery(self.engine.links(), progress);
+            self.step_radio(&service, &entries, now);
+        }
+        for event in self.engine.take_events() {
+            if let DeliveryEvent::Linked(_) = event {
+                self.synced = None;
+            }
+        }
+        self.engine.poll(now);
+        let frames = self
+            .engine
+            .take_wire()
+            .into_iter()
+            .filter_map(|(peer, frame)| Some((parse_endpoint(&peer)?, frame)))
+            .collect();
+        self.port.send(frames);
+    }
+
+    fn step_radio(
+        &mut self,
+        service: &Mutex<AccessService>,
+        entries: &[(String, ObjectId)],
+        now: u64,
+    ) {
+        let arrived = locked(&self.resources).take_managed();
+        for (transfer, from, bytes) in arrived {
+            let stored = store(service, &from.to_string(), &bytes).is_ok();
+            locked(&self.resources).settle_managed(&transfer, stored);
+        }
+        self.radio.retain(|(peer, id), attempt| {
+            let keep = entries
+                .iter()
+                .any(|(other, object)| other == peer && object.as_bytes() == id);
+            if !keep && let Some((transfer, _, _)) = &attempt.transfer {
+                locked(&self.resources).cancel_outgoing(transfer);
+            }
+            keep
+        });
+        for (peer, id) in entries {
+            let Some(endpoint) = parse_endpoint(peer) else {
+                continue;
+            };
+            let key = (peer.clone(), id.as_bytes().to_vec());
+            let attempt = self.radio.entry(key).or_default();
+            if let Some((transfer, acked, since)) = attempt.transfer.clone() {
+                let status = locked(&self.resources).outgoing_state(&transfer);
+                match status {
+                    ManagedState::Complete => {
+                        if locked(service).complete_delivery(peer, id).is_ok() {
+                            locked(&self.resources).cancel_outgoing(&transfer);
+                            attempt.transfer = None;
+                        }
+                        continue;
+                    }
+                    ManagedState::Sending(sent) => {
+                        if sent > acked {
+                            attempt.transfer = Some((transfer, sent, now));
+                        } else if now.saturating_sub(since) >= RADIO_PATIENCE_MS
+                            || self.engine.is_linked(peer)
+                        {
+                            locked(&self.resources).cancel_outgoing(&transfer);
+                            attempt.transfer = None;
+                            attempt.attempts += 1;
+                            attempt.due = now + backoff_ms(attempt.attempts + 3, None);
+                        }
+                        continue;
+                    }
+                    ManagedState::Gone => {
+                        attempt.transfer = None;
+                        attempt.attempts += 1;
+                        attempt.due = now + backoff_ms(attempt.attempts + 3, None);
+                    }
+                }
+            }
+            if self.port.knows(endpoint) || self.engine.is_linked(peer) || now < attempt.due {
+                continue;
+            }
+            let size = Host(service).length(id).unwrap_or(u64::MAX);
+            if size > MAX_RADIO_OBJECT_BYTES {
+                continue;
+            }
+            let Some(bytes) = load(service, id) else {
+                continue;
+            };
+            let started = locked(&self.resources).start_managed(endpoint, bytes);
+            if let Ok(transfer) = started {
+                attempt.transfer = Some((transfer, 0, now));
+            } else {
+                {
+                    attempt.attempts += 1;
+                    attempt.due = now + backoff_ms(attempt.attempts + 3, None);
+                }
+            }
+        }
+    }
+}

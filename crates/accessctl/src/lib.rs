@@ -6,6 +6,8 @@
 
 #![deny(missing_docs)]
 #![allow(
+    clippy::manual_is_multiple_of,
+    clippy::redundant_pub_crate,
     clippy::arbitrary_source_item_ordering,
     clippy::exhaustive_enums,
     clippy::exhaustive_structs,
@@ -92,6 +94,8 @@ impl From<net_local_ipc::LocalIpcError> for CliError {
         Self(error.to_string())
     }
 }
+
+mod commands;
 
 fn now_secs() -> u64 {
     #[allow(
@@ -949,6 +953,15 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
             &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
         ),
         "status" => status(&state_dir),
+        "delivery" => commands::report(&state_dir, &AdminRequest::DeliveryReport),
+        "settings" => commands::report(&state_dir, &AdminRequest::Settings),
+        "ingress-set" => commands::ingress_set(
+            &state_dir,
+            &passphrase.ok_or_else(|| CliError::from("--passphrase-file is required"))?,
+            positional
+                .first()
+                .ok_or_else(|| CliError::from("ingress-set requires a policy file"))?,
+        ),
         "pending" => pending(&state_dir),
         "invitations" => invitations(&state_dir),
         "services" => services(&state_dir),
@@ -1073,6 +1086,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 #[must_use]
 pub fn usage() -> String {
     String::from(
-        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  pending-operations\n  approve-operation <id-hex> --passphrase-file FILE\n  directory-create <identity-key> <device-key> <device-id> <version>\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
+        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  pending-operations\n  approve-operation <id-hex> --passphrase-file FILE\n  directory-create <identity-key> <device-key> <device-id> <version>\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
     )
 }

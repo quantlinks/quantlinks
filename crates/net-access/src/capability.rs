@@ -201,7 +201,7 @@ pub const fn capability_applies_to(capability: IntegrationCapability, kind: Reso
             | (IntegrationCapability::ObjectList, ResourceKind::Mailbox)
             | (
                 IntegrationCapability::ObjectTransfer | IntegrationCapability::ObjectSend,
-                ResourceKind::Object
+                ResourceKind::Object | ResourceKind::Mailbox
             )
             | (
                 IntegrationCapability::DirectoryResolve | IntegrationCapability::DirectoryPublish,

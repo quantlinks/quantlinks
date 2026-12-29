@@ -61,8 +61,10 @@ extern crate alloc;
 
 pub mod capability;
 pub mod channel;
+pub mod command;
 pub mod conformance;
 pub mod content;
+pub mod delivery;
 pub mod error;
 pub mod grant;
 pub mod key;

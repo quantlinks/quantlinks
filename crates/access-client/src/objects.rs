@@ -105,6 +105,21 @@ fn too_large() -> AccessError {
 }
 
 impl AccessClient {
+    /// Reports progress of an object this client queued for another node.
+    pub fn delivery_status(
+        &mut self,
+        destination: &str,
+        object_id: &ObjectId,
+    ) -> Result<net_access::delivery::DeliveryStatus, AccessError> {
+        match self.call(Request::DeliveryStatus {
+            destination: destination.to_owned(),
+            object_id: object_id.clone(),
+        })? {
+            Response::DeliveryStatus { status } => Ok(status),
+            _ => Err(unexpected()),
+        }
+    }
+
     /// Lists unexpired objects in a mailbox.
     pub fn list_objects(&mut self, mailbox: &str) -> Result<Vec<ObjectSummary>, AccessError> {
         match self.call(Request::ListObjects {

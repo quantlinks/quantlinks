@@ -50,3 +50,4 @@ recorded here as ADRs.
 - [0035 — Selective USWDS alignment for the desktop UI and docs site](0035-uswds-aligned-desktop-and-docs.md)
 - [0036 — Secure DHT discovery and NAT traversal](0036-secure-dht-discovery-and-nat-traversal.md)
 - [0037 — Chunked access objects and transactional state](0037-access-objects-and-transactional-state.md)
+- [0038 — Access content termination and delivery](0038-access-content-termination.md)

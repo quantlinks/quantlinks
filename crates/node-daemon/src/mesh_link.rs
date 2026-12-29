@@ -16,6 +16,7 @@
 )]
 
 use alloc::collections::{BTreeMap, BTreeSet, VecDeque};
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::cell::RefCell;
 use core::time::Duration;
@@ -143,6 +144,8 @@ pub struct MeshLinkRuntime {
     rekeying: BTreeSet<EndpointId>,
     received_data: VecDeque<(EndpointId, Vec<u8>)>,
     counters: MeshLinkCounters,
+    udp: udp::UdpLinks,
+    port: Arc<AccessPort>,
 }
 
 impl MeshLinkRuntime {
@@ -206,6 +209,8 @@ impl MeshLinkRuntime {
         self.accepted_hello_nonces.clear();
         self.rekeying.clear();
         self.received_data.clear();
+        self.udp.answers_clear();
+        self.port.publish(BTreeMap::new(), Vec::new());
         cleared
     }
 
@@ -474,6 +479,9 @@ impl MeshLinkRuntime {
         Ok(frame)
     }
 }
+
+mod udp;
+pub(crate) use udp::AccessPort;
 
 #[cfg(test)]
 mod tests {

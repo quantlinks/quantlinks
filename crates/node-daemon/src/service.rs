@@ -3511,38 +3511,23 @@ fn daemon_current_time_ms(state: &DaemonState) -> Result<u64, ApiError> {
 }
 
 impl DaemonState {
-    /// Queues one opaque encrypted object payload through the daemon's real
-    /// constrained-resource mesh transport.
-    ///
-    /// # Errors
-    ///
-    /// Returns endpoint parse, resource limit, or lock failure.
-    pub fn access_queue_resource(
+    pub(crate) fn access_delivery_parts(
         &self,
-        destination: &str,
-        content: Vec<u8>,
-    ) -> Result<String, DaemonError> {
-        if destination.len() != 32 {
-            return Err(DaemonError::InvalidConfig(String::from(
-                "mesh endpoint must be 32 hex characters",
-            )));
-        }
-        let mut bytes = [0_u8; 16];
-        let raw = destination.as_bytes();
-        for (index, slot) in bytes.iter_mut().enumerate() {
-            let pair = core::str::from_utf8(&raw[index * 2..index * 2 + 2])
-                .map_err(|_| DaemonError::InvalidConfig(String::from("invalid endpoint")))?;
-            *slot = u8::from_str_radix(pair, 16)
-                .map_err(|_| DaemonError::InvalidConfig(String::from("invalid endpoint")))?;
-        }
-        let endpoint = net_mesh::EndpointId::from_bytes(bytes);
-        let mut resources = self
-            .resources
+    ) -> (
+        Arc<crate::mesh_link::AccessPort>,
+        Arc<Mutex<ResourceRuntime>>,
+        bool,
+    ) {
+        let port = self
+            .mesh_links
             .lock()
-            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
-        resources
-            .start_outgoing(endpoint, content)
-            .map_err(|error| DaemonError::Operation(error.to_string()))
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .access_port();
+        (
+            port,
+            Arc::clone(&self.resources),
+            self.transport_radio_enabled,
+        )
     }
 
     /// Drains outbound resource frames. Used by the frame transport worker and
@@ -3578,19 +3563,6 @@ impl DaemonState {
         resources
             .handle_frame(from, frame)
             .map_err(|error| DaemonError::Operation(error.to_string()))
-    }
-
-    /// Drains completed incoming resource payloads for object ingress.
-    ///
-    /// # Errors
-    ///
-    /// Returns a lock error if the resource runtime is poisoned.
-    pub fn access_take_completed_payloads(&self) -> Result<Vec<Vec<u8>>, DaemonError> {
-        let mut resources = self
-            .resources
-            .lock()
-            .map_err(|_| DaemonError::Operation(String::from("resource runtime lock poisoned")))?;
-        Ok(resources.take_completed_payloads())
     }
 
     /// Applies one integration-authorized interface edit through the same

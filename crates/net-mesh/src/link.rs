@@ -49,6 +49,9 @@ pub const MAX_LINK_HANDSHAKE_CHUNKS: usize = 32;
 pub const MAX_LINK_DATA_BYTES: usize = 32 * 1_024;
 /// Maximum frames sent or received under one directional key chain.
 pub const MAX_LINK_FRAMES: u64 = 1_u64 << 32;
+/// Largest forward gap [`LinkSession::open_datagram`] bridges.
+pub const MAX_LINK_SKIP: u64 = 512;
+const MAX_SKIPPED_KEYS: usize = 64;
 /// Random nonce length per handshake side.
 pub const LINK_NONCE_BYTES: usize = 32;
 
@@ -412,6 +415,17 @@ impl PendingInitiator {
         ))
     }
 
+    /// Checks whether `accept` authentically answers this handshake.
+    pub fn answers(&self, accept: &LinkAccept) -> Result<(), LinkError> {
+        if accept.responder != self.expected_responder {
+            return Err(LinkError::UnexpectedEndpoint);
+        }
+        if accept.hello_hash != self.hello_hash {
+            return Err(LinkError::AuthenticationFailed);
+        }
+        accept.verify(self.hello.endpoint).map(drop)
+    }
+
     /// Completes the handshake from a responder accept message.
     pub fn finish(self, accept: &LinkAccept) -> Result<LinkSession, LinkError> {
         if accept.responder != self.expected_responder {
@@ -535,6 +549,7 @@ fn derive_session(
         recv_key,
         send_sequence: 0,
         recv_sequence: 0,
+        skipped: Vec::new(),
     })
 }
 
@@ -546,6 +561,7 @@ pub struct LinkSession {
     recv_key: AeadKey,
     send_sequence: u64,
     recv_sequence: u64,
+    skipped: Vec<(u64, AeadKey)>,
 }
 
 impl fmt::Debug for LinkSession {
@@ -667,6 +683,67 @@ impl LinkSession {
         self.recv_sequence = sequence;
         Ok(core::mem::take(&mut *plaintext))
     }
+
+    /// Decrypts a frame from a lossy datagram path. Bounded forward gaps are
+    /// bridged and a few skipped keys are kept briefly for reordered frames.
+    /// Every key opens at most one frame, and state changes only after the
+    /// frame authenticates.
+    pub fn open_datagram(&mut self, frame: &[u8]) -> Result<Vec<u8>, LinkError> {
+        if frame.len() > MAX_LINK_DATA_BYTES.saturating_add(64) {
+            return Err(LinkError::LimitExceeded("data frame"));
+        }
+        let mut cursor = Cursor::new(frame);
+        if cursor.read_u8()? != LINK_PROTOCOL_VERSION || cursor.read_u8()? != FRAME_TYPE_DATA {
+            return Err(LinkError::InvalidEncoding("expected data frame"));
+        }
+        let sequence = u64::from_be_bytes(cursor.read_array::<8>()?);
+        let sealed_len = u32::from_be_bytes(cursor.read_array::<4>()?);
+        let sealed = cursor.read_exact(sealed_len as usize)?;
+        if !cursor.is_empty() {
+            return Err(LinkError::InvalidEncoding("trailing frame bytes"));
+        }
+        if sequence == 0 || sequence > MAX_LINK_FRAMES {
+            return Err(LinkError::Sequence);
+        }
+        let aad = frame_aad(sequence, self.remote, self.local);
+        let open = |key: &AeadKey| {
+            open_record(&AwsLcProvider::new(), &Suite::V1, key, &aad, sealed)
+                .map(|mut plaintext| core::mem::take(&mut *plaintext))
+                .map_err(|_| LinkError::AuthenticationFailed)
+        };
+        if sequence <= self.recv_sequence {
+            let position = self
+                .skipped
+                .iter()
+                .position(|(known, _)| *known == sequence)
+                .ok_or(LinkError::Sequence)?;
+            let plaintext = open(&self.skipped[position].1)?;
+            self.skipped.remove(position);
+            return Ok(plaintext);
+        }
+        if sequence - self.recv_sequence > MAX_LINK_SKIP {
+            return Err(LinkError::Sequence);
+        }
+        let mut key =
+            AeadKey::from_bytes(self.recv_key.as_bytes()).map_err(|_| LinkError::Crypto)?;
+        let mut passed = Vec::new();
+        for gap in (self.recv_sequence + 1)..sequence {
+            let next = ratchet_key(&key, gap)?;
+            if sequence - gap <= MAX_SKIPPED_KEYS as u64 {
+                passed.push((gap, key));
+            }
+            key = next;
+        }
+        let plaintext = open(&key)?;
+        self.recv_key = ratchet_key(&key, sequence)?;
+        self.recv_sequence = sequence;
+        self.skipped.append(&mut passed);
+        let excess = self.skipped.len().saturating_sub(MAX_SKIPPED_KEYS);
+        self.skipped.drain(..excess);
+        self.skipped
+            .retain(|(known, _)| sequence - known <= MAX_LINK_SKIP);
+        Ok(plaintext)
+    }
 }
 
 fn ratchet_key(key: &AeadKey, sequence: u64) -> Result<AeadKey, LinkError> {
@@ -752,6 +829,25 @@ impl LinkChunkAssembler {
     #[must_use]
     pub const fn kind(&self) -> Option<LinkHandshakeKind> {
         self.kind
+    }
+
+    /// Adds one chunk from a lossy path. Repeats are ignored, and a chunk
+    /// that conflicts with held state starts a new message.
+    pub fn push_datagram(&mut self, chunk: &[u8]) -> Result<Option<Vec<u8>>, LinkError> {
+        let mut probe = Self::new();
+        probe.push(chunk)?;
+        if let Some(total) = self.total {
+            let index = usize::from(u16::from_be_bytes([chunk[3], chunk[4]]));
+            if self.kind != probe.kind || probe.total != Some(total) {
+                *self = Self::new();
+            } else if let Some(held) = self.parts.get(index).and_then(Option::as_ref) {
+                if held.as_slice() == &chunk[9..] {
+                    return Ok(None);
+                }
+                *self = Self::new();
+            }
+        }
+        self.push(chunk)
     }
 
     /// Adds one chunk; returns the complete message once all chunks arrive.

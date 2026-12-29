@@ -81,6 +81,50 @@ with flow credit and bounded chunks. Object ranges are re-authorized after
 resumption; the process receiving a file chooses its own temporary path,
 verifies the final object, and adopts it atomically.
 
+## Cross-node delivery
+
+A queued object names the 32-character mesh endpoint of its destination.
+Between UDP peers it travels inside the sealed mesh-link session.
+
+Each payload is `QLA2`, a kind byte, and fixed big-endian fields:
+
+| Kind | Name | Fields |
+| --- | --- | --- |
+| 1, 2 | Ping, Pong | u64 stamp |
+| 3 | Offer | 48-byte object id, u32 total |
+| 4 | Accept | 16-byte transfer id |
+| 5 | Data | id, u8 class, u32 total, u32 index, segment |
+| 6 | Ack | id, u32 next, 16-byte bitmap |
+| 7 | Receipt | 48-byte object id |
+| 8 | Done | id |
+| 9 | Refuse | id, u8 reason |
+| 10 | Unknown | id |
+| 11 | Stream | opaque bytes |
+
+Segments hold 1180 bytes; only the last may be shorter. Classes are object
+(1), directory (2), and control (3). An object transfer id is the first 16
+bytes of the object id, and data is accepted only after an offer. Bit `i` of
+an ack bitmap, least significant bit first, marks segment `next + 1 + i`.
+Refusals count from zero: denied, quota, busy, invalid, unavailable. Vectors
+are in `docs/vectors/access-v2.json`.
+
+The receiver sends a receipt after the object is durably stored. The sender
+accepts it only from the destination and otherwise retries with backoff until
+the object expires. Clients that negotiated `delivery` can ask for progress.
+
+Radio carries at most 256 KiB per encoded object through the resource path.
+
+Ingress is closed by default. An object is admitted when its mailbox is an
+enrolled service or a bound device directory and it is wrapped to one of
+those keys, or when the owner listed the mailbox. `quantlinks-access
+ingress-set <policy.json>` sets `mailboxes`, `peers`, `senders`,
+`peer_quota_bytes`, and `max_object_bytes`. `delivery` and `settings` show the
+current state. Owner commands are signed over their exact bytes, bound to one
+node's service key, expire, and carry an increasing sequence.
+
+`object-send` and `object-transfer` accept `mailbox` selectors as well as
+`object` selectors.
+
 ## Current integration status
 
 The integration path is implemented end to end for files, recorded media
@@ -106,10 +150,8 @@ ranges, resources, pairing, and revocation:
   ALPNs, pinned certificates, connection-exporter-bound proofs, no zero-RTT,
   and per-address/total admission limits. The listener is off until an
   explicit owner command enables an address.
-- Encrypted objects travel through the daemon's real constrained-resource
-  mesh path. Personal endpoints remain ciphertext at relays; devices decrypt
-  locally. A background delivery/ingress worker retries idempotently across
-  restarts.
+- Encrypted objects travel between directly linked nodes as described above.
+  Personal endpoints remain ciphertext at relays; devices decrypt locally.
 - `quantlinks-access-client` exposes the typed client SDK and verifies/opens
   objects before atomically saving to an application-chosen path.
 

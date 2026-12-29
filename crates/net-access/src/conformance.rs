@@ -136,6 +136,34 @@ fn evaluate(kind: &str, input: &Value) -> Option<Result<Value, AccessError>> {
             let (table, key) = crate::store::decode_key(text(input, "key")?)?;
             Ok(json!({"table": table.name(), "key": key}))
         })(),
+        "delivery-envelope" => (|| {
+            let envelope = crate::delivery::Envelope::decode(&bytes(input, "bytes")?)?;
+            Ok(json!({"roundtrip": hex(&envelope.encode())}))
+        })(),
+        "ingress" => (|| {
+            let policy: crate::command::IngressPolicy = typed(input, "policy")?;
+            policy.validate()?;
+            let verdict = policy.admit(
+                text(input, "peer")?,
+                text(input, "mailbox")?,
+                text(input, "sender")?,
+                number(input, "size")?,
+                number(input, "used")?,
+                typed(input, "hosted")?,
+            );
+            Ok(
+                json!({"refusal": verdict.err().map(|error| crate::delivery::Refusal::from(&error))}),
+            )
+        })(),
+        "owner-command" => (|| {
+            let command: crate::command::SignedCommand = typed(input, "command")?;
+            let body = command.verify(
+                &PublicKey::new(bytes(input, "owner")?)?,
+                &PublicKey::new(bytes(input, "service")?)?,
+                number(input, "now")?,
+            )?;
+            Ok(json!({"sequence": body.sequence}))
+        })(),
         _ => return None,
     })
 }
@@ -184,6 +212,14 @@ pub fn fuzz(data: &[u8]) {
     parse::<crate::AdminRequest>(data);
     parse::<crate::PairingClientRequest>(data);
     parse::<DataProof>(data);
+    if let Ok(envelope) = crate::delivery::Envelope::decode(data) {
+        drop(envelope.encode());
+    }
+    crate::delivery::fuzz(data);
+    parse::<crate::command::IngressPolicy>(data);
+    if let Ok(command) = serde_json::from_slice::<crate::command::SignedCommand>(data) {
+        drop(command.inspect());
+    }
     parse::<DataReply>(data);
     parse::<crate::ObjectBody>(data);
     parse::<crate::protocol::ChangeIntent>(data);
