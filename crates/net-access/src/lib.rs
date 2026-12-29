@@ -64,8 +64,8 @@ pub use error::AccessError;
 pub use grant::{Grant, GrantBody, GrantId};
 pub use key::{KeyPair, PublicKey, SignatureBytes};
 pub use owner::{
-    AdminRequest, AdminResponse, InvitationSummary, PairingClientRequest, PairingClientResponse,
-    ServiceEnrollment, ServicePublic,
+    AdminRequest, AdminResponse, DirectoryBinding, InvitationSummary, PairingClientRequest,
+    PairingClientResponse, ServiceEnrollment, ServicePublic,
 };
 pub use pairing::{
     InvitationAdmissions, PairingApproval, PairingCeremony, PairingInvitation, PairingRegistry,
@@ -73,8 +73,8 @@ pub use pairing::{
 };
 pub use protocol::{
     AccessService, AccessSnapshot, ClientHello, ClientProof, Connection, ErrorCode, Handshake,
-    OperationApproval, PendingApproval, PublishedDirectory, RegisteredService, Request, Response,
-    ServerChallenge, ServerConnection, Welcome, read_frame, write_frame,
+    OperationApproval, OperationRecord, PendingApproval, PublishedDirectory, RegisteredService,
+    Request, Response, ServerChallenge, ServerConnection, Welcome, read_frame, write_frame,
 };
 pub use resource::{
     ChangeOutcome, ChangeRequest, ResourceEvent, ResourceProvider, ResourceRecordState,

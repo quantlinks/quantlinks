@@ -3233,7 +3233,6 @@ dependencies = [
  "quantlinks-net-access",
  "quantlinks-net-crypto",
  "quantlinks-net-local-ipc",
- "quantlinks-node-daemon",
  "serde",
  "serde_json",
 ]
@@ -3725,6 +3724,7 @@ name = "quantlinks-node-daemon"
 version = "1.4.1"
 dependencies = [
  "noq",
+ "quantlinks-access-client",
  "quantlinks-net-access",
  "quantlinks-net-air",
  "quantlinks-net-air-iface",

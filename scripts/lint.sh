@@ -404,6 +404,7 @@ run_deny() {
   require cargo-deny
   cargo deny check advisories bans licenses sources
   python3 scripts/verify/check-lockfiles.py
+  python3 scripts/release/publish-crates.py --check-only >/dev/null
 }
 
 run_license() {

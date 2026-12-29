@@ -339,25 +339,40 @@ pub fn directory_create(
     Ok(text)
 }
 
-/// Publishes a signed directory file to the daemon with owner-endpoint
-/// monotonicity and identity-signature checks.
+/// Publishes a signed directory file to the daemon. Supplying the owner
+/// passphrase also signs the identity binding the daemon requires the first
+/// time a mailbox is used.
 ///
 /// # Errors
 ///
-/// Returns file, verification, or local IPC failure.
+/// Returns file, verification, keystore, or local IPC failure.
 pub fn publish_directory(
     state_dir: &Path,
+    passphrase_file: Option<&Path>,
     mailbox: &str,
     directory_file: &Path,
 ) -> Result<String, CliError> {
     let directory: DeviceDirectory =
         serde_json::from_slice(&fs::read(directory_file).map_err(|e| CliError(e.to_string()))?)?;
     directory.verify()?;
+    let binding = match passphrase_file {
+        Some(file) => {
+            let (owner, _) = unlock_owner(state_dir, file)?;
+            Some(net_access::DirectoryBinding::create(
+                &owner,
+                mailbox,
+                directory.body.identity.clone(),
+                now_secs(),
+            )?)
+        }
+        None => None,
+    };
     accepted(admin_call(
         state_dir,
         &AdminRequest::PublishDeviceDirectory {
             mailbox: mailbox.to_owned(),
             directory,
+            binding,
         },
     )?)
 }
@@ -445,6 +460,8 @@ fn parse_capability(text: &str) -> Result<IntegrationCapability, CliError> {
             IntegrationCapability::ObjectTransfer
         }
         "objects.send" | "objects-send" => IntegrationCapability::ObjectSend,
+        "directories.resolve" | "directory-resolve" => IntegrationCapability::DirectoryResolve,
+        "directories.publish" | "directory-publish" => IntegrationCapability::DirectoryPublish,
         _ => return Err(CliError::from("unknown capability")),
     })
 }
@@ -813,7 +830,12 @@ pub fn remote_status(state_dir: &Path) -> Result<String, CliError> {
 /// Returns local IPC or response failure.
 pub fn pending_operations(state_dir: &Path) -> Result<String, CliError> {
     match admin_call(state_dir, &AdminRequest::ListPendingOperations)? {
-        AdminResponse::PendingOperations { pending } => Ok(serde_json::to_string_pretty(&pending)?),
+        AdminResponse::PendingOperations { pending } => {
+            for request in &pending {
+                request.check()?;
+            }
+            Ok(serde_json::to_string_pretty(&pending)?)
+        }
         AdminResponse::Error { message, .. } => Err(CliError(message)),
         other => Err(CliError::from(format!("unexpected response: {other:?}"))),
     }
@@ -843,6 +865,12 @@ pub fn approve_operation(
         .find(|entry| entry.id == id)
         .ok_or_else(|| CliError::from("pending operation not found"))?;
     let approval = OperationApproval::create(&owner, &request)?;
+    emit_public(&format!(
+        "approving on {} at revision {}: {}",
+        request.resource.as_str(),
+        request.expected_revision.get(),
+        serde_json::to_string(&request.change.set)?
+    ));
     let text = accepted(admin_call(
         state_dir,
         &AdminRequest::SubmitOperationApproval { approval },
@@ -958,6 +986,7 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         "publish-directory" => {
             publish_directory(
                 &state_dir,
+                passphrase.as_deref(),
                 positional
                     .first()
                     .ok_or_else(|| CliError::from("publish-directory requires a mailbox"))?,
@@ -1044,6 +1073,6 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 #[must_use]
 pub fn usage() -> String {
     String::from(
-        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
+        "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  revoke <grant-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE\n  services\n  pending-operations\n  approve-operation <id-hex> --passphrase-file FILE\n  directory-create <identity-key> <device-key> <device-id> <version>\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  remote-enable <addr>\n  remote-disable\n  remote-status\n",
     )
 }

@@ -355,7 +355,26 @@ pub struct AccessSnapshot {
     /// Latest owner-signed revocation epoch record.
     #[serde(default)]
     pub revocation_record: Option<crate::RevocationEpoch>,
+    /// Committed outcomes of idempotent operations, oldest first.
+    #[serde(default)]
+    pub operations: Vec<OperationRecord>,
 }
+
+/// Durable outcome of one idempotent operation, scoped to the calling grant.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OperationRecord {
+    /// Grant that issued the operation.
+    pub grant_id: GrantId,
+    /// Caller-chosen idempotency key.
+    pub key: String,
+    /// SHA-384 digest of the exact change request.
+    pub digest: Vec<u8>,
+    /// Committed outcome returned on replay.
+    pub outcome: ChangeOutcome,
+}
+
+/// Most idempotent outcomes retained; the oldest is evicted first.
+const MAX_OPERATION_RECORDS: usize = 1024;
 
 /// Public published personal device directory.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -375,6 +394,8 @@ pub struct PendingApproval {
     pub resource: ResourceId,
     /// Revision the change was based on.
     pub expected_revision: crate::resource::ResourceRevision,
+    /// The exact proposed change shown to the owner before signing.
+    pub change: ChangeRequest,
     /// SHA-384 digest of the canonical change request.
     pub digest: Vec<u8>,
     /// Requesting application key.
@@ -400,6 +421,23 @@ pub struct OperationApproval {
     pub signature: SignatureBytes,
 }
 
+impl PendingApproval {
+    /// Checks that the digest and bound fields describe the displayed change.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication failure when they disagree.
+    pub fn check(&self) -> Result<(), AccessError> {
+        if self.change.resource != self.resource
+            || self.change.expected_revision != self.expected_revision
+            || change_digest(&self.change)? != self.digest
+        {
+            return Err(AccessError::Authentication);
+        }
+        Ok(())
+    }
+}
+
 impl OperationApproval {
     /// Signs the exact pending operation with the owner authority key.
     ///
@@ -407,6 +445,7 @@ impl OperationApproval {
     ///
     /// Returns signing or encoding failure.
     pub fn create(owner: &KeyPair, pending: &PendingApproval) -> Result<Self, AccessError> {
+        pending.check()?;
         let mut approval = Self {
             id: pending.id,
             resource: pending.resource.clone(),
@@ -481,7 +520,7 @@ pub struct AccessService {
     relay_waiting: BTreeMap<
         String,
         (
-            tokio::sync::mpsc::UnboundedSender<tokio::sync::mpsc::Sender<StreamFrame>>,
+            tokio::sync::mpsc::Sender<tokio::sync::mpsc::Sender<StreamFrame>>,
             tokio::sync::mpsc::Sender<StreamFrame>,
         ),
     >,
@@ -489,6 +528,7 @@ pub struct AccessService {
     boot_epoch: [u8; 24],
     state_file: Option<crate::StateFile>,
     outbox: Vec<OutboundObject>,
+    operations: Vec<OperationRecord>,
 }
 
 impl AccessService {
@@ -552,6 +592,7 @@ impl AccessService {
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
             outbox: Vec::new(),
+            operations: Vec::new(),
         })
     }
 
@@ -576,6 +617,7 @@ impl AccessService {
                 .unwrap_or_else(|| self.resources.export_state()),
             objects: self.objects.export_objects(),
             outbox: self.outbox.clone(),
+            operations: self.operations.clone(),
             services: self.services.values().cloned().collect(),
             device_directories: self
                 .directories
@@ -627,6 +669,12 @@ impl AccessService {
         let mut objects = ObjectStore::default();
         objects.restore_objects(snapshot.objects, now)?;
         let outbox = snapshot.outbox;
+        let operations = snapshot.operations;
+        if operations.len() > MAX_OPERATION_RECORDS {
+            return Err(AccessError::Invalid(
+                "operation record limit exceeded".into(),
+            ));
+        }
         if outbox.len() > 256 {
             return Err(AccessError::Invalid("outbox limit exceeded".into()));
         }
@@ -663,6 +711,7 @@ impl AccessService {
             boot_epoch: net_crypto::random_array::<24>()?,
             state_file: None,
             outbox,
+            operations,
         })
     }
 
@@ -793,9 +842,9 @@ impl AccessService {
         &mut self.objects
     }
 
-    /// Publishes a signed device directory through the local owner endpoint
-    /// without requiring an application grant. Version monotonicity and
-    /// identity binding are still enforced.
+    /// Publishes a signed device directory submitted to the owner endpoint.
+    /// The first binding of a mailbox to an identity needs an owner-signed
+    /// [`crate::DirectoryBinding`]; later versions of the same identity do not.
     ///
     /// # Errors
     ///
@@ -804,6 +853,7 @@ impl AccessService {
         &mut self,
         mailbox: &str,
         directory: &crate::DeviceDirectory,
+        binding: Option<&crate::DirectoryBinding>,
     ) -> Result<u64, AccessError> {
         let _mailbox_id = ResourceId::new(mailbox.to_owned())?;
         directory.verify()?;
@@ -814,6 +864,10 @@ impl AccessService {
             if directory.body.version <= existing.body.version {
                 return Err(AccessError::Conflict);
             }
+        } else {
+            binding
+                .ok_or(AccessError::Denied)?
+                .verify(&self.owner, mailbox, directory)?;
         }
         self.directories
             .insert(mailbox.to_owned(), directory.clone());
@@ -874,10 +928,9 @@ impl AccessService {
         if self.service_mode(service_id) != Some(ServiceStreamMode::Relay) {
             return Err(AccessError::Denied);
         }
-        if let Some((pair_tx, first_tx)) = self.relay_waiting.remove(service_id) {
-            if pair_tx.send(own_tx).is_err() {
-                return Err(AccessError::Denied);
-            }
+        if let Some((pair_tx, first_tx)) = self.relay_waiting.remove(service_id)
+            && pair_tx.try_send(own_tx.clone()).is_ok()
+        {
             return Ok(crate::stream::RelayJoin::Paired(
                 crate::stream::RelayPaired {
                     incoming: own_rx,
@@ -888,7 +941,7 @@ impl AccessService {
         if self.relay_waiting.len() >= 128 {
             return Err(AccessError::Invalid("relay wait queue is full".into()));
         }
-        let (pair_tx, pair_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (pair_tx, pair_rx) = tokio::sync::mpsc::channel(1);
         self.relay_waiting
             .insert(service_id.to_owned(), (pair_tx, own_tx));
         Ok(crate::stream::RelayJoin::Waiting(
@@ -899,8 +952,19 @@ impl AccessService {
         ))
     }
 
-    pub(crate) fn cancel_relay(&mut self, service_id: &str) {
-        self.relay_waiting.remove(service_id);
+    /// Forgets a waiter that gave up, unless another participant now waits.
+    pub(crate) fn cancel_relay(
+        &mut self,
+        service_id: &str,
+        inbound: &tokio::sync::mpsc::Sender<StreamFrame>,
+    ) {
+        if self
+            .relay_waiting
+            .get(service_id)
+            .is_some_and(|(_, waiting)| waiting.same_channel(inbound))
+        {
+            self.relay_waiting.remove(service_id);
+        }
     }
 
     /// Returns the exact bytes served for an authorized object transfer.
@@ -1143,6 +1207,10 @@ impl AccessService {
             now,
         )?;
         directory.verify()?;
+        // Only the owner can create the first identity binding of a mailbox.
+        if !self.directories.contains_key(mailbox) {
+            return Err(AccessError::Denied);
+        }
         if let Some(existing) = self.directories.get(mailbox) {
             if directory.body.version <= existing.body.version {
                 return Err(if directory.body.version < existing.body.version {
@@ -1194,6 +1262,7 @@ impl AccessService {
             id: net_crypto::random_array::<24>()?,
             resource: change.resource.clone(),
             expected_revision: change.expected_revision,
+            change: change.clone(),
             digest,
             requested_by: connection_subject(&self.authority, connection, now)?,
             expires_at: now.saturating_add(300),
@@ -1262,10 +1331,7 @@ impl AccessService {
             return Err(AccessError::Authentication);
         }
         self.pending_approvals.remove(&approval.id);
-        let outcome = match self.provider.as_mut() {
-            Some(provider) => provider.apply(change, idempotency_key)?,
-            None => self.resources.apply(change, idempotency_key)?,
-        };
+        let outcome = self.apply_once(connection, change, idempotency_key, now)?;
         Ok(Response::Change { outcome })
     }
 
@@ -1650,14 +1716,68 @@ impl AccessService {
             &change.resource,
             now,
         )?;
-        if requires_owner_approval(change) {
+        if requires_owner_approval(kind, change) {
             return Err(AccessError::ApprovalRequired);
         }
-        let outcome = match self.provider.as_mut() {
-            Some(provider) => provider.apply(change, idempotency_key)?,
-            None => self.resources.apply(change, idempotency_key)?,
-        };
+        let outcome = self.apply_once(connection, change, idempotency_key, now)?;
         Ok(Response::Change { outcome })
+    }
+
+    /// Applies a change at most once per grant and idempotency key. The
+    /// outcome is recorded in the same signed snapshot as the new revision.
+    fn apply_once(
+        &mut self,
+        connection: &Connection,
+        change: &ChangeRequest,
+        idempotency_key: Option<&str>,
+        now: u64,
+    ) -> Result<ChangeOutcome, AccessError> {
+        let scope = if let Some(key) = idempotency_key {
+            if key.is_empty() || key.len() > 128 {
+                return Err(AccessError::Invalid(
+                    "idempotency key must be 1..=128 characters".into(),
+                ));
+            }
+            let grant_id = self
+                .authority
+                .grant_for(&connection.session_id, &connection.binding, now)?
+                .id()?;
+            let digest = change_digest(change)?;
+            if let Some(record) = self
+                .operations
+                .iter()
+                .find(|record| record.grant_id == grant_id && record.key == key)
+            {
+                if record.digest != digest {
+                    return Err(AccessError::Invalid(
+                        "idempotency key was used for another change".into(),
+                    ));
+                }
+                return Ok(ChangeOutcome {
+                    replayed: true,
+                    ..record.outcome.clone()
+                });
+            }
+            Some((grant_id, key.to_owned(), digest))
+        } else {
+            None
+        };
+        let outcome = match self.provider.as_mut() {
+            Some(provider) => provider.apply(change, None)?,
+            None => self.resources.apply(change, None)?,
+        };
+        if let Some((grant_id, key, digest)) = scope {
+            if self.operations.len() >= MAX_OPERATION_RECORDS {
+                self.operations.remove(0);
+            }
+            self.operations.push(OperationRecord {
+                grant_id,
+                key,
+                digest,
+                outcome: outcome.clone(),
+            });
+        }
+        Ok(outcome)
     }
 
     fn set_secret(
@@ -1873,10 +1993,10 @@ fn connection_subject(
         .clone())
 }
 
-fn requires_owner_approval(change: &ChangeRequest) -> bool {
-    let sensitive_fields: &[&str] = match change.resource.as_str() {
-        id if id.starts_with("peer:") => &["verified", "blocked"],
-        "radio" => &["region_preset", "frequency_hz", "bandwidth_khz"],
+fn requires_owner_approval(kind: ResourceKind, change: &ChangeRequest) -> bool {
+    let sensitive_fields: &[&str] = match kind {
+        ResourceKind::Peer => &["verified", "blocked"],
+        ResourceKind::Radio => &["region_preset", "frequency_hz", "bandwidth_khz"],
         _ => &[],
     };
     change

@@ -83,6 +83,9 @@ pub enum AdminRequest {
         mailbox: String,
         /// Signed directory.
         directory: crate::DeviceDirectory,
+        /// Owner-signed binding; required the first time a mailbox is bound.
+        #[serde(default)]
+        binding: Option<DirectoryBinding>,
     },
 }
 
@@ -290,4 +293,72 @@ pub struct ServicePublic {
     pub public_key: EncryptionKey,
     /// Stable key identifier used in object recipient key wraps.
     pub key_id: String,
+}
+
+/// Owner-signed authorization binding a mailbox to one personal identity.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DirectoryBinding {
+    /// Bound mailbox.
+    pub mailbox: String,
+    /// Personal identity root key allowed to sign directories for it.
+    pub identity: PublicKey,
+    /// Creation time in Unix seconds.
+    pub issued_at: u64,
+    /// Owner authority signature.
+    pub signature: SignatureBytes,
+}
+
+impl DirectoryBinding {
+    /// Signs a mailbox-to-identity binding with the owner authority key.
+    ///
+    /// # Errors
+    ///
+    /// Returns mailbox validation, encoding, or signing failure.
+    pub fn create(
+        owner: &KeyPair,
+        mailbox: &str,
+        identity: PublicKey,
+        issued_at: u64,
+    ) -> Result<Self, AccessError> {
+        validate_mailbox(mailbox)?;
+        let signature = owner.sign(&directory_binding_bytes(mailbox, &identity, issued_at)?)?;
+        Ok(Self {
+            mailbox: mailbox.to_owned(),
+            identity,
+            issued_at,
+            signature,
+        })
+    }
+
+    /// Verifies that the owner authorized this identity for this mailbox.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication failure.
+    pub fn verify(
+        &self,
+        owner: &PublicKey,
+        mailbox: &str,
+        directory: &crate::DeviceDirectory,
+    ) -> Result<(), AccessError> {
+        validate_mailbox(&self.mailbox)?;
+        if self.mailbox != mailbox || self.identity != directory.body.identity {
+            return Err(AccessError::Authentication);
+        }
+        verify_signature(
+            owner,
+            &directory_binding_bytes(&self.mailbox, &self.identity, self.issued_at)?,
+            &self.signature,
+        )
+    }
+}
+
+fn directory_binding_bytes(
+    mailbox: &str,
+    identity: &PublicKey,
+    issued_at: u64,
+) -> Result<Vec<u8>, AccessError> {
+    let mut output = Vec::from(b"quantlinks.integration.directory-binding.v1\0");
+    output.extend_from_slice(&serde_json::to_vec(&(mailbox, identity, issued_at))?);
+    Ok(output)
 }

@@ -22,7 +22,7 @@ use crate::protocol::{
     read_frame, write_frame,
 };
 use crate::stream::{
-    RelayJoin, ServiceStreamMode, ServiceTicket, StreamChallenge, StreamFrame,
+    RelayJoin, RelayWaiting, ServiceStreamMode, ServiceTicket, StreamChallenge, StreamFrame,
     StreamHandshakeResult, StreamProof,
 };
 
@@ -317,60 +317,131 @@ fn serve_service_stream_inner(
     Ok(())
 }
 
+/// How long a relay participant waits for its peer.
+const RELAY_WAIT: Duration = Duration::from_secs(15);
+/// How often a blocked relay writer re-checks authorization.
+const RELAY_POLL: Duration = Duration::from_millis(100);
+
+fn relay_authorized(
+    service: &Mutex<AccessService>,
+    verified: &crate::stream::VerifiedServiceTicket,
+) -> Result<(), AccessError> {
+    service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .authorize_stream(verified, unix_now())
+}
+
+/// Polls a non-blocking receive until it yields, the stream is revoked, or
+/// `limit` passes.
+fn relay_recv<T>(
+    receiver: &mut tokio::sync::mpsc::Receiver<T>,
+    service: &Mutex<AccessService>,
+    verified: &crate::stream::VerifiedServiceTicket,
+    limit: Option<Duration>,
+) -> Result<T, AccessError> {
+    use tokio::sync::mpsc::error::TryRecvError;
+    let mut waited = Duration::ZERO;
+    let mut since_check = RELAY_POLL;
+    let step = Duration::from_millis(5);
+    loop {
+        if since_check >= RELAY_POLL {
+            relay_authorized(service, verified)?;
+            since_check = Duration::ZERO;
+        }
+        match receiver.try_recv() {
+            Ok(value) => return Ok(value),
+            Err(TryRecvError::Disconnected) => return Err(AccessError::Denied),
+            Err(TryRecvError::Empty) => {}
+        }
+        if limit.is_some_and(|limit| waited >= limit) {
+            return Err(AccessError::Expired);
+        }
+        thread::sleep(step);
+        waited = waited.saturating_add(step);
+        since_check = since_check.saturating_add(step);
+    }
+}
+
 fn serve_relay_local(
     io: &mut UnixStream,
     service: Arc<Mutex<AccessService>>,
     verified: crate::stream::VerifiedServiceTicket,
 ) -> Result<(), AccessError> {
+    let outcome = relay_local(io, service, verified);
+    drop(io.shutdown(std::net::Shutdown::Both));
+    outcome
+}
+
+fn relay_local(
+    io: &mut UnixStream,
+    service: Arc<Mutex<AccessService>>,
+    verified: crate::stream::VerifiedServiceTicket,
+) -> Result<(), AccessError> {
     let (own_tx, own_rx) = tokio::sync::mpsc::channel(32);
-    let join = {
-        let mut locked = service
-            .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-        locked.join_relay(&verified.service_id, own_tx, own_rx)?
-    };
+    let waiter = own_tx.clone();
+    let join = service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .join_relay(&verified.service_id, own_tx, own_rx)?;
     let (mut inbox, outgoing) = match join {
-        RelayJoin::Waiting(mut waiting) => {
-            let outgoing = waiting.pair.blocking_recv().ok_or(AccessError::Denied)?;
-            (waiting.incoming, outgoing)
+        RelayJoin::Waiting(RelayWaiting {
+            incoming,
+            pair: mut paired,
+        }) => {
+            let outgoing = match relay_recv(&mut paired, &service, &verified, Some(RELAY_WAIT)) {
+                Ok(outgoing) => outgoing,
+                Err(error) => {
+                    if let Ok(mut locked) = service.lock() {
+                        locked.cancel_relay(&verified.service_id, &waiter);
+                    }
+                    return Err(error);
+                }
+            };
+            (incoming, outgoing)
         }
         RelayJoin::Paired(paired) => (paired.incoming, paired.outgoing),
     };
+    drop(waiter);
+    io.set_write_timeout(Some(RELAY_WAIT))
+        .map_err(|error| AccessError::Invalid(error.to_string()))?;
     let mut writer = io
         .try_clone()
         .map_err(|error| AccessError::Invalid(error.to_string()))?;
-    let writer_handle = thread::spawn(move || -> Result<(), AccessError> {
-        while let Some(frame) = inbox.blocking_recv() {
-            let close = matches!(frame, StreamFrame::Close);
-            write_frame(&mut writer, &frame)?;
-            if close {
+    let writer_service = Arc::clone(&service);
+    let writer_ticket = verified.clone();
+    let writer_handle = thread::spawn(move || {
+        while let Ok(frame) = relay_recv(&mut inbox, &writer_service, &writer_ticket, None) {
+            if relay_authorized(&writer_service, &writer_ticket).is_err()
+                || write_frame(&mut writer, &frame).is_err()
+                || matches!(frame, StreamFrame::Close)
+            {
                 break;
             }
         }
-        Ok(())
+        drop(writer.shutdown(std::net::Shutdown::Both));
     });
     let outcome = (|| -> Result<(), AccessError> {
         loop {
             let frame: StreamFrame = read_frame(&mut *io)?;
             let close = matches!(frame, StreamFrame::Close);
             frame.validate()?;
-            {
-                let locked = service
-                    .lock()
-                    .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-                locked.authorize_stream(&verified, unix_now())?;
-            }
-            if outgoing.blocking_send(frame).is_err() {
-                break;
-            }
+            relay_authorized(&service, &verified)?;
+            outgoing
+                .blocking_send(frame)
+                .map_err(|_| AccessError::Denied)?;
             if close {
-                break;
+                return Ok(());
             }
         }
-        Ok(())
     })();
     drop(outgoing);
-    let _joined = writer_handle.join();
+    if outcome.is_err() {
+        drop(io.shutdown(std::net::Shutdown::Both));
+    } else {
+        drop(io.shutdown(std::net::Shutdown::Read));
+    }
+    drop(writer_handle.join());
     outcome
 }
 

@@ -37,7 +37,7 @@ pub(crate) enum RelayJoin {
 /// First relay participant waiting for a peer.
 pub(crate) struct RelayWaiting {
     pub(crate) incoming: tokio::sync::mpsc::Receiver<StreamFrame>,
-    pub(crate) pair: tokio::sync::mpsc::UnboundedReceiver<tokio::sync::mpsc::Sender<StreamFrame>>,
+    pub(crate) pair: tokio::sync::mpsc::Receiver<tokio::sync::mpsc::Sender<StreamFrame>>,
 }
 
 /// Two paired relay participants.

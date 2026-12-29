@@ -85,7 +85,7 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<(), AccessError> {
         drop(fs::remove_file(&temporary));
         return Err(access_error(error));
     }
-    Ok(())
+    net_access::state::sync_directory(parent)
 }
 
 fn read_public(path: &Path) -> Result<Option<PublicKey>, AccessError> {
@@ -138,7 +138,6 @@ struct ProviderInner {
     store: ResourceStore,
     interfaces: Vec<InterfaceIdentity>,
     secrets: BTreeMap<(String, String), Vec<u8>>,
-    idempotency: BTreeMap<String, (String, ChangeOutcome)>,
 }
 
 /// Real daemon resource provider.
@@ -187,7 +186,6 @@ impl DaemonResourceProvider {
                 store: ResourceStore::default(),
                 interfaces: identities,
                 secrets: BTreeMap::new(),
-                idempotency: BTreeMap::new(),
             }),
         };
         {
@@ -470,31 +468,13 @@ impl ResourceProvider for DaemonResourceProvider {
     fn apply(
         &mut self,
         request: &ChangeRequest,
-        idempotency_key: Option<&str>,
+        _idempotency_key: Option<&str>,
     ) -> Result<ChangeOutcome, AccessError> {
         let mut inner = self
             .inner
             .lock()
             .map_err(|_| AccessError::Crypto("resource provider lock poisoned".into()))?;
         self.sync_locked(&mut inner)?;
-        if let Some(key) = idempotency_key {
-            if key.is_empty() || key.len() > 128 {
-                return Err(AccessError::Invalid(
-                    "idempotency key must be 1..=128 characters".into(),
-                ));
-            }
-            if let Some((resource, outcome)) = inner.idempotency.get(key) {
-                if resource != request.resource.as_str() {
-                    return Err(AccessError::Invalid(
-                        "idempotency key was used for another resource".into(),
-                    ));
-                }
-                return Ok(ChangeOutcome {
-                    replayed: true,
-                    ..outcome.clone()
-                });
-            }
-        }
         let snapshot = inner
             .store
             .snapshot(&request.resource)
@@ -539,6 +519,18 @@ impl ResourceProvider for DaemonResourceProvider {
                     })?;
             }
             ResourceKind::Peer => {
+                for (field, value) in &request.set {
+                    let valid = match field.as_str() {
+                        "petname" | "claimed_name" => value.is_string(),
+                        "verified" | "blocked" => value.is_boolean(),
+                        _ => false,
+                    };
+                    if !valid {
+                        return Err(AccessError::Invalid(format!(
+                            "contact field {field} is unmanaged or has the wrong type"
+                        )));
+                    }
+                }
                 let peer = snapshot
                     .desired
                     .get("peer")
@@ -593,15 +585,6 @@ impl ResourceProvider for DaemonResourceProvider {
             snapshot: updated,
             replayed: false,
         };
-        if let Some(key) = idempotency_key {
-            if inner.idempotency.len() >= MAX_ACCESS_GRANTS {
-                inner.idempotency.clear();
-            }
-            inner.idempotency.insert(
-                key.to_owned(),
-                (request.resource.as_str().to_owned(), outcome.clone()),
-            );
-        }
         Ok(outcome)
     }
 
@@ -1251,7 +1234,8 @@ impl AccessRuntime {
     }
 
     /// Publishes a signed device directory through the local owner endpoint
-    /// after verifying its identity signature and monotonic version.
+    /// after verifying its identity signature and monotonic version. The
+    /// first binding of a mailbox requires an owner-signed `binding`.
     ///
     /// # Errors
     ///
@@ -1260,12 +1244,13 @@ impl AccessRuntime {
         &self,
         mailbox: &str,
         directory: &net_access::DeviceDirectory,
+        binding: Option<&net_access::DirectoryBinding>,
     ) -> Result<u64, AccessError> {
         let version = self
             .service
             .lock()
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
-            .publish_device_directory_owner(mailbox, directory)?;
+            .publish_device_directory_owner(mailbox, directory, binding)?;
         self.audit(
             "directory.publish",
             mailbox,

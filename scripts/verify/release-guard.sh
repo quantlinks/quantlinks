@@ -10,6 +10,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ./scripts/lint.sh policy
 cargo run --quiet --locked -p quantlinks-net-verification --bin quantlinks-verify -- conformance --vectors docs/vectors
 python3 scripts/verify/check-release-process.py
+python3 scripts/release/publish-crates.py --verify-package >/dev/null
 python3 scripts/verify/check-release-signing.py
 cargo test --locked -p quantlinks-net-release --test phase23_release
 cargo test --locked -p quantlinks-net-release --test phase35_release_signing

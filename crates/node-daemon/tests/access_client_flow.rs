@@ -214,7 +214,16 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
         }],
     )
     .unwrap();
-    runtime.publish_device_directory("alice", &v1).unwrap();
+    assert!(
+        runtime
+            .publish_device_directory("alice", &v1, None)
+            .is_err()
+    );
+    let binding =
+        net_access::DirectoryBinding::create(&owner, "alice", identity.public_key(), now).unwrap();
+    runtime
+        .publish_device_directory("alice", &v1, Some(&binding))
+        .unwrap();
     let mut resolver = net_access_client::DirectoryResolver::new();
     let first = net_access_client::seal_personal_object(
         &mut client,
@@ -245,7 +254,9 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
             },
         )
         .unwrap();
-    runtime.publish_device_directory("alice", &v2).unwrap();
+    runtime
+        .publish_device_directory("alice", &v2, None)
+        .unwrap();
     let second = net_access_client::seal_personal_object(
         &mut client,
         &mut resolver,
@@ -266,7 +277,9 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
     assert!(second.document.open(&phone, now).is_ok());
 
     let v3 = v2.with_removed_device(&identity, 3, "laptop").unwrap();
-    runtime.publish_device_directory("alice", &v3).unwrap();
+    runtime
+        .publish_device_directory("alice", &v3, None)
+        .unwrap();
     let third = net_access_client::seal_personal_object(
         &mut client,
         &mut resolver,
@@ -303,6 +316,12 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
     assert_eq!(
         resolver.observe("alice", equivocation),
         Err(net_access::AccessError::Conflict)
+    );
+    let usurper = net_access::DeviceDirectory::create(&owner, 9, v3.body.devices).unwrap();
+    assert_eq!(
+        resolver.observe("alice", usurper),
+        Err(net_access::AccessError::Authentication),
+        "another identity cannot replace a pinned mailbox"
     );
     let tracker_path = state_dir.join("resolver.json");
     resolver.save(&tracker_path).unwrap();

@@ -207,6 +207,30 @@ fn daemon_adapter_authorizes_edits_conflicts_on_owner_changes_and_survives_resta
     assert!(replay.replayed);
     assert_eq!(replay.revision, outcome.revision);
 
+    let mut altered = change.clone();
+    altered.set.insert("mtu".into(), json!(140));
+    assert!(matches!(
+        client.request(Request::ApplyChange {
+            change: altered,
+            idempotency_key: Some("edit-1".into()),
+        }),
+        Response::Error {
+            code: ErrorCode::Invalid
+        }
+    ));
+    // Another grant reusing the same key does not see this outcome.
+    let other = grant_for(&owner, &service_key, &app, true);
+    runtime.register_grant(other.clone(), now_secs()).unwrap();
+    assert!(matches!(
+        Client::connect(&state_dir, &owner, &app, &other).request(Request::ApplyChange {
+            change: change.clone(),
+            idempotency_key: Some("edit-1".into()),
+        }),
+        Response::Error {
+            code: ErrorCode::Conflict
+        }
+    ));
+
     // Stale revision conflicts.
     let Response::Error { code } = client.request(Request::ApplyChange {
         change: change.clone(),
@@ -306,6 +330,16 @@ fn daemon_adapter_authorizes_edits_conflicts_on_owner_changes_and_survives_resta
     assert_eq!(snapshot.revision.get(), 3);
     assert_eq!(snapshot.desired.get("mtu"), Some(&json!(150)));
     assert_eq!(snapshot.desired.get("role"), Some(&json!("relay")));
+    // The committed idempotency key survives restart and returns the original
+    // committed outcome instead of reapplying against a stale revision.
+    let Response::Change { outcome: replayed } = client.request(Request::ApplyChange {
+        change,
+        idempotency_key: Some("edit-1".into()),
+    }) else {
+        panic!("expected durable idempotent replay");
+    };
+    assert!(replayed.replayed);
+    assert_eq!(replayed.revision.get(), 1);
 }
 
 #[test]
@@ -1166,13 +1200,31 @@ fn directory_publication_is_monotonic_and_resolvable_with_revocation_tracking() 
         encryption_key: device.public_key().unwrap(),
     };
     let v1 = net_access::DeviceDirectory::create(&identity, 1, vec![entry.clone()]).unwrap();
-    let Response::DirectoryPublished { version } = client.request(Request::PublishDirectory {
-        mailbox: "alice".into(),
-        directory: v1.clone(),
-    }) else {
-        panic!("expected publication");
-    };
-    assert_eq!(version, 1);
+    // A grant alone cannot claim a mailbox; the owner must sign the binding.
+    assert!(matches!(
+        client.request(Request::PublishDirectory {
+            mailbox: "alice".into(),
+            directory: v1.clone(),
+        }),
+        Response::Error {
+            code: ErrorCode::Denied
+        }
+    ));
+    let forged =
+        net_access::DirectoryBinding::create(&app, "alice", identity.public_key(), now).unwrap();
+    assert!(
+        runtime
+            .publish_device_directory("alice", &v1, Some(&forged))
+            .is_err()
+    );
+    let binding =
+        net_access::DirectoryBinding::create(&owner, "alice", identity.public_key(), now).unwrap();
+    assert_eq!(
+        runtime
+            .publish_device_directory("alice", &v1, Some(&binding))
+            .unwrap(),
+        1
+    );
     let Response::Directory { directory } = client.request(Request::ResolveDirectory {
         mailbox: "alice".into(),
     }) else {
@@ -1208,7 +1260,11 @@ fn directory_publication_is_monotonic_and_resolvable_with_revocation_tracking() 
     runtime.apply_revocation_epoch(&epoch, now).unwrap();
     // A fresh connection cannot read after revocation; direct owner publication
     // still enforces identity signatures and versions.
-    assert!(runtime.publish_device_directory("alice", &v1).is_err());
+    assert!(
+        runtime
+            .publish_device_directory("alice", &v1, None)
+            .is_err()
+    );
     drop(local);
 }
 
@@ -1287,6 +1343,42 @@ fn relay_service_bridges_two_opaque_streams() {
     assert_eq!(first.recv().unwrap(), Some(b"two-to-one".to_vec()));
     first.close().unwrap();
     assert_eq!(second.recv().unwrap(), None);
+
+    // Revoking an idle receiving endpoint closes its stream without waiting
+    // for that endpoint to send.
+    let receiver_app = KeyPair::generate().unwrap();
+    let receiver_grant = Grant::issue_with_binding(
+        &owner,
+        receiver_app.public_key(),
+        grant.body.rules.clone(),
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(runtime.service_key().unwrap()),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(receiver_grant.clone(), now).unwrap();
+    let mut receiver_client = Client::connect(&state_dir, &owner, &receiver_app, &receiver_grant);
+    let open = |client: &mut Client, key: &KeyPair| {
+        let Response::ServiceTicket { ticket, .. } = client.request(Request::OpenService {
+            service_id: "relay".into(),
+        }) else {
+            panic!("ticket");
+        };
+        let data = net_access::local::receive_handoff(&client.stream).unwrap();
+        net_access::local::open_service_stream(data, &ticket, key).unwrap()
+    };
+    let mut sender = open(&mut client, &app);
+    let mut receiver = open(&mut receiver_client, &receiver_app);
+    sender.send(b"before".to_vec()).unwrap();
+    assert_eq!(receiver.recv().unwrap(), Some(b"before".to_vec()));
+    let epoch =
+        net_access::RevocationEpoch::create(&owner, 1, vec![receiver_grant.id().unwrap()], now)
+            .unwrap();
+    runtime.apply_revocation_epoch(&epoch, now).unwrap();
+    drop(sender.send(b"after".to_vec()));
+    assert!(!matches!(receiver.recv(), Ok(Some(_))));
+    assert!(!matches!(sender.recv(), Ok(Some(_))));
     drop(local);
 }
 
@@ -1348,6 +1440,13 @@ fn sensitive_radio_region_change_requires_owner_approval_and_replay_fails() {
     else {
         panic!("approval required")
     };
+    assert_eq!(pending.change, change);
+    let mut misleading = pending.clone();
+    misleading
+        .change
+        .set
+        .insert("region_preset".into(), json!("us915"));
+    assert!(net_access::OperationApproval::create(&owner, &misleading).is_err());
     let approval = net_access::OperationApproval::create(&owner, &pending).unwrap();
     runtime.approve_operation(approval.clone(), now).unwrap();
     assert!(matches!(

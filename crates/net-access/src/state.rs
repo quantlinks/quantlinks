@@ -15,6 +15,41 @@ use crate::protocol::{AccessService, AccessSnapshot};
 const STATE_DOMAIN: &[u8] = b"quantlinks.integration.state.v1\0";
 const MAX_STATE_BYTES: u64 = 128 * 1024 * 1024;
 
+/// Flushes directory entries so a completed rename survives power loss.
+///
+/// # Errors
+///
+/// Returns the I/O failure when the directory cannot be flushed.
+pub fn sync_directory(directory: &Path) -> Result<(), AccessError> {
+    #[cfg(unix)]
+    {
+        let directory = if directory.as_os_str().is_empty() {
+            Path::new(".")
+        } else {
+            directory
+        };
+        fs::File::open(directory)
+            .and_then(|handle| handle.sync_all())
+            .map_err(|error| AccessError::Invalid(error.to_string()))
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows offers no portable directory handle flush.
+        let _directory = directory;
+        Ok(())
+    }
+}
+
+/// Returns the exact snapshot bytes inside a state envelope, so signatures
+/// are checked over what was written and not over a re-encoded value.
+fn raw_snapshot(bytes: &[u8]) -> Option<&[u8]> {
+    const OPEN: &[u8] = b"{\"snapshot\":";
+    const CLOSE: &[u8] = b",\"signature\":";
+    let body = bytes.strip_prefix(OPEN)?.strip_suffix(b"}")?;
+    let end = body.windows(CLOSE.len()).rposition(|part| part == CLOSE)?;
+    body.get(..end)
+}
+
 /// Signed durable state file.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct StateEnvelope {
@@ -104,6 +139,7 @@ impl StateFile {
             drop(fs::remove_file(&temporary));
             return Err(AccessError::Invalid(error.to_string()));
         }
+        sync_directory(parent)?;
         self.persist_epoch(revocation_epoch)?;
         Ok(())
     }
@@ -116,7 +152,8 @@ impl StateFile {
             return Ok(());
         }
         let path = self.epoch_path();
-        let temporary = path.with_extension("epoch.tmp");
+        let nonce = net_crypto::random_array::<12>()?;
+        let temporary = path.with_extension(format!("epoch-{}.tmp", crate::key::hex(&nonce)));
         let mut options = OpenOptions::new();
         options.create(true).write(true).truncate(true);
         #[cfg(unix)]
@@ -132,7 +169,11 @@ impl StateFile {
             .and_then(|()| file.sync_all())
             .map_err(|error| AccessError::Invalid(error.to_string()))?;
         drop(file);
-        fs::rename(&temporary, &path).map_err(|error| AccessError::Invalid(error.to_string()))
+        fs::rename(&temporary, &path).map_err(|error| AccessError::Invalid(error.to_string()))?;
+        if let Some(parent) = path.parent() {
+            sync_directory(parent)?;
+        }
+        Ok(())
     }
 
     fn epoch_path(&self) -> PathBuf {
@@ -194,7 +235,10 @@ impl StateFile {
         {
             return Err(AccessError::Revoked);
         }
-        let encoded = serde_json::to_vec(&envelope.snapshot)?;
+        let encoded = match raw_snapshot(&bytes) {
+            Some(raw) => raw.to_vec(),
+            None => serde_json::to_vec(&envelope.snapshot)?,
+        };
         let mut message = Vec::with_capacity(STATE_DOMAIN.len().saturating_add(encoded.len()));
         message.extend_from_slice(STATE_DOMAIN);
         message.extend_from_slice(&encoded);

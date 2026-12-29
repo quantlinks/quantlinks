@@ -311,66 +311,94 @@ async fn serve_relay_remote(
     verified: crate::stream::VerifiedServiceTicket,
 ) -> Result<(), AccessError> {
     let (own_tx, own_rx) = tokio::sync::mpsc::channel(32);
-    let join = {
-        let mut locked = service
-            .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-        locked.join_relay(&verified.service_id, own_tx, own_rx)?
-    };
-    let (incoming, outgoing) = match join {
+    let waiter = own_tx.clone();
+    let join = service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .join_relay(&verified.service_id, own_tx, own_rx)?;
+    let (mut incoming, outgoing) = match join {
         RelayJoin::Waiting(mut waiting) => {
-            let outgoing =
+            let paired =
                 tokio::time::timeout(core::time::Duration::from_secs(15), waiting.pair.recv())
                     .await
                     .ok()
-                    .flatten()
-                    .ok_or_else(|| {
-                        if let Ok(mut locked) = service.lock() {
-                            locked.cancel_relay(&verified.service_id);
-                        }
-                        AccessError::Expired
-                    })?;
+                    .flatten();
+            let Some(outgoing) = paired else {
+                if let Ok(mut locked) = service.lock() {
+                    locked.cancel_relay(&verified.service_id, &waiter);
+                }
+                return Err(AccessError::Expired);
+            };
             (waiting.incoming, outgoing)
         }
         RelayJoin::Paired(paired) => (paired.incoming, paired.outgoing),
     };
-    let writer = tokio::spawn(async move {
-        let mut inbox = incoming;
-        while let Some(frame) = inbox.recv().await {
-            let close = matches!(frame, StreamFrame::Close);
-            if write_async_frame(&mut send, &frame).await.is_err() {
-                break;
-            }
-            if close {
+    drop(waiter);
+    let writer_service = Arc::clone(&service);
+    let writer_ticket = verified.clone();
+    let mut writer = tokio::spawn(async move {
+        while let Some(frame) = incoming.recv().await {
+            if relay_authorized(&writer_service, &writer_ticket).is_err()
+                || write_async_frame(&mut send, &frame).await.is_err()
+                || matches!(frame, StreamFrame::Close)
+            {
                 break;
             }
         }
         drop(send.finish());
     });
-    let outcome: Result<(), AccessError> = async {
+    let (outcome, writer_done) = {
+        let reader = async {
+            loop {
+                let frame: StreamFrame = read_async_frame(&mut recv).await?;
+                let close = matches!(frame, StreamFrame::Close);
+                frame.validate()?;
+                relay_authorized(&service, &verified)?;
+                outgoing
+                    .send(frame)
+                    .await
+                    .map_err(|_| AccessError::Denied)?;
+                if close {
+                    return Ok(());
+                }
+            }
+        };
+        let mut watchdog = tokio::time::interval(core::time::Duration::from_millis(250));
+        let mut reader = core::pin::pin!(reader);
         loop {
-            let frame: StreamFrame = read_async_frame(&mut recv).await?;
-            let close = matches!(frame, StreamFrame::Close);
-            frame.validate()?;
-            {
-                let locked = service
-                    .lock()
-                    .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-                locked.authorize_stream(&verified, unix_now())?;
-            }
-            if outgoing.send(frame).await.is_err() {
-                break;
-            }
-            if close {
-                break;
+            tokio::select! {
+                outcome = &mut reader => break (outcome, false),
+                _joined = &mut writer => break (Ok(()), true),
+                _tick = watchdog.tick() => {
+                    if let Err(error) = relay_authorized(&service, &verified) {
+                        break (Err(error), false);
+                    }
+                }
             }
         }
-        Ok(())
-    }
-    .await;
+    };
     drop(outgoing);
-    drop(writer.await);
+    drop(recv.stop(noq::VarInt::from_u32(0)));
+    if !writer_done {
+        let drained = outcome.is_ok()
+            && tokio::time::timeout(core::time::Duration::from_secs(2), &mut writer)
+                .await
+                .is_ok();
+        if !drained {
+            writer.abort();
+        }
+    }
     outcome
+}
+
+fn relay_authorized(
+    service: &Mutex<AccessService>,
+    verified: &crate::stream::VerifiedServiceTicket,
+) -> Result<(), AccessError> {
+    service
+        .lock()
+        .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+        .authorize_stream(verified, unix_now())
 }
 
 async fn serve_object_data(

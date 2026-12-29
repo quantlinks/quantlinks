@@ -263,3 +263,32 @@ fn interrupted_state_write_leaves_previous_snapshot_and_ignores_staging_files() 
     drop(std::fs::remove_file(&path));
     drop(std::fs::remove_file(&staging));
 }
+
+#[test]
+fn state_written_before_newer_fields_existed_still_loads() {
+    let path = path();
+    let owner = KeyPair::generate().unwrap();
+    let service = AccessService::new(
+        owner.duplicate().unwrap(),
+        ResourceStore::default(),
+        ObjectStore::default(),
+    )
+    .unwrap();
+    let encoded = serde_json::to_string(&service.snapshot().unwrap()).unwrap();
+    let legacy = encoded.replace(
+        ",\"device_directories\":[],\"revocation_record\":null,\"operations\":[]",
+        "",
+    );
+    assert_ne!(legacy, encoded);
+    let mut message = b"quantlinks.integration.state.v1\0".to_vec();
+    message.extend_from_slice(legacy.as_bytes());
+    let signature = serde_json::to_string(&owner.sign(&message).unwrap()).unwrap();
+    std::fs::write(
+        &path,
+        format!("{{\"snapshot\":{legacy},\"signature\":{signature}}}"),
+    )
+    .unwrap();
+    let loaded = StateFile::new(&path).load(owner, 100).unwrap();
+    assert_eq!(loaded.revocation_epoch(), 0);
+    drop(std::fs::remove_file(&path));
+}

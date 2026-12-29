@@ -9,7 +9,6 @@ repository.workspace = true
 keywords.workspace = true
 categories.workspace = true
 readme = "README.md"
-publish = false
 
 [lib]
 name = "net_access_platform"

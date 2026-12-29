@@ -686,7 +686,11 @@ impl DirectoryResolver {
     /// Returns parsing or I/O failure.
     pub fn load(path: &Path) -> Result<Self, AccessError> {
         let bytes = fs::read(path).map_err(|error| AccessError::Invalid(error.to_string()))?;
-        serde_json::from_slice(&bytes).map_err(AccessError::from)
+        let resolver: Self = serde_json::from_slice(&bytes)?;
+        for directory in resolver.directories.values() {
+            directory.verify()?;
+        }
+        Ok(resolver)
     }
 
     /// Persists resolver state atomically with user-only permissions.
@@ -752,13 +756,13 @@ impl DirectoryResolver {
         directory.verify()?;
         let version = directory.body.version;
         if let Some(seen) = self.directories.get(mailbox) {
+            if seen.body.identity != directory.body.identity {
+                return Err(AccessError::Authentication);
+            }
             if version < seen.body.version {
                 return Err(AccessError::Revoked);
             }
-            if version == seen.body.version
-                && (seen.body.identity != directory.body.identity
-                    || seen.body.devices != directory.body.devices)
-            {
+            if version == seen.body.version && seen.body != directory.body {
                 // Same version is idempotent only for the same published
                 // directory; a different directory at the same version is an
                 // ambiguous rollback/equivocation and fails closed.
