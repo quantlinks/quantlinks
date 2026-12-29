@@ -48,7 +48,7 @@ struct StoredGrant {
 }
 
 /// Owns issued grants, revocation, and live sessions.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct SessionAuthority {
     owner: Option<PublicKey>,
     grants: HashMap<String, StoredGrant>,

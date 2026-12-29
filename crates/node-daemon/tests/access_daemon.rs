@@ -529,7 +529,7 @@ fn personal_object_travels_through_real_daemons_and_decrypts_only_on_device() {
         now.saturating_add(3600),
     )
     .unwrap();
-    let sealed_len = u64::try_from(serde_json::to_vec(&object).unwrap().len()).unwrap();
+    let sealed_len = u64::try_from(object.encode().unwrap().len()).unwrap();
 
     let grant_a = Grant::issue_with_binding(
         &owner_a,
@@ -625,7 +625,7 @@ fn personal_object_travels_through_real_daemons_and_decrypts_only_on_device() {
             let data = net_access::local::receive_handoff(&receiver.stream).unwrap();
             let downloaded =
                 net_access::local::download_range_stream(data, &ticket, &app_b).unwrap();
-            let document: ObjectDocument = serde_json::from_slice(&downloaded).unwrap();
+            let document = ObjectDocument::decode(&downloaded).unwrap();
             document.verify(now).unwrap();
             let opened = document.open(&device, now).unwrap();
             assert_eq!(opened.plaintext, b"hello");
@@ -807,7 +807,7 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
         now.saturating_add(3600),
     )
     .unwrap();
-    let sealed_len = u64::try_from(serde_json::to_vec(&object).unwrap().len()).unwrap();
+    let sealed_len = u64::try_from(object.encode().unwrap().len()).unwrap();
     runtime
         .service()
         .lock()
@@ -826,7 +826,7 @@ fn remote_quic_control_data_pairing_replay_and_revocation() {
         panic!("expected ticket");
     };
     let downloaded = control.download_range(&ticket, &app).unwrap();
-    let document: ObjectDocument = serde_json::from_slice(&downloaded).unwrap();
+    let document = ObjectDocument::decode(&downloaded).unwrap();
     document.verify(now).unwrap();
     assert_eq!(document.open(&device, now).unwrap().plaintext, b"hello");
     let Response::Ticket { ticket } = control
@@ -996,9 +996,9 @@ fn interactive_service_and_service_terminated_delivery_work_end_to_end() {
     };
     let data = net_access::local::receive_handoff(&client.stream).unwrap();
     let delivered = net_access::local::download_range_stream(data, &ticket, &app).unwrap();
-    let delivery: ServiceObjectDelivery = serde_json::from_slice(&delivered).unwrap();
-    delivery.verify(&service_key).unwrap();
-    let opened = delivery.open(&service_key).unwrap();
+    let opened = ServiceObjectDelivery::decode(&delivered, &service_key)
+        .unwrap()
+        .into_opened();
     assert_eq!(opened.plaintext, b"decoded");
     assert_eq!(opened.metadata.filename, "service-note.txt");
     drop(local);

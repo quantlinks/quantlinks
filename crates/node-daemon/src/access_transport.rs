@@ -59,7 +59,12 @@ fn admin_handle(runtime: &Arc<AccessRuntime>, request: AdminRequest) -> AdminRes
                 message: String::from("pairing state is unavailable"),
             },
         },
-        AdminRequest::Snapshot => match runtime.snapshot() {
+        AdminRequest::Snapshot => match runtime
+            .service()
+            .lock()
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))
+            .and_then(|service| service.public_snapshot())
+        {
             Ok(snapshot) => AdminResponse::Snapshot { snapshot },
             Err(error) => AdminResponse::Error {
                 code: error_code(&error),

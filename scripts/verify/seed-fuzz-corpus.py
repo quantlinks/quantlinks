@@ -13,6 +13,7 @@ import pathlib
 
 
 TARGETS = [
+    "decode_access_inputs",
     "decode_air_framing",
     "decode_api_frames",
     "decode_auth_objects",

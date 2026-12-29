@@ -18,9 +18,9 @@ use net_access::local::LocalHandoffServer;
 use net_access::remote::{RemoteAccessServer, RemotePairingHandler};
 use net_access::{
     AccessError, AccessService, ChangeOutcome, ChangeRequest, Grant, GrantId, KeyPair,
-    ObjectDocument, ObjectStore, PairingApproval, PairingInvitation, PairingRegistry,
-    PairingRequest, PendingPairing, PublicKey, ResourceId, ResourceKind, ResourceProvider,
-    ResourceSchema, ResourceSnapshot, ResourceStore, RevocationEpoch, WatchResult,
+    ObjectDocument, PairingApproval, PairingInvitation, PairingRegistry, PairingRequest,
+    PendingPairing, PublicKey, ResourceId, ResourceKind, ResourceProvider, ResourceSchema,
+    ResourceSnapshot, ResourceStore, RevocationEpoch, WatchResult,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -32,7 +32,8 @@ const ACCESS_SERVER_KEY_FILE: &str = "server.key";
 const ACCESS_OWNER_FILE: &str = "owner.pub";
 const ACCESS_INTERFACES_FILE: &str = "interface-identities.json";
 const ACCESS_AUDIT_FILE: &str = "audit.jsonl";
-const ACCESS_OBJECTS_DIR: &str = "objects";
+const ACCESS_STORE_DIR: &str = "store";
+const GC_INTERVAL_SECS: u64 = 30;
 const ACCESS_SERVICES_FILE: &str = "service-keys.json";
 const ACCESS_CONTROL_NAME: &str = "control";
 const MAX_ACCESS_GRANTS: usize = 1024;
@@ -628,6 +629,10 @@ impl ResourceProvider for DaemonResourceProvider {
         self.inner.lock().map_or(0, |inner| inner.store.sequence())
     }
 
+    fn config_generation(&self) -> Option<u64> {
+        self.state.generation().ok()
+    }
+
     fn export_state(&self) -> Option<Vec<net_access::ResourceRecordState>> {
         drop(self.sync());
         self.inner
@@ -648,13 +653,12 @@ pub struct AccessRuntime {
     access_dir: PathBuf,
     state: DaemonState,
     owner: PublicKey,
-    signer: KeyPair,
     service: Arc<Mutex<AccessService>>,
-    state_file: net_access::StateFile,
     meta: Mutex<RuntimeMeta>,
     tls_certificate: Vec<u8>,
     tls_private_key: Vec<u8>,
     tls_fingerprint: [u8; 32],
+    this: alloc::sync::Weak<Self>,
     remote: Mutex<Option<RemoteAccessServer>>,
 }
 
@@ -724,44 +728,48 @@ impl AccessRuntime {
             (certificate, private_key)
         };
         let tls_fingerprint = net_access::remote::certificate_fingerprint(&tls_certificate)?;
-        let objects = ObjectStore::open_directory(
-            access_dir.join(ACCESS_OBJECTS_DIR),
-            ObjectStore::DEFAULT_QUOTA_BYTES,
-        )?;
         let state_file = net_access::StateFile::new(access_dir.join(ACCESS_STATE_FILE));
-        let mut service = if state_file.path().exists() {
-            let restored =
-                state_file.load_with_authority(owner.clone(), signer.duplicate()?, now_secs())?;
-            let records = restored.resource_records();
-            let provider = DaemonResourceProvider::open(state.clone(), &access_dir, records)?;
-            restored.with_resource_provider(Box::new(provider))
-        } else {
-            let provider = DaemonResourceProvider::open(state.clone(), &access_dir, Vec::new())?;
-            AccessService::with_authority_and_store(
-                owner.clone(),
-                signer.duplicate()?,
-                ResourceStore::default(),
-                objects,
-            )?
-            .with_resource_provider(Box::new(provider))
-        };
-        service.attach_state_file(state_file.clone());
         let services_path = access_dir.join(ACCESS_SERVICES_FILE);
-        if services_path.exists() {
-            let map: BTreeMap<String, Vec<u8>> =
-                serde_json::from_slice(&fs::read(&services_path).map_err(access_error)?)?;
-            for (mailbox, encoded) in map {
-                let key = net_access::EncryptionKeyPair::decode_secret(&encoded)?;
-                service.install_service_key(mailbox, key)?;
-            }
+        let server = signer.public_key();
+        let store = net_access::store::RedbStore::open(&access_dir.join(ACCESS_STORE_DIR))?;
+        let mut dropped = 0;
+        let service =
+            AccessService::open_store(owner.clone(), signer, Box::new(store), now_secs(), || {
+                let mut legacy = net_access::protocol::LegacyState::default();
+                if state_file.path().exists() {
+                    let (snapshot, skipped) = state_file.read_for_migration(&server)?;
+                    legacy.snapshot = Some(snapshot);
+                    dropped = skipped;
+                }
+                if services_path.exists() {
+                    let map: BTreeMap<String, Vec<u8>> =
+                        serde_json::from_slice(&fs::read(&services_path).map_err(access_error)?)?;
+                    for (mailbox, encoded) in map {
+                        let key = net_access::EncryptionKeyPair::decode_secret(&encoded)?;
+                        legacy.service_keys.push((mailbox, key));
+                    }
+                }
+                Ok(legacy)
+            })?;
+        // The store now owns this state. Keep old public state aside and do
+        // not leave a second copy of private service keys.
+        if state_file.path().exists() {
+            fs::rename(state_file.path(), access_dir.join("state.json.migrated"))
+                .map_err(access_error)?;
         }
-        let runtime = Arc::new(Self {
+        if services_path.exists() {
+            fs::remove_file(&services_path).map_err(access_error)?;
+        }
+        let provider =
+            DaemonResourceProvider::open(state.clone(), &access_dir, service.resource_records())?;
+        let mut service = service.with_resource_provider(Box::new(provider));
+        service.reconcile_intent()?;
+        let runtime = Arc::new_cyclic(|this| Self {
+            this: alloc::sync::Weak::clone(this),
             access_dir,
             state,
             owner,
-            signer,
             service: Arc::new(Mutex::new(service)),
-            state_file,
             meta: Mutex::new(RuntimeMeta {
                 pairings: PairingRegistry::default(),
                 approved_pairings: BTreeMap::new(),
@@ -773,6 +781,14 @@ impl AccessRuntime {
             remote: Mutex::new(None),
         });
         runtime.save()?;
+        if dropped > 0 {
+            runtime.audit(
+                "state.migrate",
+                "node",
+                "success",
+                &format!("{dropped} v1 objects retired"),
+            )?;
+        }
         runtime.start_background();
         Ok(runtime)
     }
@@ -783,28 +799,40 @@ impl AccessRuntime {
             .name(String::from("ql-access-delivery"))
             .spawn(move || {
                 let mut queued: BTreeMap<(String, Vec<u8>), u64> = BTreeMap::new();
+                let mut collected = now_secs();
                 loop {
                     let Some(runtime) = weak.upgrade() else {
                         break;
                     };
                     let now = now_secs();
                     queued.retain(|_, expiry| now < *expiry);
-                    let outbound = runtime.service.lock().map_or_else(
-                        |_| Vec::new(),
-                        |service| service.outbound_objects().to_vec(),
-                    );
+                    if now >= collected.saturating_add(GC_INTERVAL_SECS) {
+                        collected = now;
+                        if let Ok(mut service) = runtime.service.lock() {
+                            drop(service.collect_garbage(now));
+                        }
+                    }
+                    let outbound = runtime
+                        .service
+                        .lock()
+                        .map_or_else(|_| Vec::new(), |service| service.outbox().to_vec());
                     for entry in outbound {
-                        if now >= entry.object.body.expires_at {
+                        if now >= entry.expires_at {
                             continue;
                         }
                         let key = (
                             entry.destination.clone(),
-                            entry.object.id.as_bytes().to_vec(),
+                            entry.object_id.as_bytes().to_vec(),
                         );
                         if queued.contains_key(&key) {
                             continue;
                         }
-                        let Ok(payload) = serde_json::to_vec(&entry.object) else {
+                        let source = runtime
+                            .service
+                            .lock()
+                            .ok()
+                            .and_then(|service| service.objects().source(&entry.object_id));
+                        let Some(Ok(payload)) = source.map(|source| source.bytes()) else {
                             continue;
                         };
                         if runtime
@@ -812,29 +840,26 @@ impl AccessRuntime {
                             .access_queue_resource(&entry.destination, payload)
                             .is_ok()
                         {
-                            queued.insert(key, entry.object.body.expires_at);
+                            queued.insert(key, entry.expires_at);
                         }
                     }
                     let completed = runtime
                         .state
                         .access_take_completed_payloads()
                         .unwrap_or_default();
-                    let mut changed = false;
                     for payload in completed {
-                        let Ok(object) = serde_json::from_slice::<ObjectDocument>(&payload) else {
+                        let Ok(object) = ObjectDocument::decode(&payload) else {
                             continue;
                         };
-                        let received = runtime
-                            .service
-                            .lock()
-                            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))
-                            .and_then(|mut service| service.receive_object(object, now));
-                        if received.is_ok() {
-                            changed = true;
-                        }
-                    }
-                    if changed {
-                        drop(runtime.save());
+                        drop(
+                            runtime
+                                .service
+                                .lock()
+                                .map_err(|_| {
+                                    AccessError::Crypto("access service lock poisoned".into())
+                                })
+                                .and_then(|mut service| service.receive_object(object, now)),
+                        );
                     }
                     drop(runtime);
                     std::thread::sleep(std::time::Duration::from_millis(150));
@@ -872,11 +897,10 @@ impl AccessRuntime {
     ///
     /// Returns a lock, signing, or I/O error.
     pub fn save(&self) -> Result<(), AccessError> {
-        let service = self
-            .service
+        self.service
             .lock()
-            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?;
-        self.state_file.save(&service, &self.signer)
+            .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
+            .persist_state()
     }
 
     /// Registers an owner-signed grant and persists it before returning.
@@ -1174,14 +1198,6 @@ impl AccessRuntime {
         if key.public_key()? != enrollment.public_key {
             return Err(AccessError::Authentication);
         }
-        let path = self.access_dir.join(ACCESS_SERVICES_FILE);
-        let mut map: BTreeMap<String, Vec<u8>> = if path.exists() {
-            serde_json::from_slice(&fs::read(&path).map_err(access_error)?)?
-        } else {
-            BTreeMap::new()
-        };
-        map.insert(enrollment.mailbox.clone(), private_key.to_vec());
-        write_private(&path, &serde_json::to_vec(&map)?)?;
         self.service
             .lock()
             .map_err(|_| AccessError::Crypto("access service lock poisoned".into()))?
@@ -1318,8 +1334,8 @@ impl AccessRuntime {
                 "remote listener is already enabled".into(),
             ));
         }
-        let strong: Arc<Self> = Arc::clone(self);
-        let pairing: Arc<dyn RemotePairingHandler> = strong;
+        let pairing: Arc<dyn RemotePairingHandler> =
+            Arc::new(WeakPairing(alloc::sync::Weak::clone(&self.this)));
         let server = RemoteAccessServer::bind(
             address,
             self.tls_certificate.clone(),
@@ -1411,6 +1427,30 @@ impl AccessRuntime {
     }
 }
 
+/// Keeps the remote listener from holding its own runtime alive.
+struct WeakPairing(alloc::sync::Weak<AccessRuntime>);
+
+impl RemotePairingHandler for WeakPairing {
+    fn submit_remote_pairing(
+        &self,
+        invitation: &PairingInvitation,
+        secret: &[u8; 32],
+        request: &PairingRequest,
+    ) -> Result<PendingPairing, AccessError> {
+        self.0
+            .upgrade()
+            .ok_or(AccessError::Expired)?
+            .submit_remote_pairing(invitation, secret, request)
+    }
+
+    fn poll_remote_pairing(&self, id: &[u8; 24]) -> Result<Option<Grant>, AccessError> {
+        self.0
+            .upgrade()
+            .ok_or(AccessError::Expired)?
+            .poll_remote_pairing(id)
+    }
+}
+
 impl RemotePairingHandler for AccessRuntime {
     fn submit_remote_pairing(
         &self,
@@ -1441,5 +1481,15 @@ impl RemotePairingHandler for AccessRuntime {
             return Ok(None);
         }
         Err(AccessError::Expired)
+    }
+}
+
+impl Drop for AccessRuntime {
+    fn drop(&mut self) {
+        // Connection threads may outlive the daemon briefly; release the
+        // database so a successor in this process can open it.
+        if let Ok(mut service) = self.service.lock() {
+            service.close_store();
+        }
     }
 }

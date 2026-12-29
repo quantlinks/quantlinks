@@ -9,7 +9,6 @@ use crate::grant::GrantId;
 use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
 
 const STREAM_TICKET_DOMAIN: &[u8] = b"quantlinks.integration.stream-ticket.v1\0";
-const STREAM_PROOF_DOMAIN: &[u8] = b"quantlinks.integration.stream-proof.v1\0";
 
 /// Maximum payload bytes in one interactive stream frame.
 pub const MAX_STREAM_FRAME_BYTES: usize = 64 * 1024;
@@ -167,6 +166,7 @@ pub enum StreamFrame {
     /// Opaque application payload; the node never interprets it.
     Data {
         /// Bounded frame payload.
+        #[serde(with = "crate::wire::bytes")]
         data: Vec<u8>,
     },
     /// Orderly end of stream.
@@ -237,33 +237,11 @@ pub fn service_resource_id(service_id: &str) -> Result<crate::ResourceId, Access
     crate::ResourceId::new(format!("service:{service_id}"))
 }
 
-/// Fresh challenge for a service data channel.
+/// Fresh challenge for a data channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StreamChallenge {
     /// Random connection nonce.
     pub nonce: [u8; 24],
-}
-
-/// Proof that the ticket subject authenticated this service data channel.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct StreamProof {
-    /// Presented stream ticket.
-    pub ticket: ServiceTicket,
-    /// Signature over the challenge and ticket binding.
-    pub signature: SignatureBytes,
-}
-
-/// Handshake outcome written before stream frames start.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum StreamHandshakeResult {
-    /// Channel accepted; frames may flow.
-    Accepted,
-    /// Channel rejected with a stable public category.
-    Rejected {
-        /// Failure category.
-        code: crate::protocol::ErrorCode,
-    },
 }
 
 impl StreamChallenge {
@@ -277,43 +255,4 @@ impl StreamChallenge {
             nonce: net_crypto::random_array::<24>()?,
         })
     }
-}
-
-impl StreamProof {
-    /// Answers a challenge with the paired application key.
-    ///
-    /// # Errors
-    ///
-    /// Returns signing or encoding failure.
-    pub fn create(
-        application: &KeyPair,
-        challenge: &StreamChallenge,
-        ticket: &ServiceTicket,
-    ) -> Result<Self, AccessError> {
-        Ok(Self {
-            ticket: ticket.clone(),
-            signature: application.sign(&proof_message(challenge, ticket))?,
-        })
-    }
-
-    /// Verifies the subject signature over the exact ticket and challenge.
-    ///
-    /// # Errors
-    ///
-    /// Returns authentication failure.
-    pub fn verify(&self, challenge: &StreamChallenge) -> Result<(), AccessError> {
-        verify_signature(
-            &self.ticket.subject,
-            &proof_message(challenge, &self.ticket),
-            &self.signature,
-        )
-    }
-}
-
-fn proof_message(challenge: &StreamChallenge, ticket: &ServiceTicket) -> Vec<u8> {
-    let mut message = Vec::from(STREAM_PROOF_DOMAIN);
-    message.extend_from_slice(&challenge.nonce);
-    message.extend_from_slice(&ticket.ticket_id);
-    message.extend_from_slice(ticket.service_id.as_bytes());
-    message
 }

@@ -9,6 +9,7 @@ cargo check --locked --manifest-path fuzz/Cargo.toml
 RUSTFLAGS="${RUSTFLAGS:-} -C debug-assertions" cargo check --locked --release --manifest-path fuzz/Cargo.toml --bins
 cargo test --locked -p quantlinks-net-transport-proto --test attack_harness
 smoke_packages=(
+  quantlinks-net-access
   quantlinks-net-transport-proto
   quantlinks-net-blobs
   quantlinks-net-constrained

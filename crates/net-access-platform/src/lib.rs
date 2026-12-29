@@ -254,3 +254,21 @@ pub fn control_pipe_name(path: &std::path::Path) -> String {
 pub fn connect_control(path: &std::path::Path) -> std::io::Result<WindowsPipeStream> {
     WindowsPipeStream::connect(&control_pipe_name(path))
 }
+
+#[cfg(windows)]
+impl std::io::Read for &WindowsPipeStream {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        (&self.inner).read(buf)
+    }
+}
+
+#[cfg(windows)]
+impl std::io::Write for &WindowsPipeStream {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        (&self.inner).write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        (&self.inner).flush()
+    }
+}

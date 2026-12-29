@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Mutex};
 
-use net_access::local::{LocalEndpoint, LocalServer, download_range, unix_now};
+use net_access::local::{LocalHandoffServer, download_range_stream, receive_handoff, unix_now};
 use net_access::{
     AccessService, CapabilityRule, ClientProof, ContentMode, EncryptionKeyPair, Grant, Handshake,
     IntegrationCapability, KeyPair, ObjectDocument, ObjectMetadata, ObjectStore, Recipient,
@@ -27,19 +27,6 @@ use net_access::{
     ResourceStore, Response, ServerChallenge, Welcome, read_frame, transfer::object_resource_id,
     write_frame,
 };
-
-fn paths() -> LocalEndpoint {
-    let nonce = net_crypto::random_array::<8>().unwrap();
-    let mut suffix = String::new();
-    for byte in nonce {
-        suffix.push_str(&format!("{byte:02x}"));
-    }
-    let base = std::env::temp_dir();
-    LocalEndpoint {
-        control: base.join(format!("ql-access-{suffix}-control")),
-        data: base.join(format!("ql-access-{suffix}-data")),
-    }
-}
 
 #[test]
 fn paired_client_downloads_and_decrypts_a_range_from_local_service() {
@@ -68,7 +55,7 @@ fn paired_client_downloads_and_decrypts_a_range_from_local_service() {
         now.saturating_add(500),
     )
     .unwrap();
-    let sealed = serde_json::to_vec(&object).unwrap();
+    let sealed = object.encode().unwrap();
     let object_id = object.id.clone();
     let rules = vec![
         CapabilityRule {
@@ -113,10 +100,11 @@ fn paired_client_downloads_and_decrypts_a_range_from_local_service() {
     let mut service = AccessService::new(owner.duplicate().unwrap(), resources, objects).unwrap();
     service.register_grant(grant, now).unwrap();
     let shared = Arc::new(Mutex::new(service));
-    let endpoint = paths();
-    let server = LocalServer::bind(endpoint.clone(), Arc::clone(&shared)).unwrap();
+    let suffix = net_access::key::hex_bytes_for_platform(&net_crypto::random_array::<6>().unwrap());
+    let path = std::path::PathBuf::from(format!("/tmp/ql-access-{suffix}"));
+    let server = LocalHandoffServer::bind(path.clone(), Arc::clone(&shared)).unwrap();
 
-    let mut control = UnixStream::connect(&endpoint.control).unwrap();
+    let mut control = UnixStream::connect(&path).unwrap();
     let handshake = Handshake::new(grant_id, &app.public_key()).unwrap();
     write_frame(&mut control, handshake.hello()).unwrap();
     let challenge: ServerChallenge = read_frame(&mut control).unwrap();
@@ -150,11 +138,12 @@ fn paired_client_downloads_and_decrypts_a_range_from_local_service() {
     let Response::Ticket { ticket } = response else {
         panic!("expected ticket");
     };
-    let downloaded = download_range(&endpoint, &ticket, &app).unwrap();
+    let data = receive_handoff(&control).unwrap();
+    let downloaded = download_range_stream(data, &ticket, &app).unwrap();
     assert_eq!(downloaded, sealed);
-    assert!(download_range(&endpoint, &ticket, &app).is_err());
+    assert!(shared.lock().unwrap().consume_ticket(&ticket, now).is_err());
 
-    let document: ObjectDocument = serde_json::from_slice(&downloaded).unwrap();
+    let document = ObjectDocument::decode(&downloaded).unwrap();
     document.verify(now).unwrap();
     let opened = document.open(&device, now).unwrap();
     assert_eq!(opened.plaintext, b"hello");

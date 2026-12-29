@@ -27,6 +27,10 @@ pub enum AccessError {
     Crypto(String),
     /// Serialization failure.
     Encoding(String),
+    /// The carrier failed or timed out. The request may be retried.
+    Transport(String),
+    /// Durable storage failed. The change was not committed.
+    Storage(String),
 }
 
 impl fmt::Display for AccessError {
@@ -42,6 +46,8 @@ impl fmt::Display for AccessError {
             Self::ApprovalRequired => formatter.write_str("owner approval is required"),
             Self::Crypto(message) => write!(formatter, "cryptographic failure: {message}"),
             Self::Encoding(message) => write!(formatter, "encoding failure: {message}"),
+            Self::Transport(message) => write!(formatter, "transport failure: {message}"),
+            Self::Storage(message) => write!(formatter, "storage failure: {message}"),
         }
     }
 }

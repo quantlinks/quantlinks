@@ -19,6 +19,7 @@ name = "quantlinks-verify"
 path = "src/bin/quantlinks-verify.rs"
 
 [dependencies]
+net-access = { package = "quantlinks-net-access", path = "../net-access", version = "1.4.1" }
 net-blobs = { package = "quantlinks-net-blobs", path = "../net-blobs", version = "1.4.1" }
 net-auth = { package = "quantlinks-net-auth", path = "../net-auth", version = "1.4.1" }
 net-constrained = { package = "quantlinks-net-constrained", path = "../net-constrained", version = "1.4.1" }
