@@ -29,17 +29,26 @@ pub const PROTOCOL_VERSION: u16 = 2;
 pub const CAP_STREAMING_UPLOAD: &str = "streaming-upload";
 /// Reliable cross-node delivery and delivery status queries.
 pub const CAP_DELIVERY: &str = "delivery";
+/// Capability for resolving personal identities hosted by linked nodes.
+pub const CAP_IDENTITIES: &str = "identities";
 /// Signed epoch notices on sessions and epoch watching. Clients opt in
 /// through [`Handshake::guarded`].
 pub const CAP_EPOCH: &str = "revocation-epoch";
 /// Longest time a [`Request::WatchEpoch`] is held.
 pub const MAX_EPOCH_WAIT_MILLIS: u64 = 20_000;
 /// Every optional protocol capability this build supports.
-pub const CAPABILITIES: &[&str] = &[CAP_DELIVERY, CAP_EPOCH, CAP_STREAMING_UPLOAD];
+pub const CAPABILITIES: &[&str] = &[
+    CAP_DELIVERY,
+    CAP_EPOCH,
+    CAP_IDENTITIES,
+    CAP_STREAMING_UPLOAD,
+];
 const MAX_OFFERED_CAPABILITIES: usize = 64;
 
 mod epochs;
 pub use epochs::EpochSignal;
+mod identities;
+pub use identities::{DirectoryEntry, IdentityRecord};
 mod ingress;
 mod persist;
 pub use ingress::{DeliveryRecord, DeliveryReport, RouteLimit};
@@ -307,6 +316,11 @@ pub enum Request {
         /// Longest wait in milliseconds, capped by [`MAX_EPOCH_WAIT_MILLIS`].
         wait_millis: u64,
     },
+    /// Resolves a personal identity by key identifier across linked nodes.
+    ResolveIdentity {
+        /// Identifier of the identity root key.
+        identity: String,
+    },
     /// End this session.
     Close,
 }
@@ -400,6 +414,11 @@ pub enum Response {
         /// Progress.
         status: crate::delivery::DeliveryStatus,
     },
+    /// Answer to [`Request::ResolveIdentity`].
+    Identity {
+        /// Newest directory known and any newer advertised pointer.
+        record: Box<IdentityRecord>,
+    },
     /// Session closed.
     Closed,
     /// Signed revocation state. A revoked grant receives only this response.
@@ -421,6 +440,7 @@ impl Request {
         match self {
             Self::RequestWrite { .. } => Some(CAP_STREAMING_UPLOAD),
             Self::DeliveryStatus { .. } => Some(CAP_DELIVERY),
+            Self::ResolveIdentity { .. } => Some(CAP_IDENTITIES),
             Self::WatchEpoch { .. } => Some(CAP_EPOCH),
             _ => None,
         }
@@ -663,6 +683,7 @@ pub struct AccessService {
     extra: persist::Extra,
     routes: ingress::Routes,
     epochs: epochs::Epochs,
+    remote_directories: identities::Remote,
 }
 
 impl AccessService {
@@ -733,6 +754,7 @@ impl AccessService {
             extra: persist::Extra::default(),
             routes: ingress::Routes::default(),
             epochs: epochs::Epochs::default(),
+            remote_directories: identities::Remote::default(),
         })
     }
 
@@ -845,6 +867,7 @@ impl AccessService {
             extra: persist::Extra::default(),
             routes: ingress::Routes::default(),
             epochs: epochs::Epochs::default(),
+            remote_directories: identities::Remote::default(),
         })
     }
 
@@ -987,6 +1010,8 @@ impl AccessService {
     ) -> Result<u64, AccessError> {
         let _mailbox_id = ResourceId::new(mailbox.to_owned())?;
         directory.verify()?;
+        directory.check_fresh(crate::channel::unix_now())?;
+        self.check_host(mailbox, directory)?;
         if let Some(existing) = self.directories.get(mailbox) {
             if existing.body.identity != directory.body.identity {
                 return Err(AccessError::Authentication);
@@ -1304,6 +1329,9 @@ impl AccessService {
             Request::ResolveDirectory { mailbox } => {
                 self.resolve_directory(connection, &mailbox, now)
             }
+            Request::ResolveIdentity { identity } => {
+                self.resolve_identity(connection, &identity, now)
+            }
             Request::GetRevocationEpoch => self.get_revocation_epoch(connection, now),
             Request::RegisterService { service_id, mode } => {
                 self.register_service(connection, &service_id, mode, now)
@@ -1359,6 +1387,8 @@ impl AccessService {
             now,
         )?;
         directory.verify()?;
+        directory.check_fresh(now)?;
+        self.check_host(mailbox, directory)?;
         // Only the owner can create the first identity binding of a mailbox.
         if !self.directories.contains_key(mailbox) {
             return Err(AccessError::Denied);

@@ -17,8 +17,8 @@ use core::fmt;
 
 use net_crypto::recovery::{ShamirShare, combine_shares, split_secret};
 use net_crypto::{
-    AeadKey, AwsLcProvider, Nonce, Signature, SignatureKeyPair, Suite, identity_from_seed,
-    open_record, random_array, seal_record, sign,
+    AeadKey, AwsLcProvider, Nonce, Provider as _, Signature, SignatureKeyPair, Suite,
+    identity_from_seed, open_record, random_array, seal_record, sign,
 };
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
@@ -51,7 +51,8 @@ pub enum KeyClass {
     /// Owner authority key for third-party integration grants and
     /// revocations. It is never the node identity or management key.
     OwnerAuthority,
-    /// Device content encryption key used for personal endpoint objects.
+    /// ML-KEM device content key used for personal endpoint objects. Requires
+    /// explicit unlock and cannot sign.
     ContentDevice,
     /// Third-party application access signing key.
     ApplicationAccess,
@@ -73,7 +74,10 @@ impl KeyClass {
     /// Returns whether keys of this class require explicit passphrase unlock.
     #[must_use]
     pub const fn requires_passphrase(self) -> bool {
-        matches!(self, Self::UserIdentity | Self::OwnerAuthority)
+        matches!(
+            self,
+            Self::UserIdentity | Self::OwnerAuthority | Self::ContentDevice
+        )
     }
 }
 
@@ -212,11 +216,77 @@ impl KeyRecord {
     }
 }
 
+/// Secret key material of an unlocked session.
+#[allow(clippy::missing_docs_in_private_items, reason = "private holder")]
+enum Custody {
+    Signing(Arc<SignatureKeyPair>),
+    Kem(Arc<net_crypto::KemKeyPair>),
+}
+
+#[allow(clippy::missing_docs_in_private_items, reason = "private holder")]
+impl Custody {
+    fn generate(class: KeyClass) -> Result<(Self, Zeroizing<Vec<u8>>), KeystoreError> {
+        if class == KeyClass::ContentDevice {
+            let pair = AwsLcProvider::new()
+                .kem_generate(&Suite::V1)
+                .map_err(|_| KeystoreError::Crypto("ML-KEM key generation failed"))?;
+            let secret = Zeroizing::new(pair.secret_key().as_bytes().to_vec());
+            return Ok((Self::Kem(Arc::new(pair)), secret));
+        }
+        let seed = Zeroizing::new(Vec::from(
+            random_array::<32>()
+                .map_err(|_| KeystoreError::Crypto("random seed generation failed"))?,
+        ));
+        Ok((Self::restore(class, &seed, &[])?, seed))
+    }
+
+    fn restore(class: KeyClass, secret: &[u8], public: &[u8]) -> Result<Self, KeystoreError> {
+        if class == KeyClass::ContentDevice {
+            let invalid = |_| KeystoreError::AuthenticationFailed;
+            let secret_key = net_crypto::KemSecretKey::from_bytes(secret).map_err(invalid)?;
+            let public_key = net_crypto::KemPublicKey::from_bytes(public).map_err(invalid)?;
+            // The metadata public key is not wrapped, so prove it matches.
+            let provider = AwsLcProvider::new();
+            let (ciphertext, expected) = provider
+                .kem_encapsulate(&Suite::V1, &public_key)
+                .map_err(invalid)?;
+            let actual = provider
+                .kem_decapsulate(&Suite::V1, &secret_key, &ciphertext)
+                .map_err(invalid)?;
+            if actual.as_bytes() != expected.as_bytes() {
+                return Err(KeystoreError::AuthenticationFailed);
+            }
+            return Ok(Self::Kem(Arc::new(net_crypto::KemKeyPair::new(
+                secret_key, public_key,
+            ))));
+        }
+        identity_from_seed(secret)
+            .map(|pair| Self::Signing(Arc::new(pair)))
+            .map_err(|_| KeystoreError::Crypto("ML-DSA-87 key derivation failed"))
+    }
+
+    fn public(&self) -> Vec<u8> {
+        match self {
+            Self::Signing(pair) => pair.public_key().as_bytes().to_vec(),
+            Self::Kem(pair) => pair.public_key().as_bytes().to_vec(),
+        }
+    }
+
+    const fn signing(&self) -> Result<&Arc<SignatureKeyPair>, KeystoreError> {
+        match self {
+            Self::Signing(pair) => Ok(pair),
+            Self::Kem(_) => Err(KeystoreError::InvalidConfig(
+                "content device keys cannot sign",
+            )),
+        }
+    }
+}
+
 /// Unlocked in-memory session; all secret fields are redacted from Debug.
 struct UnlockedSession {
     /// Derived software ML-DSA-87 keypair shared with callers without
     /// re-running key derivation.
-    keypair: Arc<SignatureKeyPair>,
+    keypair: Custody,
     /// Seed used to derive keypair (for recovery shares/rotation).
     seed: Zeroizing<Vec<u8>>,
     /// Cached KEK for user keys (for rotation re-wrap).
@@ -433,13 +503,8 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             random_array::<32>()
                 .map_err(|_| KeystoreError::Crypto("random DEK generation failed"))?,
         );
-        let seed = Zeroizing::new(
-            random_array::<32>()
-                .map_err(|_| KeystoreError::Crypto("random seed generation failed"))?,
-        );
-        let keypair = identity_from_seed(&seed[..])
-            .map_err(|_| KeystoreError::Crypto("ML-DSA-87 key derivation failed"))?;
-        let public_key = keypair.public_key().as_bytes().to_vec();
+        let (keypair, seed) = Custody::generate(class)?;
+        let public_key = keypair.public();
         let salt = random_array::<ARGON2_SALT_LEN>()
             .map_err(|_| KeystoreError::Crypto("random salt generation failed"))?;
         let params = Argon2Params::default();
@@ -516,8 +581,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             &seed_aad(key_id, record.class),
             &record.wrapped_seed,
         )?;
-        let keypair = identity_from_seed(&seed[..])
-            .map_err(|_| KeystoreError::Crypto("ML-DSA-87 key derivation failed"))?;
+        let keypair = Custody::restore(record.class, &seed[..], &record.public_key)?;
         let expires_at_ms = match self.policy.node_session_ttl_ms {
             Some(ttl) => Some(
                 now_ms
@@ -527,7 +591,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             None => None,
         };
         let session = UnlockedSession {
-            keypair: Arc::new(keypair),
+            keypair,
             seed,
             kek: None,
             last_used_ms: now_ms,
@@ -582,13 +646,12 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             &record.wrapped_seed,
         )
         .map_err(|_| KeystoreError::AuthenticationFailed)?;
-        let keypair = identity_from_seed(&seed[..])
-            .map_err(|_| KeystoreError::Crypto("ML-DSA-87 key derivation failed"))?;
+        let keypair = Custody::restore(record.class, &seed[..], &record.public_key)?;
         let expires_at_ms = now_ms
             .checked_add(self.policy.user_session_ttl_ms)
             .ok_or(KeystoreError::InvalidConfig("session time overflow"))?;
         let session = UnlockedSession {
-            keypair: Arc::new(keypair),
+            keypair,
             seed,
             kek: Some(kek),
             last_used_ms: now_ms,
@@ -659,7 +722,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             return Err(KeystoreError::Locked);
         };
         session.last_used_ms = now_ms;
-        sign(session.keypair.secret_key(), message)
+        sign(session.keypair.signing()?.secret_key(), message)
             .map_err(|_| KeystoreError::Crypto("ML-DSA-87 signing failed"))
     }
 
@@ -692,7 +755,33 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             return Err(KeystoreError::Locked);
         };
         session.last_used_ms = now_ms;
-        Ok(Arc::clone(&session.keypair))
+        session.keypair.signing().map(Arc::clone)
+    }
+
+    /// Returns the ML-KEM key pair of an unlocked content device key.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeystoreError::Locked`] or an expiry error when no session
+    /// is live, and [`KeystoreError::InvalidConfig`] for other key classes.
+    pub fn content_keypair(
+        &mut self,
+        key_id: &str,
+        now_ms: u64,
+    ) -> Result<Arc<net_crypto::KemKeyPair>, KeystoreError> {
+        self.record(key_id)?;
+        let session = self.sessions.get_mut(key_id).ok_or(KeystoreError::Locked)?;
+        if let Some(reason) = session_expired(session, now_ms) {
+            let _removed = self.sessions.remove(key_id);
+            return Err(reason);
+        }
+        session.last_used_ms = now_ms;
+        match &session.keypair {
+            Custody::Kem(pair) => Ok(Arc::clone(pair)),
+            Custody::Signing(_) => Err(KeystoreError::InvalidConfig(
+                "content_keypair requires a content device key",
+            )),
+        }
     }
 
     /// Returns public metadata for a key without secret material.
@@ -733,13 +822,8 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             random_array::<32>()
                 .map_err(|_| KeystoreError::Crypto("random DEK generation failed"))?,
         );
-        let new_seed = Zeroizing::new(Vec::from(
-            random_array::<32>()
-                .map_err(|_| KeystoreError::Crypto("random seed generation failed"))?,
-        ));
-        let new_keypair = identity_from_seed(&new_seed[..])
-            .map_err(|_| KeystoreError::Crypto("ML-DSA-87 key derivation failed"))?;
-        let new_public_key = new_keypair.public_key().as_bytes().to_vec();
+        let (new_keypair, new_seed) = Custody::generate(record.class)?;
+        let new_public_key = new_keypair.public();
         let wrapped_seed =
             seal_secret(&new_dek[..], &seed_aad(key_id, record.class), &new_seed[..])?;
         let previous_secret = Zeroizing::new(self.backend.load_secret(key_id)?);
@@ -785,7 +869,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             return Err(error);
         }
         if let Some(entry) = self.sessions.get_mut(key_id) {
-            entry.keypair = Arc::new(new_keypair);
+            entry.keypair = new_keypair;
             entry.seed = new_seed;
             entry.last_used_ms = now_ms;
             entry.expires_at_ms = expires_at_ms;
@@ -815,6 +899,7 @@ impl<B: OsKeystoreBackend> KeyStore<B> {
             let _removed = self.sessions.remove(key_id);
             return Err(reason);
         }
+        let _signing = session.keypair.signing()?;
         let seed = session.seed.clone();
         split_secret(&seed[..], threshold, total)
             .map_err(|_| KeystoreError::Recovery("recovery share split failed"))

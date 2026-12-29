@@ -4,6 +4,7 @@
 
 #![cfg(unix)]
 #![allow(
+    clippy::redundant_pub_crate,
     clippy::manual_is_multiple_of,
     clippy::arithmetic_side_effects,
     clippy::as_conversions,
@@ -65,6 +66,7 @@
 )]
 
 mod delivery;
+mod identities;
 mod objects;
 mod revocation;
 mod store;

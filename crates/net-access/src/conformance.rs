@@ -185,6 +185,35 @@ fn evaluate(kind: &str, input: &Value) -> Option<Result<Value, AccessError>> {
             )?;
             Ok(json!({"changed": changed, "epoch": mark.epoch}))
         })(),
+        "directory" => (|| {
+            let directory: crate::DeviceDirectory = typed(input, "directory")?;
+            directory.verify()?;
+            directory.check_fresh(number(input, "now")?)?;
+            let mark = directory.mark()?;
+            Ok(json!({"identity": mark.identity, "version": mark.version, "digest": mark.digest}))
+        })(),
+        "directory-advance" => (|| {
+            let held: crate::identity::DirectoryMark = typed(input, "held")?;
+            let next: crate::identity::DirectoryMark = typed(input, "next")?;
+            held.validate()?;
+            next.validate()?;
+            Ok(json!({"advanced": held.succeeds(&next)?}))
+        })(),
+        "directory-locator" => (|| {
+            let mark = crate::identity::DirectoryMark::from_locator(text(input, "locator")?)?;
+            Ok(json!({"mark": mark}))
+        })(),
+        "device-request" => (|| {
+            let request: crate::identity::DeviceRequest = typed(input, "request")?;
+            let entry =
+                request.confirm(text(input, "fingerprint")?, typed(input, "allow_node")?)?;
+            Ok(json!({"key_id": entry.encryption_key.key_id()?}))
+        })(),
+        "exchange-message" => (|| {
+            let message =
+                crate::exchange::ExchangeMessage::decode(text(input, "json")?.as_bytes())?;
+            Ok(json!({"canonical": serde_json::to_string(&message)?}))
+        })(),
         _ => return None,
     })
 }
@@ -250,6 +279,22 @@ pub fn fuzz(data: &[u8]) {
         let floor = mark.epoch;
         drop(mark.advance(floor.saturating_add(1), None, None, floor));
     }
+    if let Ok(directory) = serde_json::from_slice::<crate::DeviceDirectory>(data) {
+        drop(directory.check_fresh(u64::MAX >> 1));
+        drop(directory.verify());
+    }
+    if let Ok(request) = serde_json::from_slice::<crate::identity::DeviceRequest>(data) {
+        drop(request.confirm("", false));
+    }
+    if let Ok(record) = serde_json::from_slice::<crate::protocol::IdentityRecord>(data) {
+        drop(record.usable(""));
+    }
+    drop(crate::exchange::ExchangeMessage::decode(data));
+    if let Ok(locator) = core::str::from_utf8(data) {
+        drop(crate::identity::DirectoryMark::from_locator(locator));
+    }
+    parse::<crate::offline::AdminBundle>(data);
+    parse::<crate::offline::AdminExport>(data);
     parse::<crate::ObjectBody>(data);
     parse::<crate::protocol::ChangeIntent>(data);
     parse::<crate::protocol::OutboxEntry>(data);

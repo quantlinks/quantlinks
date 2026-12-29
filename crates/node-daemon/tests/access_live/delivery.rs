@@ -70,7 +70,7 @@ impl Drop for Path {
     }
 }
 
-fn free_port() -> u16 {
+pub(super) fn free_port() -> u16 {
     UdpSocket::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -78,14 +78,14 @@ fn free_port() -> u16 {
         .port()
 }
 
-fn report(node: &Node) -> DeliveryReport {
+pub(super) fn report(node: &Node) -> DeliveryReport {
     match node.admin(AdminRequest::DeliveryReport) {
         AdminResponse::DeliveryReport { report } => report,
         other => panic!("{other:?}"),
     }
 }
 
-fn configure(node: &mut Node, port: u16, via: u16, peer: &str) {
+pub(super) fn configure(node: &mut Node, port: u16, via: u16, peer: &str) {
     node.kill();
     let mut document = net_config::ConfigDocument::defaults();
     document.messaging.udp_bind = Some(format!("127.0.0.1:{port}"));
@@ -96,7 +96,7 @@ fn configure(node: &mut Node, port: u16, via: u16, peer: &str) {
     node.boot();
 }
 
-fn linked(node: &Node) {
+pub(super) fn linked(node: &Node) {
     wait_for("mesh link", || {
         report(node)
             .links
@@ -106,7 +106,7 @@ fn linked(node: &Node) {
     });
 }
 
-fn mailbox_rules(mailbox: &str) -> Vec<CapabilityRule> {
+pub(super) fn mailbox_rules(mailbox: &str) -> Vec<CapabilityRule> {
     [
         IntegrationCapability::ObjectList,
         IntegrationCapability::ObjectSend,

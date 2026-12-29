@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { NetApiClient, WorkloadStatus } from "./api";
+import { accessPanels } from "./access";
 import { applyDesiredConfig } from "./configActions";
 import { runConnectionCheck } from "./health";
 import { renderChat, selectConversation } from "./chat";
@@ -5114,7 +5115,7 @@ function renderSettings(ctx: ViewContext): HTMLElement {
 
   refreshStagedBar();
   section.append(form);
-  section.append(renderOwnerAccessCard(ctx));
+  section.append(renderOwnerAccessCard(ctx), ...accessPanels(ctx.i18n, ctx.client));
   return section;
 }
 

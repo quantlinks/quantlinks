@@ -1,0 +1,323 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+import type { NetApiClient } from "./api";
+import { el } from "./dom";
+import type { I18n } from "./i18n";
+import { pageRow } from "./layout";
+
+type Fields = Record<string, unknown>;
+
+interface Device {
+  id: string;
+  node: boolean;
+  fingerprint: string;
+  mine: boolean;
+  request: string;
+}
+
+interface Identity {
+  id: string;
+  version: number;
+  expiresAt: number;
+  stale: boolean;
+  host: string;
+  devices: Device[];
+  mine: Device | null;
+}
+
+export function isDesktopShell(): boolean {
+  return window.__TAURI_INTERNALS__ !== undefined;
+}
+
+function isFields(value: unknown): value is Fields {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function fields(value: unknown): Fields | null {
+  return isFields(value) ? value : null;
+}
+
+const noop = (): void => undefined;
+
+function str(source: Fields, key: string): string {
+  const value = source[key];
+  return typeof value === "string" ? value : "";
+}
+
+function num(source: Fields, key: string): number {
+  const value = source[key];
+  return typeof value === "number" ? value : 0;
+}
+
+function flag(source: Fields, key: string): boolean {
+  return source[key] === true;
+}
+
+function list(value: unknown): Fields[] {
+  return Array.isArray(value) ? value.map(fields).filter((entry): entry is Fields => entry !== null) : [];
+}
+
+async function call(client: NetApiClient, method: string, params: Fields = {}): Promise<unknown> {
+  const result = await client.ownerAccess(method, params);
+  const parsed: unknown = typeof result === "string" ? JSON.parse(result) : result;
+  return parsed;
+}
+
+async function callFields(client: NetApiClient, method: string, params: Fields = {}): Promise<Fields> {
+  const result = fields(await call(client, method, params));
+  if (!result) throw new Error(`${method} returned an invalid payload`);
+  return result;
+}
+
+function device(value: unknown): Device | null {
+  const source = fields(value);
+  if (!source) return null;
+  return {
+    id: str(source, "device_id"),
+    node: flag(source, "node"),
+    fingerprint: str(source, "fingerprint"),
+    mine: flag(source, "this_device"),
+    request: source["request"] === undefined ? "" : JSON.stringify(source["request"]),
+  };
+}
+
+function identity(source: Fields): Identity {
+  const host = fields(source["host"]);
+  return {
+    id: str(source, "identity"),
+    version: num(source, "version"),
+    expiresAt: num(source, "expires_at"),
+    stale: flag(source, "stale"),
+    host: host ? `${str(host, "mailbox")} @ ${str(host, "endpoint")}` : "",
+    devices: list(source["devices"]).map(device).filter((entry): entry is Device => entry !== null),
+    mine: device(source["this_device"]),
+  };
+}
+
+/** Small form kit shared by the owner panels. Actions run one at a time. */
+class Panel {
+  readonly body = el("div", { class: "access-panel-body" });
+  readonly status = el("p", { class: "provenance-note", role: "status" });
+  readonly root: HTMLElement;
+  busy = false;
+
+  constructor(
+    readonly i18n: I18n,
+    readonly client: NetApiClient,
+    prefix: string,
+    intro: string,
+  ) {
+    this.status.id = `${prefix}-status`;
+    this.root = el("section", { class: "card access-panel", id: `${prefix}-panel` }, [
+      el("h2", { class: "card-title" }, [i18n.t(`${prefix}-title`)]),
+      el("p", { class: "explainer" }, [i18n.t(intro)]),
+      this.status,
+      this.body,
+    ]);
+  }
+
+  row(key: string, control: HTMLElement): HTMLElement {
+    return pageRow(el("label", { class: "field-label", for: control.id }, [this.i18n.t(key)]), "", control);
+  }
+
+  input(id: string, type = "text"): HTMLInputElement {
+    const input = el("input", { id, type });
+    input.autocomplete = "off";
+    return input;
+  }
+
+  area(id: string): HTMLTextAreaElement {
+    const area = el("textarea", { id, dir: "ltr" });
+    area.rows = 4;
+    area.spellcheck = false;
+    return area;
+  }
+
+  check(id: string, key: string): { box: HTMLInputElement; row: HTMLElement } {
+    const box = this.input(id, "checkbox");
+    return { box, row: el("label", { class: "access-check", for: id }, [box, this.i18n.t(key)]) };
+  }
+
+  button(id: string, key: string, action: () => Promise<string>): HTMLButtonElement {
+    const control = el("button", { type: "button", class: "secondary-button", id }, [this.i18n.t(key)]);
+    control.addEventListener("click", () => {
+      void this.run(action);
+    });
+    return control;
+  }
+
+  async run(action: () => Promise<string>, quiet = false): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.root.setAttribute("aria-busy", "true");
+    this.status.dataset["tone"] = "";
+    if (!quiet) this.status.textContent = this.i18n.t("identity-working");
+    try {
+      this.status.textContent = await action();
+    } catch (error) {
+      this.status.dataset["tone"] = "error";
+      this.status.textContent = error instanceof Error ? error.message : String(error);
+    } finally {
+      this.busy = false;
+      this.root.removeAttribute("aria-busy");
+    }
+  }
+
+  facts(rows: Array<[string, string]>): HTMLElement {
+    return el("dl", { class: "kv-list" }, rows.flatMap(([key, value]) => [
+      el("dt", {}, [this.i18n.t(key)]),
+      el("dd", {}, [value]),
+    ]));
+  }
+}
+
+function renderIdentity(i18n: I18n, client: NetApiClient): HTMLElement {
+  const panel = new Panel(i18n, client, "identity", "identity-intro");
+  const t = (key: string): string => i18n.t(key);
+  const passphrase = panel.input("identity-passphrase", "password");
+  const ownerPassphrase = panel.input("identity-owner-passphrase", "password");
+  const name = panel.input("identity-device-name");
+  const request = panel.area("identity-new-request");
+  const review = el("div", { id: "identity-review-result" });
+  let reviewed: (Device & { source: string; confirmed: HTMLInputElement; allowNode: HTMLInputElement }) | null = null;
+
+  const resetReview = (): void => {
+    reviewed = null;
+    review.replaceChildren();
+  };
+  let syncRecovery = noop;
+  const ready = (): boolean => reviewed !== null && reviewed.confirmed.checked && (!reviewed.node || reviewed.allowNode.checked);
+  request.addEventListener("input", () => {
+    resetReview();
+    syncRecovery();
+  });
+
+  const consent = (): Fields => {
+    if (!reviewed) return {};
+    return {
+      request: reviewed.source,
+      fingerprint: reviewed.confirmed.checked ? reviewed.fingerprint : "unconfirmed",
+      allowNode: reviewed.allowNode.checked,
+    };
+  };
+
+  const mutate = async (method: string, params: Fields = {}): Promise<string> => {
+    const result = await callFields(client, method, { ...params, passphrase: passphrase.value });
+    request.value = "";
+    ownerPassphrase.value = "";
+    resetReview();
+    show(identity(result));
+    const said: string[] = [];
+    if (str(result, "notice")) said.push(t("identity-prior"));
+    if (str(result, "published")) said.push(t("identity-published"));
+    else if (str(result, "identity")) said.push(t("identity-pending"));
+    return said.join(" ");
+  };
+
+  const deviceLine = (entry: Device): HTMLElement => el("div", { class: "access-device" }, [
+    el("strong", {}, [entry.id]),
+    entry.mine ? el("span", {}, [` · ${t("identity-this-device")}`]) : null,
+    entry.node ? el("span", {}, [` · ${t("identity-node")}`]) : null,
+    el("div", { class: "provenance-note" }, [t("identity-fingerprint"), " ", el("code", { dir: "ltr" }, [entry.fingerprint])]),
+  ]);
+
+  const show = (current: Identity): void => {
+    const secretRow = panel.row("identity-passphrase", passphrase);
+    if (!current.id) {
+      const parts: Array<Node | null> = [el("p", {}, [t("identity-none")]), secretRow, panel.row("identity-device-name", name)];
+      parts.push(el("div", { class: "inline-actions" }, [
+        panel.button("identity-create", "identity-create", () => mutate("identity-init", { deviceId: name.value.trim() })),
+        panel.button("identity-request", "identity-request", async () => {
+          await callFields(client, "device-request", { deviceId: name.value.trim(), passphrase: passphrase.value });
+          show(identity(await callFields(client, "identity-show")));
+          return "";
+        }),
+      ]));
+      if (current.mine) {
+        const out = panel.area("identity-my-request");
+        out.value = current.mine.request;
+        out.readOnly = true;
+        parts.push(deviceLine(current.mine), panel.row("identity-my-request", out));
+      }
+      panel.body.replaceChildren(...parts.filter((part): part is Node => part !== null));
+      return;
+    }
+    const ack = panel.check("identity-ack", "identity-ack");
+    const recover = panel.button("identity-recover", "identity-recover", () =>
+      mutate("device-recover", { ...consent(), acknowledged: ack.box.checked }));
+    syncRecovery = () => {
+      recover.disabled = !ack.box.checked || (request.value.trim() !== "" && !ready());
+    };
+    ack.box.addEventListener("change", syncRecovery);
+    syncRecovery();
+    const devices = current.devices.map((entry, index) => {
+      const remove = panel.button(`identity-remove-${index}`, "identity-remove", () => mutate("device-remove", { deviceId: entry.id }));
+      remove.setAttribute("aria-label", `${t("identity-remove")}: ${entry.id}`);
+      remove.disabled = current.devices.length < 2;
+      return el("li", { class: "access-row", data: { device: entry.id } }, [deviceLine(entry), remove]);
+    });
+    const facts: Array<[string, string]> = [
+      ["identity-id", current.id],
+      ["identity-version", i18n.richNumber(current.version)],
+      ["identity-expires", i18n.dateTime(current.expiresAt * 1000)],
+    ];
+    if (current.host) facts.push(["identity-host", current.host]);
+    panel.body.replaceChildren(
+      panel.facts(facts),
+      current.stale ? el("p", { role: "note" }, [t("identity-stale")]) : "",
+      secretRow,
+      el("ul", { class: "access-list", id: "identity-devices" }, devices),
+      el("p", { class: "provenance-note" }, [t("identity-prior")]),
+      panel.row("identity-new-request", request),
+      panel.button("identity-review", "identity-review", async () => {
+        const source = request.value.trim();
+        const found = device(await callFields(client, "device-inspect", { request: source }));
+        if (!found) throw new Error("device-inspect returned an invalid payload");
+        const confirmed = panel.check("identity-confirm", "identity-compare");
+        const allowNode = panel.check("identity-allow-node", "identity-allow-node");
+        reviewed = { ...found, source, confirmed: confirmed.box, allowNode: allowNode.box };
+        const add = panel.button("identity-enroll", "identity-enroll", () => mutate("device-enroll", consent()));
+        const sync = (): void => {
+          add.disabled = !ready();
+          syncRecovery();
+        };
+        confirmed.box.addEventListener("change", sync);
+        allowNode.box.addEventListener("change", sync);
+        sync();
+        review.replaceChildren(deviceLine(found), confirmed.row, found.node ? allowNode.row : "", add);
+        return "";
+      }),
+      review,
+      panel.row("identity-owner-passphrase", ownerPassphrase),
+      el("div", { class: "inline-actions" }, [
+        panel.button("identity-publish", "identity-publish", () => mutate("identity-publish", { ownerPassphrase: ownerPassphrase.value })),
+        panel.button("identity-refresh", "identity-refresh", load),
+      ]),
+      el("details", { id: "identity-recovery" }, [
+        el("summary", {}, [t("identity-recover-title")]),
+        el("p", {}, [t("identity-recover-intro")]),
+        ack.row,
+        recover,
+      ]),
+    );
+  };
+
+  const load = async (): Promise<string> => {
+    show(identity(await callFields(client, "identity-show")));
+    return "";
+  };
+  void panel.run(load, true);
+  return panel.root;
+}
+
+let kept: { i18n: I18n; locale: string; nodes: HTMLElement[] } | null = null;
+
+/** Desktop owner panels. They survive rerenders so typed input is kept. */
+export function accessPanels(i18n: I18n, client: NetApiClient): HTMLElement[] {
+  if (!isDesktopShell()) return [];
+  const locale = document.documentElement.lang + i18n.intlLocale();
+  if (kept?.i18n !== i18n || kept.locale !== locale) {
+    kept = { i18n, locale, nodes: [renderIdentity(i18n, client)] };
+  }
+  return kept.nodes;
+}

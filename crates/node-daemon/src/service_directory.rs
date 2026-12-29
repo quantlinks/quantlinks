@@ -51,6 +51,7 @@ pub struct ServiceDirectory {
     local_catalog: Option<SignedServiceCatalog>,
     learned: BTreeMap<String, SignedServiceCatalog>,
     persist_path: Option<PathBuf>,
+    pointers: Vec<ServiceDescriptor>,
 }
 
 impl ServiceDirectory {
@@ -98,6 +99,7 @@ impl ServiceDirectory {
             local_catalog: None,
             learned: BTreeMap::new(),
             persist_path: Some(path),
+            pointers: Vec::new(),
         };
         for encoded in stored.learned_records {
             let record_bytes = decode_hex(&encoded).ok_or_else(|| {
@@ -115,6 +117,76 @@ impl ServiceDirectory {
             }
         }
         Ok(directory)
+    }
+
+    /// Replaces the directory pointers carried beside the service
+    /// descriptors of the local catalog. Service descriptors keep priority
+    /// when the catalog is full.
+    pub fn set_directory_pointers(
+        &mut self,
+        marks: &[net_access::identity::DirectoryMark],
+    ) -> Result<(), DaemonError> {
+        self.pointers = marks
+            .iter()
+            .enumerate()
+            .map(|(index, mark)| {
+                ServiceDescriptor::new(
+                    format!("{POINTER_PREFIX}{index}"),
+                    net_overlay::ServiceKind::Other,
+                    "Personal directory",
+                    mark.locator(),
+                    0,
+                    0,
+                )
+                .map_err(|error| DaemonError::Operation(error.to_string()))
+            })
+            .collect::<Result<_, _>>()?;
+        Ok(())
+    }
+
+    /// Encodes a catalog for exchange with a peer.
+    pub fn encode_catalog(catalog: &SignedServiceCatalog) -> Result<Vec<u8>, DaemonError> {
+        DhtRecord::Mutable(catalog.record().clone())
+            .encode()
+            .map_err(|error| DaemonError::Operation(error.to_string()))
+    }
+
+    /// Ingests a catalog received directly from `peer`, which must be its
+    /// signer, and returns its directory pointers.
+    pub fn ingest_from_peer(
+        &mut self,
+        peer: &str,
+        encoded: &[u8],
+    ) -> Result<Vec<net_access::identity::DirectoryMark>, DaemonError> {
+        let refuse = |reason: &str| DaemonError::Operation(String::from(reason));
+        let DhtRecord::Mutable(record) = DhtRecord::decode_verified(encoded)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?
+        else {
+            return Err(refuse("catalog record must be signed"));
+        };
+        if endpoint_hex(record.signer().verifying_key()).as_deref() != Some(peer) {
+            return Err(refuse("catalog was not signed by the sending peer"));
+        }
+        let catalog = SignedServiceCatalog::from_record(&record)
+            .map_err(|error| DaemonError::Operation(error.to_string()))?;
+        let marks = catalog
+            .descriptors()
+            .iter()
+            .filter(|descriptor| is_directory_pointer(descriptor))
+            .map(|descriptor| {
+                net_access::identity::DirectoryMark::from_locator(&descriptor.locator)
+                    .map_err(|error| DaemonError::Operation(error.to_string()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let owner = catalog.identity().to_did_string();
+        let known = self.learned.get(&owner).is_some_and(|held| {
+            held.sequence() == catalog.sequence()
+                && held.record().value() == catalog.record().value()
+        });
+        if !known {
+            self.ingest_record(encoded)?;
+        }
+        Ok(marks)
     }
 
     /// Returns the cached local catalog, when already minted in this process.
@@ -140,8 +212,11 @@ impl ServiceDirectory {
     pub fn ensure_local_catalog(
         &mut self,
         identity: &SignatureKeyPair,
-        descriptors: Vec<ServiceDescriptor>,
+        mut descriptors: Vec<ServiceDescriptor>,
     ) -> Result<SignedServiceCatalog, DaemonError> {
+        descriptors.retain(|descriptor| !is_directory_pointer(descriptor));
+        let room = net_overlay::service::MAX_SERVICE_DESCRIPTORS.saturating_sub(descriptors.len());
+        descriptors.extend(self.pointers.iter().take(room).cloned());
         let identity_did = DidKey::from_verifying_key(identity.public_key().clone());
         if let Some(existing) = &self.local_catalog
             && existing.identity() == &identity_did
@@ -314,6 +389,12 @@ impl ServiceDirectory {
 }
 
 /// Compares local descriptors ignoring the refreshed publication timestamp.
+const POINTER_PREFIX: &str = "directory:";
+
+pub(crate) fn is_directory_pointer(descriptor: &ServiceDescriptor) -> bool {
+    descriptor.kind == net_overlay::ServiceKind::Other && descriptor.id.starts_with(POINTER_PREFIX)
+}
+
 fn same_local_descriptors(left: &[ServiceDescriptor], right: &[ServiceDescriptor]) -> bool {
     left.len() == right.len()
         && left.iter().zip(right).all(|(existing, candidate)| {

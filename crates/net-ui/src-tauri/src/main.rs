@@ -1070,30 +1070,198 @@ fn run_owner_cli(
     args: &[String],
     passphrase: Option<&str>,
 ) -> Result<String, String> {
+    run_owner_cli_with(state_dir, state_dir, args, passphrase, None)
+}
+
+fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
+/// Owner-device directory for personal keys, beside the daemon state.
+fn identity_home(state_dir: &Path) -> PathBuf {
+    let mut name = state_dir.file_name().unwrap_or_default().to_os_string();
+    name.push("-identity");
+    state_dir.with_file_name(name)
+}
+
+/// One allowlisted owner command prepared for execution.
+#[derive(Debug, Default)]
+struct OwnerCall {
+    args: Vec<String>,
+    passphrase: Option<String>,
+    owner_passphrase: Option<String>,
+    input: Option<String>,
+}
+
+impl OwnerCall {
+    fn option(&mut self, name: &str, value: &str) {
+        self.args.push(format!("--{name}"));
+        self.args.push(value.to_owned());
+    }
+}
+
+/// Reads a required text parameter that cannot be mistaken for an option.
+fn owner_text(params: &serde_json::Value, key: &str) -> Result<String, String> {
+    match params.get(key).and_then(serde_json::Value::as_str) {
+        Some(value) if !value.is_empty() && value.len() <= 256 && !value.starts_with('-') => {
+            Ok(value.to_owned())
+        }
+        _ => Err(format!("missing or invalid owner access parameter {key}")),
+    }
+}
+
+fn owner_secret(params: &serde_json::Value, key: &str) -> Option<String> {
+    params
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .filter(|value| !value.is_empty())
+        .map(str::to_owned)
+}
+
+fn owner_flag(params: &serde_json::Value, key: &str) -> bool {
+    params.get(key).and_then(serde_json::Value::as_bool) == Some(true)
+}
+
+fn owner_input(params: &serde_json::Value) -> Result<String, String> {
+    match params.get("request").and_then(serde_json::Value::as_str) {
+        Some(value) if value.len() <= 64 * 1024 => Ok(value.to_owned()),
+        _ => Err(String::from("missing or oversized device request")),
+    }
+}
+
+/// Maps the identity and review methods. Paths are fixed by the shell.
+fn owner_call(
+    state_dir: &Path,
+    method: &str,
+    params: &serde_json::Value,
+) -> Result<Option<OwnerCall>, String> {
+    let mut call = OwnerCall {
+        args: vec![method.to_owned()],
+        ..OwnerCall::default()
+    };
+    let mut signs = true;
+    match method {
+        "directories" => {
+            return Ok(Some(call));
+        }
+        "device-inspect" => {
+            call.args.push(String::from("-"));
+            call.input = Some(owner_input(params)?);
+            return Ok(Some(call));
+        }
+        "identity-show" => signs = false,
+        "identity-init" | "device-request" | "device-remove" => {
+            call.args.push(owner_text(params, "deviceId")?);
+        }
+        "device-enroll" | "device-recover" => {
+            if method == "device-recover" {
+                if !owner_flag(params, "acknowledged") {
+                    return Err(String::from("recovery must be acknowledged"));
+                }
+                call.args.push(String::from("--acknowledge-prior-content"));
+            }
+            if method == "device-enroll" || owner_secret(params, "request").is_some() {
+                call.args.push(String::from("-"));
+                call.input = Some(owner_input(params)?);
+                call.option("fingerprint", &owner_text(params, "fingerprint")?);
+                if owner_flag(params, "allowNode") {
+                    call.args.push(String::from("--allow-node"));
+                }
+            }
+        }
+        "identity-publish" => {
+            call.args.push(String::from("--attach"));
+            call.owner_passphrase = owner_secret(params, "ownerPassphrase");
+        }
+        _ => return Ok(None),
+    }
+    call.option("home", &identity_home(state_dir).to_string_lossy());
+    if signs {
+        call.passphrase = Some(
+            owner_secret(params, "passphrase")
+                .ok_or_else(|| String::from("missing owner access parameter passphrase"))?,
+        );
+    }
+    Ok(Some(call))
+}
+
+fn owner_temp_path(dir: &Path) -> PathBuf {
+    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let counter = REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    dir.join(format!(
+        ".owner-request-{}-{counter}.txt",
+        std::process::id()
+    ))
+}
+
+fn run_owner_call(state_dir: &Path, mut call: OwnerCall) -> Result<String, String> {
+    let home = identity_home(state_dir);
+    let needs_secret = call.passphrase.is_some() || call.owner_passphrase.is_some();
+    if needs_secret && !home.is_dir() {
+        let mut builder = std::fs::DirBuilder::new();
+        builder.recursive(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt as _;
+            builder.mode(0o700);
+        }
+        builder
+            .create(&home)
+            .map_err(|error| format!("cannot create identity directory: {error}"))?;
+    }
+    let extra = match &call.owner_passphrase {
+        Some(secret) => {
+            let path = owner_temp_path(&home);
+            private_file(&path)
+                .and_then(|mut file| file.write_all(secret.as_bytes()))
+                .map_err(|error| format!("cannot create owner passphrase request: {error}"))?;
+            call.option("owner-passphrase-file", &path.to_string_lossy());
+            Some(path)
+        }
+        None => None,
+    };
+    let result = run_owner_cli_with(
+        state_dir,
+        &home,
+        &call.args,
+        call.passphrase.as_deref(),
+        call.input.as_deref(),
+    );
+    if let Some(path) = extra {
+        drop(std::fs::remove_file(path));
+    }
+    result
+}
+
+fn run_owner_cli_with(
+    state_dir: &Path,
+    secret_dir: &Path,
+    args: &[String],
+    passphrase: Option<&str>,
+    input: Option<&str>,
+) -> Result<String, String> {
     let mut command = Command::new(owner_access_binary());
     command
         .arg("--state-dir")
         .arg(state_dir)
         .args(args)
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     let passphrase_path = if let Some(passphrase) = passphrase {
-        static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let counter = REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = state_dir.join(format!(
-            ".owner-request-{}-{counter}.txt",
-            std::process::id()
-        ));
-        let mut options = std::fs::OpenOptions::new();
-        options.create_new(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            options.mode(0o600);
-        }
-        let mut file = options
-            .open(&path)
+        let path = owner_temp_path(secret_dir);
+        let mut file = private_file(&path)
             .map_err(|error| format!("cannot create owner passphrase request: {error}"))?;
         file.write_all(passphrase.as_bytes())
             .map_err(|error| format!("cannot write owner passphrase request: {error}"))?;
@@ -1104,7 +1272,14 @@ fn run_owner_cli(
         None
     };
     let output = command
-        .output()
+        .spawn()
+        .and_then(|mut child| {
+            if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
+                // The exit status reports a child that stopped reading.
+                drop(stdin.write_all(text.as_bytes()));
+            }
+            child.wait_with_output()
+        })
         .map_err(|error| format!("cannot run quantlinks-access owner CLI: {error}"));
     if let Some(path) = passphrase_path {
         drop(std::fs::remove_file(path));
@@ -1117,12 +1292,32 @@ fn run_owner_cli(
 }
 
 #[tauri::command]
-fn owner_access_call(
+async fn owner_access_call(
     state: tauri::State<'_, Arc<ShellBackend>>,
     method: String,
     params: serde_json::Value,
 ) -> Result<String, String> {
-    let state_dir = state.config.state_dir.as_path();
+    let backend = Arc::clone(state.inner());
+    // Key derivation is slow, so keep it off the interface thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        owner_access_dispatch(backend.config.state_dir.as_path(), method, params)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+fn owner_access_dispatch(
+    state_dir: &Path,
+    method: String,
+    params: serde_json::Value,
+) -> Result<String, String> {
+    static SERIAL: Mutex<()> = Mutex::new(());
+    let _serial = SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(call) = owner_call(state_dir, &method, &params)? {
+        return run_owner_call(state_dir, call);
+    }
     let text = |key: &str| -> Result<&str, String> {
         params
             .get(key)
@@ -1463,7 +1658,37 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_peer_path_events, desktop_state_dir_from_env, probe_url};
+    use super::{apply_peer_path_events, desktop_state_dir_from_env, owner_call, probe_url};
+
+    #[test]
+    fn identity_calls_are_allowlisted_and_keep_keys_outside_state() {
+        use serde_json::json;
+        let state = std::path::Path::new("/data/quantlinks");
+        let call = owner_call(
+            state,
+            "device-enroll",
+            &json!({"request": "{}", "fingerprint": "ab-cd", "passphrase": "secret-pass", "home": "/etc"}),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(call.input.as_deref(), Some("{}"));
+        assert_eq!(call.args.last().unwrap(), "/data/quantlinks-identity");
+        assert!(!call.args.iter().any(|arg| arg.contains("secret-pass")));
+        assert!(
+            owner_call(
+                state,
+                "device-request",
+                &json!({"deviceId": "--out", "passphrase": "x"})
+            )
+            .is_err()
+        );
+        assert!(owner_call(state, "device-recover", &json!({"passphrase": "x"})).is_err());
+        assert!(
+            owner_call(state, "offline-sign", &json!({}))
+                .unwrap()
+                .is_none()
+        );
+    }
     use std::collections::BTreeSet;
     use std::ffi::OsString;
     use std::path::PathBuf;

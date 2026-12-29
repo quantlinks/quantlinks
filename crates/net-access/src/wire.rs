@@ -148,6 +148,39 @@ pub mod public_key {
     }
 }
 
+macro_rules! compact {
+    ($module:ident, $kind:ty, |$bytes:ident| $build:expr) => {
+        /// Serde adapter encoding this key material as base64.
+        pub mod $module {
+            use serde::{Deserializer, Serializer};
+
+            /// Serializes as base64 text.
+            pub fn serialize<S: Serializer>(
+                value: &$kind,
+                serializer: S,
+            ) -> Result<S::Ok, S::Error> {
+                super::bytes::serialize(value.as_bytes(), serializer)
+            }
+
+            /// Deserializes from base64 text.
+            pub fn deserialize<'de, D: Deserializer<'de>>(
+                deserializer: D,
+            ) -> Result<$kind, D::Error> {
+                let $bytes = super::bytes::deserialize(deserializer)?;
+                let built: Result<$kind, crate::AccessError> = $build;
+                built.map_err(<D::Error as serde::de::Error>::custom)
+            }
+        }
+    };
+}
+
+compact!(signature, crate::SignatureBytes, |raw| Ok(
+    crate::SignatureBytes::from_bytes(raw)
+));
+compact!(encryption_key, crate::EncryptionKey, |raw| {
+    crate::EncryptionKey::new(raw)
+});
+
 /// Returns `domain` followed by the canonical compact JSON encoding.
 pub(crate) fn domain_bytes<T: Serialize>(domain: &[u8], value: &T) -> Result<Vec<u8>, AccessError> {
     let mut output = domain.to_vec();

@@ -229,10 +229,10 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
     runtime
         .publish_device_directory("alice", &v1, Some(&binding))
         .unwrap();
-    let mut resolver = net_access_client::DirectoryResolver::new();
+    let resolver = net_access_client::DirectoryResolver::of(&client);
     let first = net_access_client::seal_personal_object(
         &mut client,
-        &mut resolver,
+        &resolver,
         &identity,
         "alice",
         ObjectMetadata {
@@ -264,7 +264,7 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
         .unwrap();
     let second = net_access_client::seal_personal_object(
         &mut client,
-        &mut resolver,
+        &resolver,
         &identity,
         "alice",
         ObjectMetadata {
@@ -287,7 +287,7 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
         .unwrap();
     let third = net_access_client::seal_personal_object(
         &mut client,
-        &mut resolver,
+        &resolver,
         &identity,
         "alice",
         ObjectMetadata {
@@ -314,22 +314,19 @@ fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
     // A replayed/rolled-back directory fails closed, and a different directory
     // at the same version is rejected as equivocation.
     assert!(matches!(
-        resolver.observe("alice", v2.clone()),
-        Err(net_access::AccessError::Revoked)
+        resolver.observe(v2.clone(), now),
+        Err(net_access::AccessError::Rollback)
     ));
     let equivocation = net_access::DeviceDirectory::create(&identity, 3, v2.body.devices).unwrap();
     assert_eq!(
-        resolver.observe("alice", equivocation),
+        resolver.observe(equivocation, now),
         Err(net_access::AccessError::Conflict)
     );
-    let usurper = net_access::DeviceDirectory::create(&owner, 9, v3.body.devices).unwrap();
+    let loaded = net_access_client::DirectoryResolver::new(&state);
     assert_eq!(
-        resolver.observe("alice", usurper),
-        Err(net_access::AccessError::Authentication),
-        "another identity cannot replace a pinned mailbox"
+        loaded
+            .greatest_version(&identity.public_key().identifier())
+            .unwrap(),
+        Some(3)
     );
-    let tracker_path = state_dir.join("resolver.json");
-    resolver.save(&tracker_path).unwrap();
-    let loaded = net_access_client::DirectoryResolver::load(&tracker_path).unwrap();
-    assert_eq!(loaded.greatest_version("alice"), Some(3));
 }

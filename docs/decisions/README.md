@@ -51,3 +51,4 @@ recorded here as ADRs.
 - [0036 — Secure DHT discovery and NAT traversal](0036-secure-dht-discovery-and-nat-traversal.md)
 - [0037 — Chunked access objects and transactional state](0037-access-objects-and-transactional-state.md)
 - [0038 — Access content termination and delivery](0038-access-content-termination.md)
+- [0039 — Personal identities and device directories](0039-personal-identities.md)

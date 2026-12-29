@@ -3511,6 +3511,15 @@ fn daemon_current_time_ms(state: &DaemonState) -> Result<u64, ApiError> {
 }
 
 impl DaemonState {
+    pub(crate) fn access_catalogs(&self) -> crate::access_delivery::CatalogParts {
+        // Seed the service descriptors that directory pointers sit beside.
+        drop(self.local_service_catalog(net_access::channel::unix_now().saturating_mul(1_000)));
+        (
+            Arc::clone(&self.service_directory),
+            Arc::clone(&self.mesh_link_identity),
+        )
+    }
+
     pub(crate) fn access_delivery_parts(
         &self,
     ) -> (
@@ -5957,7 +5966,10 @@ fn workspace_service_descriptors(
     catalog
         .descriptors()
         .iter()
-        .filter(|descriptor| !descriptor.is_expired(now_ms))
+        .filter(|descriptor| {
+            !descriptor.is_expired(now_ms)
+                && !crate::service_directory::is_directory_pointer(descriptor)
+        })
         .map(|descriptor| net_api::WorkspaceServiceDescriptor {
             id: descriptor.id.clone(),
             kind: descriptor.kind.key().to_string(),

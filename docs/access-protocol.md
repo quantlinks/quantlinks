@@ -156,6 +156,56 @@ tracker ends every channel of that grant. A background session follows new
 epochs while the client is connected, and `ReconnectingClient` retries only
 carrier loss and session expiry.
 
+## Personal identities and directories
+
+A personal identity is an ML-DSA-87 root key kept in a passphrase keystore on
+one of the owner's devices. Each device keeps its own ML-KEM-1024 content key.
+An identity identifier is the lowercase hex SHA-384 digest of the root public
+key.
+
+A directory body holds `identity`, `version`, `expires_at`, `host` (an
+`endpoint` and `mailbox`, or null), up to 32 `devices`, and `node_devices`.
+Keys and the signature are unpadded base64url. The signed bytes are
+`quantlinks.integration.directory.v2`, a zero byte, and the compact JSON body
+in that field order. The directory digest is the SHA-384 of those bytes. An
+expired directory is not used to encrypt, and one expiring more than 366 days
+ahead is refused.
+
+A joining device produces a public request. The owner compares its
+fingerprint, the first 16 bytes of the SHA-384 digest over
+`quantlinks.integration.device-request.v2`, a zero byte, and the compact JSON
+request. Requests marked `node` also need explicit consent.
+
+`quantlinks-access identity-init`, `identity-show`, `device-request`,
+`device-inspect`, `device-enroll`, `device-remove`, `device-recover`, and
+`identity-publish` manage this lifecycle in a `--home` directory outside the
+daemon state. Recovery replaces every enrolled device. In all cases removed
+devices keep access to content encrypted to them earlier.
+
+A node advertises up to ten hosted directories in its signed service catalog
+as descriptors with ids `directory:N`, kind `other`, and locator
+`qldir://<identity>/<version>/<digest>`. Linked nodes send that catalog, then
+fetch each newer body. Exchange messages are JSON of at most 256 KiB tagged by
+`type`: `catalog`, `fetch`, or `body`. A node keeps a body only if it asked for
+it, the catalog came from its signer, and the body names that same peer as
+host. Learned directories never open a local mailbox.
+
+Clients that negotiate `identities` call `resolve-identity`. It needs the
+directory resolve capability on the `mailbox` resource equal to the identity
+identifier. The answer carries the newest directory and the newest advertised
+pointer. `DirectoryResolver` records the newest mark of each identity in the
+client state before use and refuses lower versions, conflicting bodies, expired
+directories, and directories behind an advertised pointer.
+
+### Headless administration
+
+`offline-init` creates the owner key on a separate device and `trust-owner`
+installs only its public key on the node. `admin-export` captures public node
+state. `offline-sign --export FILE --bundle OUT -- <command>` runs a CLI
+command against that export and writes its signed requests to a bundle, which
+`admin-submit` applies on the node. Bundles accept only requests that carry a
+signature and hold no secret.
+
 ## Current integration status
 
 The integration path is implemented end to end for files, recorded media

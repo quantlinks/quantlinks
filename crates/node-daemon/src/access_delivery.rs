@@ -19,8 +19,11 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use net_access::delivery::{
-    DeliveryEngine, DeliveryEvent, DeliveryHost, MAX_RADIO_OBJECT_BYTES, OfferDecision, backoff_ms,
+    DeliveryEngine, DeliveryEvent, DeliveryHost, MAX_RADIO_OBJECT_BYTES, OfferDecision,
+    TransferClass, backoff_ms,
 };
+use net_access::exchange::{CatalogHost, DirectoryExchange, MAX_EXCHANGE_BYTES};
+use net_access::identity::DirectoryMark;
 use net_access::{AccessError, AccessService, ObjectDocument, ObjectHeader, ObjectId};
 use net_mesh::EndpointId;
 
@@ -99,13 +102,36 @@ impl DeliveryHost for Host<'_> {
         locked(self.0).complete_delivery(peer, object)
     }
 
-    fn accept_other(
-        &mut self,
-        _peer: &str,
-        _class: net_access::delivery::TransferClass,
-        _total: u64,
-    ) -> bool {
-        false
+    fn accept_other(&mut self, _peer: &str, class: TransferClass, total: u64) -> bool {
+        class == TransferClass::Directory && total <= MAX_EXCHANGE_BYTES
+    }
+}
+
+/// Handles to the node's service catalog and signing identity.
+pub(crate) type CatalogParts = (
+    Arc<Mutex<crate::service_directory::ServiceDirectory>>,
+    Arc<Mutex<Option<Arc<net_crypto::SignatureKeyPair>>>>,
+);
+
+/// Carries directory pointers in the node's signed service catalog.
+struct Catalogs(CatalogParts);
+
+impl CatalogHost for Catalogs {
+    fn publish(&mut self, marks: &[DirectoryMark]) -> Option<Vec<u8>> {
+        let identity = locked(&self.0.1).clone()?;
+        let mut catalogs = locked(&self.0.0);
+        catalogs.set_directory_pointers(marks).ok()?;
+        let services = catalogs
+            .local_catalog()
+            .map_or_else(Vec::new, |catalog| catalog.descriptors().to_vec());
+        let catalog = catalogs.ensure_local_catalog(&identity, services).ok()?;
+        crate::service_directory::ServiceDirectory::encode_catalog(&catalog).ok()
+    }
+
+    fn accept(&mut self, peer: &str, catalog: &[u8]) -> Result<Vec<DirectoryMark>, AccessError> {
+        locked(&self.0.0)
+            .ingest_from_peer(peer, catalog)
+            .map_err(|error| AccessError::Invalid(error.to_string()))
     }
 }
 
@@ -134,6 +160,8 @@ pub(crate) struct Delivery {
     started: Instant,
     synced: Option<u64>,
     owner: u64,
+    exchange: DirectoryExchange,
+    catalogs: Catalogs,
 }
 
 impl Drop for Delivery {
@@ -150,6 +178,7 @@ impl Delivery {
         port: Arc<AccessPort>,
         resources: Arc<Mutex<ResourceRuntime>>,
         service: &Arc<Mutex<AccessService>>,
+        catalogs: CatalogParts,
     ) -> Self {
         let owner = port.attach();
         locked(&resources).managed_by_access(true);
@@ -163,6 +192,8 @@ impl Delivery {
             started: net_access::channel::monotonic_now(),
             synced: None,
             owner,
+            exchange: DirectoryExchange::default(),
+            catalogs: Catalogs(catalogs),
         }
     }
 
@@ -197,7 +228,16 @@ impl Delivery {
         let due = self
             .synced
             .is_none_or(|last| now.saturating_sub(last) >= SYNC_EVERY_MS);
-        if due {
+        for event in self.engine.take_events() {
+            if matches!(event, DeliveryEvent::Linked(_)) {
+                self.synced = None;
+            }
+            drop(
+                self.exchange
+                    .handle(event, &service, &mut self.catalogs, now, now_secs()),
+            );
+        }
+        if due || self.synced.is_none() {
             self.synced = Some(now);
             let wall = now_secs();
             let entries: Vec<(String, ObjectId)> = locked(&service)
@@ -213,11 +253,13 @@ impl Delivery {
                 .collect();
             locked(&service).publish_delivery(self.engine.links(), progress);
             self.step_radio(&service, &entries, now);
-        }
-        for event in self.engine.take_events() {
-            if let DeliveryEvent::Linked(_) = event {
-                self.synced = None;
-            }
+            let engine = &mut self.engine;
+            self.exchange
+                .poll(&service, &mut self.catalogs, now, wall, |peer, bytes| {
+                    engine
+                        .start(peer, TransferClass::Directory, bytes, now)
+                        .ok()
+                });
         }
         self.engine.poll(now);
         let frames = self

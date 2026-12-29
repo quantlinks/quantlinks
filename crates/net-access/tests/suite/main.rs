@@ -64,6 +64,7 @@
 
 mod delivery;
 mod foundations;
+mod identities;
 mod revocation;
 
 use std::collections::{BTreeMap, BTreeSet};
