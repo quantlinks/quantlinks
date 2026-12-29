@@ -18,6 +18,9 @@ use crate::key::{KeyPair, PublicKey, SignatureBytes, verify_signature};
 /// Domain separator for transfer tickets.
 const TICKET_DOMAIN: &[u8] = b"quantlinks.integration.ticket.v1\0";
 
+/// Maximum lifetime of one transfer ticket in seconds.
+pub const MAX_TRANSFER_TICKET_LIFETIME_SECS: u64 = 300;
+
 /// Maximum object size retained by a mailbox.
 pub const MAX_STORED_OBJECT_BYTES: usize = 64 * 1024 * 1024;
 
@@ -428,7 +431,7 @@ impl TransferTicket {
         if offset.checked_add(length).is_none() {
             return Err(AccessError::Invalid("transfer range overflows".into()));
         }
-        if lifetime == 0 || lifetime > 300 {
+        if lifetime == 0 || lifetime > MAX_TRANSFER_TICKET_LIFETIME_SECS {
             return Err(AccessError::Invalid(
                 "transfer tickets last between 1 and 300 seconds".into(),
             ));

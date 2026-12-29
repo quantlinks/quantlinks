@@ -83,11 +83,11 @@ pub use resource::{
 pub use session::{RevocationEpoch, Session, SessionAuthority, SessionId};
 pub use state::StateFile;
 pub use stream::{
-    MAX_STREAM_FRAME_BYTES, ServiceDeliveryClass, ServiceStreamMode, ServiceTicket,
-    StreamChallenge, StreamFrame, StreamHandshakeResult, StreamProof, VerifiedServiceTicket,
-    service_resource_id,
+    MAX_STREAM_FRAME_BYTES, MAX_STREAM_TICKET_LIFETIME_SECS, ServiceDeliveryClass,
+    ServiceStreamMode, ServiceTicket, StreamChallenge, StreamFrame, StreamHandshakeResult,
+    StreamProof, VerifiedServiceTicket, service_resource_id,
 };
 pub use transfer::{
-    ObjectStore, ObjectSummary, OutboundObject, TicketReplayCache, TransferPurpose, TransferTicket,
-    VerifiedTicket,
+    MAX_TRANSFER_TICKET_LIFETIME_SECS, ObjectStore, ObjectSummary, OutboundObject,
+    TicketReplayCache, TransferPurpose, TransferTicket, VerifiedTicket,
 };

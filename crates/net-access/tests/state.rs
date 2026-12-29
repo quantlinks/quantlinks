@@ -199,3 +199,67 @@ fn tickets_from_an_earlier_process_generation_are_rejected() {
     .unwrap();
     assert!(second.consume_ticket(&ticket, now + 1).is_err());
 }
+
+#[test]
+#[allow(clippy::format_collect, reason = "test path fixture")]
+fn interrupted_state_write_leaves_previous_snapshot_and_ignores_staging_files() {
+    let path = std::env::temp_dir().join(format!(
+        "ql-access-crash-{}.json",
+        net_crypto::random_array::<8>()
+            .unwrap()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    ));
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let now = 100;
+    let grant = Grant::issue(
+        &owner,
+        app.public_key(),
+        vec![CapabilityRule {
+            capability: IntegrationCapability::NetworkObserve,
+            resources: vec![ResourceSelector::kind(ResourceKind::Node)],
+        }],
+        now,
+        now + 1000,
+    )
+    .unwrap();
+    let grant_id = grant.id().unwrap();
+    let mut service = AccessService::new(
+        owner.duplicate().unwrap(),
+        ResourceStore::default(),
+        ObjectStore::default(),
+    )
+    .unwrap();
+    service.register_grant(grant, now).unwrap();
+    let state = StateFile::new(&path);
+    state.save(&service, &owner).unwrap();
+    // Crash while staging next snapshot: hidden temp file remains, committed
+    // state is still the previous complete snapshot.
+    let staging = path.with_file_name(format!(
+        ".access-state-crash-{}.tmp",
+        net_crypto::random_array::<8>().unwrap()[0]
+    ));
+    std::fs::write(&staging, b"{\"partial\":").unwrap();
+    let loaded = state.load(owner.duplicate().unwrap(), now + 1).unwrap();
+    assert!(loaded.snapshot().unwrap().revoked.is_empty());
+    // A torn final file is rejected instead of partially restored.
+    std::fs::write(&path, b"{\"partial\":").unwrap();
+    assert!(state.load(owner.duplicate().unwrap(), now + 1).is_err());
+    // A lower revocation epoch than the durable marker is rejected even if the
+    // signed state file itself is valid and restored from backup.
+    service.revoke_grant(&grant_id).unwrap();
+    state.save(&service, &owner).unwrap();
+    let old = AccessService::new(
+        owner.duplicate().unwrap(),
+        ResourceStore::default(),
+        ObjectStore::default(),
+    )
+    .unwrap();
+    state.save(&old, &owner).unwrap();
+    // `save` refuses to lower the separate epoch marker by leaving it intact.
+    assert!(state.load(owner.duplicate().unwrap(), now + 2).is_err());
+    drop(std::fs::remove_file(&path));
+    drop(std::fs::remove_file(&staging));
+}
