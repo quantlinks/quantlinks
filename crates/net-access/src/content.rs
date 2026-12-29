@@ -201,6 +201,85 @@ impl DeviceDirectory {
         Ok(Self { body, signature })
     }
 
+    /// Returns recipient keys for sealing new objects to every enrolled device.
+    ///
+    /// # Errors
+    ///
+    /// Returns signature, entry validation, or key-identifier failure.
+    pub fn recipient_keys(&self) -> Result<Vec<RecipientKey>, AccessError> {
+        self.verify()?;
+        self.body
+            .devices
+            .iter()
+            .map(|device| {
+                Ok(RecipientKey {
+                    key_id: device.encryption_key.key_id()?,
+                    key: device.encryption_key.clone(),
+                })
+            })
+            .collect()
+    }
+
+    /// Creates a newer signed directory with one device added.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication when the signing key is not this directory's
+    /// identity, conflict for a non-increasing version, or validation failure.
+    pub fn with_added_device(
+        &self,
+        identity: &KeyPair,
+        version: u64,
+        entry: DeviceEntry,
+    ) -> Result<Self, AccessError> {
+        self.verify()?;
+        if identity.public_key() != self.body.identity {
+            return Err(AccessError::Authentication);
+        }
+        if version <= self.body.version {
+            return Err(AccessError::Conflict);
+        }
+        let mut devices = self.body.devices.clone();
+        devices.push(entry);
+        Self::create(identity, version, devices)
+    }
+
+    /// Creates a newer signed directory with one device removed. Removing a
+    /// device prevents future wraps only; previously wrapped content remains
+    /// readable by that device.
+    ///
+    /// # Errors
+    ///
+    /// Returns authentication for a wrong identity, conflict for a
+    /// non-increasing version or missing device, or validation failure when
+    /// the last device would be removed.
+    pub fn with_removed_device(
+        &self,
+        identity: &KeyPair,
+        version: u64,
+        device_id: &str,
+    ) -> Result<Self, AccessError> {
+        self.verify()?;
+        if identity.public_key() != self.body.identity {
+            return Err(AccessError::Authentication);
+        }
+        if version <= self.body.version {
+            return Err(AccessError::Conflict);
+        }
+        let before = self.body.devices.len();
+        let devices: Vec<DeviceEntry> = self
+            .body
+            .devices
+            .iter()
+            .filter(|device| device.device_id != device_id)
+            .cloned()
+            .collect();
+        if devices.len() == before {
+            return Err(AccessError::Invalid("unknown device identifier".into()));
+        }
+        Self::create(identity, version, devices)
+    }
+
     /// Verifies the directory signature and device entries.
     ///
     /// # Errors

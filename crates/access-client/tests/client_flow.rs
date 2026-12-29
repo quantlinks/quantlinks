@@ -154,3 +154,158 @@ fn client_pairs_downloads_decrypts_and_saves_without_daemon_credentials() {
     assert_eq!(std::fs::read(&destination).unwrap(), b"hello");
     assert_eq!(saved.opened.unwrap().metadata.filename, "manual.pdf");
 }
+
+#[test]
+fn sender_resolves_directory_wraps_current_devices_and_rejects_rollback() {
+    let state_dir = temp_dir();
+    let owner = KeyPair::generate().unwrap();
+    let app = KeyPair::generate().unwrap();
+    let identity = KeyPair::generate().unwrap();
+    let laptop = EncryptionKeyPair::generate().unwrap();
+    let phone = EncryptionKeyPair::generate().unwrap();
+    let now = now_secs();
+    let daemon = node_daemon::Daemon::start(
+        node_daemon::DaemonConfig::new(
+            node_daemon::NodeRole::Desktop,
+            Box::new(node_daemon::MockHostNetwork::new()),
+            Box::new(node_daemon::FileJournal::new(
+                state_dir.join("journal.json"),
+            )),
+        )
+        .with_state_dir(state_dir.clone())
+        .with_access_owner(owner.public_key()),
+    )
+    .unwrap();
+    let runtime = daemon.access_runtime().unwrap().clone();
+    let service_key = runtime.service_key().unwrap();
+    let grant = net_access::Grant::issue_with_binding(
+        &owner,
+        app.public_key(),
+        vec![
+            CapabilityRule {
+                capability: IntegrationCapability::DirectoryResolve,
+                resources: vec![ResourceSelector::one(
+                    ResourceKind::Mailbox,
+                    net_access::ResourceId::new("alice").unwrap(),
+                )],
+            },
+            CapabilityRule {
+                capability: IntegrationCapability::ObjectSend,
+                resources: vec![ResourceSelector::kind(ResourceKind::Object)],
+            },
+        ],
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+        Some(service_key),
+        None,
+    )
+    .unwrap();
+    runtime.register_grant(grant.clone(), now).unwrap();
+    let _local = runtime.bind_local_server().unwrap();
+    let mut client = AccessClient::Local(
+        LocalAccessClient::connect(&runtime.local_control_path(), &grant, app).unwrap(),
+    );
+    let v1 = net_access::DeviceDirectory::create(
+        &identity,
+        1,
+        vec![net_access::DeviceEntry {
+            device_id: "laptop".into(),
+            encryption_key: laptop.public_key().unwrap(),
+        }],
+    )
+    .unwrap();
+    runtime.publish_device_directory("alice", &v1).unwrap();
+    let mut resolver = net_access_client::DirectoryResolver::new();
+    let first = net_access_client::seal_personal_object(
+        &mut client,
+        &mut resolver,
+        &identity,
+        "alice",
+        ObjectMetadata {
+            filename: "old.txt".into(),
+            media_type: "text/plain".into(),
+            length: 3,
+        },
+        b"old",
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+    )
+    .unwrap();
+    assert_eq!(first.directory_version, 1);
+    assert!(first.document.open(&laptop, now).is_ok());
+    assert!(first.document.open(&phone, now).is_err());
+
+    let v2 = v1
+        .with_added_device(
+            &identity,
+            2,
+            net_access::DeviceEntry {
+                device_id: "phone".into(),
+                encryption_key: phone.public_key().unwrap(),
+            },
+        )
+        .unwrap();
+    runtime.publish_device_directory("alice", &v2).unwrap();
+    let second = net_access_client::seal_personal_object(
+        &mut client,
+        &mut resolver,
+        &identity,
+        "alice",
+        ObjectMetadata {
+            filename: "both.txt".into(),
+            media_type: "text/plain".into(),
+            length: 4,
+        },
+        b"both",
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+    )
+    .unwrap();
+    assert_eq!(second.directory_version, 2);
+    assert!(second.document.open(&laptop, now).is_ok());
+    assert!(second.document.open(&phone, now).is_ok());
+
+    let v3 = v2.with_removed_device(&identity, 3, "laptop").unwrap();
+    runtime.publish_device_directory("alice", &v3).unwrap();
+    let third = net_access_client::seal_personal_object(
+        &mut client,
+        &mut resolver,
+        &identity,
+        "alice",
+        ObjectMetadata {
+            filename: "new.txt".into(),
+            media_type: "text/plain".into(),
+            length: 3,
+        },
+        b"new",
+        now.saturating_sub(5),
+        now.saturating_add(3600),
+    )
+    .unwrap();
+    assert_eq!(third.directory_version, 3);
+    assert!(third.document.open(&phone, now).is_ok());
+    assert!(
+        third.document.open(&laptop, now).is_err(),
+        "removed device receives no new wrap"
+    );
+    assert!(
+        first.document.open(&laptop, now).is_ok(),
+        "old ciphertext remains readable by the removed device"
+    );
+
+    // A replayed/rolled-back directory fails closed, and a different directory
+    // at the same version is rejected as equivocation.
+    assert!(matches!(
+        resolver.observe("alice", v2.clone()),
+        Err(net_access::AccessError::Revoked)
+    ));
+    let equivocation = net_access::DeviceDirectory::create(&identity, 3, v2.body.devices).unwrap();
+    assert_eq!(
+        resolver.observe("alice", equivocation),
+        Err(net_access::AccessError::Conflict)
+    );
+    let tracker_path = state_dir.join("resolver.json");
+    resolver.save(&tracker_path).unwrap();
+    let loaded = net_access_client::DirectoryResolver::load(&tracker_path).unwrap();
+    assert_eq!(loaded.greatest_version("alice"), Some(3));
+}
