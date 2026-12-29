@@ -235,7 +235,7 @@ pub trait ResourceProvider: Send {
     /// # Errors
     ///
     /// Returns the backend's validation or storage failure.
-    fn set_secret(
+    fn store_write_only(
         &mut self,
         id: &ResourceId,
         field: &str,
@@ -452,7 +452,7 @@ impl ResourceStore {
     ///
     /// Returns [`AccessError::Invalid`] for an undeclared secret field or an
     /// oversized value.
-    pub fn set_secret(
+    pub fn store_write_only(
         &mut self,
         id: &ResourceId,
         field: &str,
@@ -664,13 +664,13 @@ impl ResourceProvider for ResourceStore {
         self.apply(request, idempotency_key)
     }
 
-    fn set_secret(
+    fn store_write_only(
         &mut self,
         id: &ResourceId,
         field: &str,
         value: Vec<u8>,
     ) -> Result<usize, AccessError> {
-        self.set_secret(id, field, value)
+        self.store_write_only(id, field, value)
     }
 
     fn filtered_changes(
