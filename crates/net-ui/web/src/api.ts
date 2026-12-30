@@ -607,6 +607,7 @@ export interface GetWorkspaceResponse {
   sync_conflicts: WorkspaceSyncConflictRecord[];
   installed_plugins: WorkspaceInstalledPluginRecord[];
   attachments: WorkspaceAttachmentRecord[];
+  workflows_json?: string;
 }
 
 export interface MutateWorkspaceExtrasRequest {
@@ -629,6 +630,7 @@ export interface MutateWorkspaceExtrasResponse {
   sync_conflicts: WorkspaceSyncConflictRecord[];
   attachments: WorkspaceAttachmentRecord[];
   content_hex: string;
+  workflows_json?: string;
 }
 
 export interface MutateContactResponse {

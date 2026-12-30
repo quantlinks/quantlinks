@@ -449,6 +449,7 @@ function workspaceFor(req) {
       installed_plugins: [],
       attachments: [],
       attachment_blobs: new Map(),
+      workflows_json: "",
       dns_blocklist_text: "",
       dns_allowlist_text: "",
       diagnostics_calls: 0,
@@ -506,6 +507,7 @@ function cloneWorkspace(workspace) {
     sync_conflicts: structuredClone(workspace.sync_conflicts),
     installed_plugins: structuredClone(workspace.installed_plugins),
     attachments: structuredClone(workspace.attachments),
+    workflows_json: workspace.workflows_json ?? "",
   };
 }
 
@@ -800,6 +802,11 @@ function handleApi(req, res) {
             created_at_ms: Date.now(),
             expires_at_ms: Number(params.expires_at_ms ?? 0),
           });
+        } else if (action === "workflow_save") {
+          const payload = String(params.resolution ?? "{}");
+          JSON.parse(payload);
+          if (payload.length > 1_048_576) throw new Error("workflow state exceeds limits");
+          workspace.workflows_json = payload;
         } else if (action === "share_delete") {
           const before = workspace.share_links.length;
           workspace.share_links = workspace.share_links.filter((entry) => entry.id !== id);
@@ -955,6 +962,7 @@ function handleApi(req, res) {
           sync_conflicts: structuredClone(workspace.sync_conflicts),
           attachments: structuredClone(workspace.attachments),
           content_hex: "",
+          workflows_json: workspace.workflows_json ?? "",
         };
         break;
       }

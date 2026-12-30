@@ -12,6 +12,7 @@ import {
   canVpnConnect,
   connectVpn,
   createVpnNetwork,
+  decideFileOffer,
   decideTransfer,
   declineMediaSession,
   deleteVpnNetwork,
@@ -40,6 +41,14 @@ import {
 
 let notificationsOpen = false;
 let sitePreviewOpen = "";
+const activeMediaStreams = new Map<string, MediaStream>();
+
+function stopLocalCapture(sessionId: string): void {
+  const stream = activeMediaStreams.get(sessionId);
+  if (!stream) return;
+  for (const track of stream.getTracks()) track.stop();
+  activeMediaStreams.delete(sessionId);
+}
 
 function peerLabel(ctx: ViewContext, peer: string): string {
   if (peer === LOCAL_ACTOR) return ctx.i18n.t("workflow-you");
@@ -255,6 +264,27 @@ function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
       el("p", { class: "explainer" }, [i18n.dateTime(notification.createdAtMs)]),
     );
     const actions = el("div", { class: "inline-actions" });
+    if (notification.kind === "file-offer" && notification.state === "pending") {
+      const accept = el("button", { type: "button", id: `file-offer-accept-${notification.id}` }, [
+        i18n.t("workflow-accept"),
+      ]);
+      accept.addEventListener("click", () => {
+        decideFileOffer(notification.targetId, "accepted");
+        ctx.setNotice(i18n.t("workflow-transfer-accepted"));
+        ctx.rerender();
+      });
+      const decline = el("button", {
+        type: "button",
+        class: "secondary-button",
+        id: `file-offer-decline-${notification.id}`,
+      }, [i18n.t("workflow-decline")]);
+      decline.addEventListener("click", () => {
+        decideFileOffer(notification.targetId, "declined");
+        ctx.setNotice(i18n.t("workflow-transfer-declined"));
+        ctx.rerender();
+      });
+      actions.append(accept, decline);
+    }
     const invite = workflow.vpnInvites.find((entry) => entry.id === notification.targetId);
     if (notification.kind === "vpn-invite" && invite?.state === "pending" && invite.to === LOCAL_ACTOR) {
       const accept = el("button", { type: "button", id: `vpn-invite-accept-${invite.id}` }, [
@@ -750,6 +780,19 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
         id: `media-session-state-${session.id}`,
       }, [i18n.t(`workflow-media-state-${session.state}`)]),
     );
+    if (session.state !== "active") stopLocalCapture(session.id);
+    const stream = activeMediaStreams.get(session.id);
+    if (session.state === "active" && stream) {
+      const video = el("video", {
+        class: "media-capture-preview",
+        ariaLabel: i18n.t("workflow-media-capture-preview"),
+      });
+      video.autoplay = true;
+      video.muted = true;
+      video.setAttribute("playsinline", "");
+      video.srcObject = stream;
+      row.append(video);
+    }
     const actions = el("div", { class: "inline-actions" });
     if (session.state === "pending" && session.to === LOCAL_ACTOR) {
       const accept = el("button", { type: "button", id: `media-session-accept-${session.id}` }, [
@@ -766,11 +809,41 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
         id: `media-session-decline-${session.id}`,
       }, [i18n.t("workflow-decline")]);
       decline.addEventListener("click", () => {
+        stopLocalCapture(session.id);
         declineMediaSession(session.id);
         ctx.setNotice(i18n.t("workflow-media-declined"));
         ctx.rerender();
       });
       actions.append(accept, decline);
+    }
+    if (session.state === "active" && !stream) {
+      const capture = el("button", {
+        type: "button",
+        id: `media-session-capture-${session.id}`,
+      }, [i18n.t("workflow-media-capture")]);
+      capture.addEventListener("click", () => {
+        void (async () => {
+          try {
+            const wantsVideo =
+              session.modes.includes("video-note") || session.modes.includes("live-video");
+            let media: MediaStream;
+            try {
+              media = await navigator.mediaDevices.getUserMedia({
+                audio: true,
+                video: wantsVideo,
+              });
+            } catch {
+              throw new Error("workflow-media-capture-unavailable");
+            }
+            activeMediaStreams.set(session.id, media);
+            ctx.setNotice(i18n.t("workflow-media-capture-started"));
+          } catch (error) {
+            ctx.setError(i18n.t(errorText(error)));
+          }
+          ctx.rerender();
+        })();
+      });
+      actions.append(capture);
     }
     if (session.state === "pending" || session.state === "active") {
       const stop = el("button", {
@@ -779,6 +852,7 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
         id: `media-session-stop-${session.id}`,
       }, [i18n.t("workflow-media-stop")]);
       stop.addEventListener("click", () => {
+        stopLocalCapture(session.id);
         endMediaSession(session.id);
         ctx.setNotice(i18n.t("workflow-media-stopped"));
         ctx.rerender();
@@ -891,6 +965,23 @@ export function openSitePreview(ctx: ViewContext, siteId: string, title: string)
     ]),
   );
   document.body.append(modal);
+  void (async () => {
+    try {
+      const response = await ctx.client.readShareLink(siteId);
+      const binary = window.atob(response.content);
+      const bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+      frame.setAttribute("srcdoc", new TextDecoder().decode(bytes));
+    } catch {
+      const message = escapeHtml(i18n.t("workflow-site-preview-unavailable"));
+      frame.setAttribute(
+        "srcdoc",
+        `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><p>${message}</p>`,
+      );
+    }
+  })();
 }
 
 function escapeHtml(value: string): string {

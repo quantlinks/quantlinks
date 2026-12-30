@@ -2707,3 +2707,4 @@ a.inline-link:hover {
 .site-preview-card { width: min(64rem, 100%); max-height: 90vh; overflow: auto; padding: 1rem; border-radius: 0.75rem; background: var(--surface, #fff); }
 .site-preview-frame { display: block; width: 100%; min-height: 24rem; border: 1px solid var(--border, #cbd5e1); border-radius: 0.5rem; background: #fff; }
 .shared-file-acceptance { margin-top: 1rem; }
+.media-capture-preview { display: block; width: min(24rem, 100%); max-height: 14rem; margin: 0.5rem 0; border-radius: 0.5rem; background: #111; }

@@ -7,7 +7,12 @@
 export const WORKFLOW_STORAGE_KEY = "quantlinks.ui.workflows.v1";
 export const LOCAL_ACTOR = "self";
 
-export type NotificationKind = "system" | "vpn-invite" | "ownership-transfer" | "media-request";
+export type NotificationKind =
+  | "system"
+  | "file-offer"
+  | "vpn-invite"
+  | "ownership-transfer"
+  | "media-request";
 export type NotificationState = "pending" | "accepted" | "declined" | "done";
 
 export interface WorkflowNotification {
@@ -90,6 +95,7 @@ export interface WorkflowState {
   transferDecisions: Record<string, TransferDecision>;
   autoAcceptPeers: string[];
   blockedPeers: string[];
+  fileOffers: Record<string, "accepted" | "declined">;
 }
 
 export function emptyWorkflowState(): WorkflowState {
@@ -104,6 +110,7 @@ export function emptyWorkflowState(): WorkflowState {
     transferDecisions: {},
     autoAcceptPeers: [],
     blockedPeers: [],
+    fileOffers: {},
   };
 }
 
@@ -133,14 +140,65 @@ export function loadWorkflowState(): WorkflowState {
           : {},
       autoAcceptPeers: Array.isArray(parsed.autoAcceptPeers) ? parsed.autoAcceptPeers : [],
       blockedPeers: Array.isArray(parsed.blockedPeers) ? parsed.blockedPeers : [],
+      fileOffers:
+        parsed.fileOffers && typeof parsed.fileOffers === "object" ? parsed.fileOffers : {},
     };
   } catch {
     return emptyWorkflowState();
   }
 }
 
+type WorkflowSyncClient = {
+  mutateWorkspaceExtras: (request: {
+    action: string;
+    resolution: string;
+    idempotency_key: string;
+  }) => Promise<unknown>;
+};
+
+let workflowSyncClient: WorkflowSyncClient | null = null;
+let workflowSyncQueue: Promise<void> = Promise.resolve();
+let hydratedFromDaemon = false;
+
+export function configureWorkflowSync(client: WorkflowSyncClient): void {
+  workflowSyncClient = client;
+}
+
+export function hydrateWorkflowState(json: string | undefined): void {
+  if (hydratedFromDaemon) return;
+  hydratedFromDaemon = true;
+  if (!json || json.trim().length === 0) return;
+  try {
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
+    const parsed = JSON.parse(json) as Partial<WorkflowState>;
+    if (parsed.version !== 1) return;
+    window.localStorage.setItem(WORKFLOW_STORAGE_KEY, json);
+  } catch {
+    // Keep locally valid state when the daemon copy cannot be parsed.
+  }
+}
+
+export function resetWorkflowHydrationForTests(): void {
+  hydratedFromDaemon = false;
+}
+
 export function saveWorkflowState(state: WorkflowState): void {
-  window.localStorage.setItem(WORKFLOW_STORAGE_KEY, JSON.stringify(state));
+  const json = JSON.stringify(state);
+  window.localStorage.setItem(WORKFLOW_STORAGE_KEY, json);
+  if (workflowSyncClient) {
+    const client = workflowSyncClient;
+    workflowSyncQueue = workflowSyncQueue
+      .then(() =>
+        client
+          .mutateWorkspaceExtras({
+            action: "workflow_save",
+            resolution: json,
+            idempotency_key: `workflow-save-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+          })
+          .then(() => undefined),
+      )
+      .catch(() => undefined);
+  }
 }
 
 export function resetWorkflowStateForTests(): void {
@@ -544,6 +602,42 @@ export function setAutoAcceptPeer(peer: string, enabled: boolean): void {
 
 export function autoAcceptsFrom(state: WorkflowState, peer: string): boolean {
   return state.autoAcceptPeers.includes(peer);
+}
+
+export function fileOfferDecision(key: string): "accepted" | "declined" | undefined {
+  return loadWorkflowState().fileOffers[key];
+}
+
+export function ensureFileOfferNotification(key: string, name: string, peer: string): boolean {
+  const state = loadWorkflowState();
+  if (
+    state.notifications.some(
+      (entry) => entry.kind === "file-offer" && entry.targetId === key,
+    )
+  ) {
+    return false;
+  }
+  notify(state, {
+    kind: "file-offer",
+    actor: peer,
+    targetId: key,
+    summary: `Incoming file “${name}”`,
+  });
+  saveWorkflowState(state);
+  return true;
+}
+
+export function decideFileOffer(key: string, decision: "accepted" | "declined"): void {
+  const state = loadWorkflowState();
+  state.fileOffers[key] = decision;
+  const notification = state.notifications.find(
+    (entry) => entry.kind === "file-offer" && entry.targetId === key,
+  );
+  if (notification) {
+    notification.state = decision;
+    notification.read = true;
+  }
+  saveWorkflowState(state);
 }
 
 export function setPeerBlocked(peer: string, blocked: boolean): void {

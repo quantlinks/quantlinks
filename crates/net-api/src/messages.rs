@@ -2376,6 +2376,9 @@ pub struct GetWorkspaceResponse {
     /// Saved attachment metadata (including deletion tombstones).
     #[prost(message, repeated, tag = "8")]
     pub attachments: Vec<WorkspaceAttachment>,
+    /// Durable incoming-workflow state (VPN groups, media sessions, site visibility).
+    #[prost(string, tag = "9")]
+    pub workflows_json: String,
 }
 
 /// MutateContact request message.
@@ -2682,6 +2685,9 @@ pub struct MutateWorkspaceExtrasResponse {
     /// Hex-encoded attachment bytes for read operations.
     #[prost(string, tag = "6")]
     pub content_hex: String,
+    /// Updated durable incoming-workflow state.
+    #[prost(string, tag = "7")]
+    pub workflows_json: String,
 }
 
 /// Local DNS stub/forwarder and blocklist status.

@@ -719,6 +719,7 @@ impl DaemonClient for MockClient {
             sync_conflicts: Vec::new(),
             installed_plugins: Vec::new(),
             attachments: Vec::new(),
+            workflows_json: String::new(),
         })
     }
 
@@ -831,6 +832,7 @@ impl DaemonClient for MockClient {
             sync_conflicts: Vec::new(),
             attachments: Vec::new(),
             content_hex: String::new(),
+            workflows_json: String::new(),
         })
     }
 

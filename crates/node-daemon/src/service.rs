@@ -4321,7 +4321,7 @@ impl ApiStateSource for DaemonState {
                 reason,
             },
         };
-        let (share_links, sync_folders, sync_conflicts, attachments) = {
+        let (share_links, sync_folders, sync_conflicts, attachments, workflows_json) = {
             let guard = self.extras.lock().map_err(|_| {
                 ApiError::from(DaemonError::Operation(String::from(
                     "workspace extras lock poisoned",
@@ -4370,7 +4370,14 @@ impl ApiStateSource for DaemonState {
                 .iter()
                 .map(workspace_attachment_info)
                 .collect();
-            (share_links, sync_folders, sync_conflicts, attachments)
+            let workflows_json = guard.workflows_json().to_string();
+            (
+                share_links,
+                sync_folders,
+                sync_conflicts,
+                attachments,
+                workflows_json,
+            )
         };
         let installed_plugins = if self.lock().map_err(ApiError::from)?.config.plugins.enabled {
             self.with_services(|services| services.installed_plugin_health())
@@ -4399,6 +4406,7 @@ impl ApiStateSource for DaemonState {
             sync_conflicts,
             installed_plugins,
             attachments,
+            workflows_json,
         })
     }
 
@@ -4774,6 +4782,12 @@ impl ApiStateSource for DaemonState {
                     .map_err(ApiError::from)?;
                 deleted > 0 || !removed.is_empty()
             }
+            "workflow_save" => {
+                guard
+                    .set_workflows_json(resolution)
+                    .map_err(ApiError::from)?;
+                true
+            }
             "sync_add" => {
                 let _created = guard
                     .add_sync_folder(name, target, conflict_policy, now_ms)
@@ -4849,6 +4863,7 @@ impl ApiStateSource for DaemonState {
             .iter()
             .map(workspace_attachment_info)
             .collect();
+        let workflows_json = guard.workflows_json().to_string();
         Ok(net_api::MutateWorkspaceExtrasResponse {
             changed,
             share_links,
@@ -4856,6 +4871,7 @@ impl ApiStateSource for DaemonState {
             sync_conflicts,
             attachments,
             content_hex,
+            workflows_json,
         })
     }
 
@@ -6076,8 +6092,22 @@ impl ApiStateSource for DaemonState {
             let inner = self.lock().map_err(ApiError::from)?;
             inner.clock_ms.max(inner.virtual_ms)
         };
-        self.with_services(|services| services.list_messages(now_ms))
-            .map_err(ApiError::from)
+        let blocked: Vec<String> = self
+            .contacts_snapshot()
+            .map_err(ApiError::from)?
+            .into_iter()
+            .filter(|contact| contact.blocked)
+            .map(|contact| contact.peer)
+            .collect();
+        let mut response = self
+            .with_services(|services| services.list_messages(now_ms))
+            .map_err(ApiError::from)?;
+        if !blocked.is_empty() {
+            response.messages.retain(|message| {
+                !blocked.contains(&message.source) && !blocked.contains(&message.destination)
+            });
+        }
+        Ok(response)
     }
 
     fn mark_messages_read(

@@ -334,7 +334,7 @@ Fields: `session_chain`: `bytes`.
 
 ### `GetWorkspaceResponse`
 
-Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `installed_plugins`: `repeated WorkspaceInstalledPlugin`, `attachments`: `repeated WorkspaceAttachment`.
+Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `installed_plugins`: `repeated WorkspaceInstalledPlugin`, `attachments`: `repeated WorkspaceAttachment`, `workflows_json`: `string`.
 
 ### `GrantTelemetryConsentRequest`
 
@@ -454,7 +454,7 @@ Fields: `session_chain`: `bytes`, `action`: `string`, `id`: `string`, `kind`: `s
 
 ### `MutateWorkspaceExtrasResponse`
 
-Fields: `changed`: `bool`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `attachments`: `repeated WorkspaceAttachment`, `content_hex`: `string`.
+Fields: `changed`: `bool`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `attachments`: `repeated WorkspaceAttachment`, `content_hex`: `string`, `workflows_json`: `string`.
 
 ### `NodeStatus`
 

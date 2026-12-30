@@ -18,7 +18,14 @@ import {
   uploadAttachment,
 } from "./attachments";
 import { contactLabel, contactsFromRecords, shortPeerIdentifier } from "./workspace";
-import { isPeerBlocked, loadWorkflowState, setPeerBlocked } from "./workflows";
+import {
+  autoAcceptsFrom,
+  ensureFileOfferNotification,
+  fileOfferDecision,
+  isPeerBlocked,
+  loadWorkflowState,
+  setPeerBlocked,
+} from "./workflows";
 import type { ViewContext } from "./views";
 
 const MAX_INLINE_PREVIEW_BYTES = 512 * 1024;
@@ -638,7 +645,7 @@ function renderFileLink(
 ): HTMLElement {
   const { i18n, state } = ctx;
   const record = state.attachments.find((entry) => entry.shareLink === rawLink);
-  if (record?.state === "deleted") {
+  if (record?.state === "deleted" || fileOfferDecision(rawLink) === "declined") {
     return removedFilePlaceholder(i18n);
   }
   const previewKey = record ? `stored:${record.id}` : meta.id;
@@ -679,7 +686,13 @@ function renderFileLink(
     return card;
   }
   if (incoming && !record) {
-    indexReceivedAttachment(ctx, meta, rawLink, conversation, messageId, preview.base64);
+    const workflow = loadWorkflowState();
+    const decision = fileOfferDecision(rawLink);
+    if (autoAcceptsFrom(workflow, conversation) || decision === "accepted") {
+      indexReceivedAttachment(ctx, meta, rawLink, conversation, messageId, preview.base64);
+    } else if (decision === undefined && ensureFileOfferNotification(rawLink, meta.name, conversation)) {
+      window.setTimeout(() => ctx.rerender(), 0);
+    }
   }
   if (safeImagePreviewMime(meta.mime)) {
     const image = el("img", {
@@ -909,6 +922,22 @@ function renderMessage(
               );
               state.contacts = contactsFromRecords(response.contacts);
             } else {
+              await client.mutateContact(
+                "upsert",
+                message.source,
+                shortPeerIdentifier(message.source),
+                "",
+                `ui-block-sender-upsert-${message.id}`,
+                "",
+              );
+              const response = await client.mutateContact(
+                "block",
+                message.source,
+                "",
+                "",
+                `ui-block-sender-${message.id}`,
+              );
+              state.contacts = contactsFromRecords(response.contacts);
               setPeerBlocked(message.source, true);
             }
             ctx.setNotice(i18n.t("workflow-sender-blocked"));

@@ -112,6 +112,24 @@ test.describe("incoming workflows", () => {
     await expect(administered.locator('[data-member-peer="peer-member"]')).toHaveCount(0);
   });
 
+  test("VPN workflow state persists through the daemon workspace across reloads", async ({ page }) => {
+    await openApp(page, { route: "network" });
+    await openSection(page, "network-vpn-groups");
+    await page.locator("#vpn-network-name").fill("Persistent mesh");
+    const persisted = page.waitForResponse(
+      (response) =>
+        response.url().includes("/api/mutate_workspace_extras") &&
+        response.ok() &&
+        response.request().postData()?.includes("workflow_save") === true,
+    );
+    await page.locator("#vpn-network-create").click();
+    await expect(page.locator("#vpn-network-list")).toContainText("Persistent mesh");
+    await persisted;
+    await page.reload();
+    await openSection(page, "network-vpn-groups");
+    await expect(page.locator("#vpn-network-list")).toContainText("Persistent mesh");
+  });
+
   test("media requests show all modes and can be accepted, started, and stopped", async ({ page }) => {
     await page.addInitScript(
       ([key, value]) => window.localStorage.setItem(key, value),
@@ -224,5 +242,6 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#site-preview-frame")).toHaveAttribute("sandbox", "allow-scripts");
     const sandbox = await page.locator("#site-preview-frame").getAttribute("sandbox");
     expect(sandbox).not.toContain("allow-same-origin");
+    await expect(page.locator("#site-preview-frame")).toHaveAttribute("srcdoc", "hello");
   });
 });

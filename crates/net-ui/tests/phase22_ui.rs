@@ -741,6 +741,7 @@ impl WebApiBackend for MockBackend {
             sync_conflicts: Vec::new(),
             installed_plugins: Vec::new(),
             attachments: Vec::new(),
+            workflows_json: String::new(),
         })
     }
 
@@ -891,6 +892,7 @@ impl WebApiBackend for MockBackend {
             sync_conflicts: Vec::new(),
             attachments: Vec::new(),
             content_hex: String::new(),
+            workflows_json: String::new(),
         })
     }
 

@@ -50,6 +50,7 @@ import {
   saveContactEndpoint,
   saveSetupDismissed,
 } from "./workspace";
+import { configureWorkflowSync, hydrateWorkflowState } from "./workflows";
 
 export interface DelegationRequest {
   id: string;
@@ -637,6 +638,7 @@ export function vpnDraftHasChanges(state: AppState): boolean {
 
 export async function loadState(client: NetApiClient, state: AppState): Promise<void> {
   state.error = "";
+  configureWorkflowSync(client);
   const results = await Promise.allSettled([
     client.getNodeStatus(),
     client.explainConfig(),
@@ -731,6 +733,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     state.syncFolders = workspace.value.sync_folders;
     state.syncConflicts = workspace.value.sync_conflicts;
     state.installedPlugins = workspace.value.installed_plugins;
+    hydrateWorkflowState(workspace.value.workflows_json);
     state.attachments = mergeAttachmentRecords(workspaceAttachmentRecords(workspace.value), state.attachments);
     state.connectivityPaused = workspace.value.connectivity?.paused === true;
     state.connectivityReason = workspace.value.connectivity?.reason ?? "";

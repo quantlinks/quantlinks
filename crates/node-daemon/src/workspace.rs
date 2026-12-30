@@ -912,6 +912,24 @@ mod tests {
     }
 
     #[test]
+    fn workflow_state_validates_and_persists() {
+        let dir = temp_dir("workflows");
+        let mut store = super::WorkspaceExtrasStore::default();
+        assert!(store.set_workflows_json("[]").is_err());
+        assert!(store.set_workflows_json("{bad").is_err());
+        store
+            .set_workflows_json(r#"{"version":1,"vpnNetworks":[]}"#)
+            .expect("valid workflow state");
+        store.save(&dir).expect("save");
+        let reopened = super::WorkspaceExtrasStore::open(&dir).expect("reopen");
+        assert_eq!(
+            reopened.workflows_json(),
+            r#"{"version":1,"vpnNetworks":[]}"#
+        );
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[test]
     fn profiles_validate_and_persist() {
         let dir = temp_dir("profiles");
         let mut store = ProfileStore::open(&dir).expect("open");
@@ -1048,6 +1066,8 @@ struct ExtrasDocument {
     sync_conflicts: Vec<SyncConflictRecord>,
     #[serde(default)]
     attachments: Vec<AttachmentRecord>,
+    #[serde(default)]
+    workflows_json: String,
 }
 
 /// Durable share-link, attachment, and sync-folder metadata store.
@@ -1058,6 +1078,7 @@ pub struct WorkspaceExtrasStore {
     sync_folders: Vec<SyncFolderRecord>,
     sync_conflicts: Vec<SyncConflictRecord>,
     attachments: Vec<AttachmentRecord>,
+    workflows_json: String,
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -1170,7 +1191,37 @@ impl WorkspaceExtrasStore {
             sync_folders: document.sync_folders,
             sync_conflicts: document.sync_conflicts,
             attachments: document.attachments,
+            workflows_json: document.workflows_json,
         })
+    }
+
+    /// Returns the durable workflow-state document.
+    #[must_use]
+    pub fn workflows_json(&self) -> &str {
+        &self.workflows_json
+    }
+
+    /// Replaces the durable workflow-state document.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation errors for oversized or malformed state.
+    pub fn set_workflows_json(&mut self, value: &str) -> Result<(), DaemonError> {
+        if value.len() > 1_048_576 || has_control(value) {
+            return Err(DaemonError::Operation(String::from(
+                "workflow state is invalid or exceeds limits",
+            )));
+        }
+        let parsed: serde_json::Value = serde_json::from_str(value).map_err(|_| {
+            DaemonError::Operation(String::from("workflow state is not valid JSON"))
+        })?;
+        if !parsed.is_object() {
+            return Err(DaemonError::Operation(String::from(
+                "workflow state must be a JSON object",
+            )));
+        }
+        self.workflows_json = value.to_string();
+        Ok(())
     }
 
     /// Returns share-link descriptors.
@@ -1550,6 +1601,7 @@ impl WorkspaceExtrasStore {
             sync_folders: self.sync_folders.clone(),
             sync_conflicts: self.sync_conflicts.clone(),
             attachments: self.attachments.clone(),
+            workflows_json: self.workflows_json.clone(),
         };
         let bytes = serde_json::to_vec(&document)
             .map_err(|_| DaemonError::Operation(String::from("cannot encode workspace extras")))?;

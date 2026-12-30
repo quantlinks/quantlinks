@@ -109,30 +109,35 @@ complete.
 1. [x] Incoming transfer notification and the transfer review surface.
 2. [ ] Server-issued transfer offers, acceptance before import, transport-level
    cancellation, and quarantine imported files.
-3. [x] Received attachment indexing, Shared Files removal confirmation,
-   placeholder rendering, and message deletion with the file-removal prompt.
-4. [x] Add-contact and local block actions from inbound messages.
-5. [ ] Enforce non-contact blocks in delivery, request, site, and session
-   handling on the daemon rather than only filtering client views.
+3. [x] Received attachment acceptance before Shared Files indexing,
+   auto-accept per contact, Shared Files removal confirmation, placeholder
+   rendering, and message deletion with the file-removal prompt.
+4. [x] Add-contact and block-sender actions from inbound messages; blocked
+   contacts are filtered by daemon message listing.
+5. [ ] Enforce blocks for requests, sites, and sessions before they enter the
+   daemon inbox; the local non-contact block list still needs to be replaced by
+   a single daemon identity policy.
 6. [x] VPN network records, invitation/add-member flow, owner and administrator
    authority checks, separate connection grants, ownership transfer, epoch
-   increments, and service/connect/remove controls in the local workflow store.
-7. [ ] Persist VPN records outside browser storage, synchronize signed membership
-   events between members, and enforce grants/epochs in the VPN data plane.
-8. [x] Media request/accept/decline/stop flow for all four modes in the local
-   workflow store.
-9. [ ] Capture, transport, device-permission handling, and teardown for media
-   sessions, including recipient consent over the network.
-10. [x] Directory hosting presented with a `p2p://site/...` UI address,
-    audience controls, an isolated sandboxed preview dialog, and peer site
-    listings sourced from signed contact service descriptors.
-11. [ ] Publish a signed site manifest and stable site identifier instead of a
-    share record, render actual hosted assets in the preview, resolve
+   increments, and service/connect/remove controls.
+7. [x] Persist workflow state, including VPN networks, in the daemon workspace
+   store and restore it across reloads.
+8. [ ] Synchronize signed VPN membership events between members and enforce
+   grants/epochs in the VPN data plane.
+9. [x] Media request/accept/decline/stop flow for all four modes, including
+   local device capture, preview, permission errors, and teardown on stop.
+10. [ ] Media transport, codec pipeline, and recipient consent over the network.
+11. [x] Directory hosting presented with a `p2p://site/...` UI address,
+    audience controls, an isolated sandboxed preview that loads the actual site
+    root document, and peer site listings from signed contact descriptors.
+12. [ ] Publish a signed site manifest and stable site identifier instead of a
+    share record, resolve all relative site assets in preview, resolve
     `p2p://share/...` to content, and enforce site visibility in the directory.
-12. [x] Per-contact file acceptance setting, checked by default.
-13. [ ] Apply the per-contact auto-accept setting in daemon delivery and retain
-    it through quarantine and verification.
-14. [ ] Platform packaging and capability gates for macOS, Windows, and Linux,
+13. [x] Per-contact file acceptance setting, checked by default, applied before
+    received attachments enter Shared Files.
+14. [ ] Apply acceptance and quarantine inside daemon delivery rather than the
+    renderer, and retain verified transfers through restart.
+15. [ ] Platform packaging and capability gates for macOS, Windows, and Linux,
     including signed installers, TUN setup, and capture permissions.
 
 ## Verification
