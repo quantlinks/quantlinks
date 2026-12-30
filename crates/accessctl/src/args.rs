@@ -108,7 +108,12 @@ pub(super) use read_json;
 /// Reads a file, or standard input for `-`.
 pub(super) fn read_input(source: &str) -> Result<Vec<u8>, CliError> {
     let mut bytes = Vec::new();
-    let read = if source == "-" {
+    let read = if source == "-"
+        && let Some(held) = super::embedded::input()
+    {
+        bytes = held;
+        Ok(bytes.len())
+    } else if source == "-" {
         std::io::stdin()
             .lock()
             .take(MAX_INPUT + 1)

@@ -17,7 +17,6 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 use core::sync::atomic::{AtomicU64, Ordering};
-use core::time::Duration;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -196,6 +195,8 @@ struct RoleOptions {
     update_source: Option<String>,
     /// Run a bounded zero-account smoke test and exit.
     smoke: bool,
+    /// Service manager that started this process.
+    managed_by: Option<String>,
     /// Print usage and exit.
     help: bool,
 }
@@ -292,6 +293,18 @@ fn parse_options(args: &[String]) -> Result<RoleOptions, DaemonError> {
     while let Some(arg) = args.get(index) {
         match arg.as_str() {
             "--help" | "-h" => options.help = true,
+            "--managed-by" => {
+                let value = next_value(args, &mut index, "--managed-by")?;
+                if !matches!(
+                    value.as_str(),
+                    "launchd" | "systemd" | "task_scheduler" | "detached"
+                ) {
+                    return Err(DaemonError::InvalidConfig(format!(
+                        "unknown --managed-by value {value}"
+                    )));
+                }
+                options.managed_by = Some(value);
+            }
             "--smoke" | "--check" => options.smoke = true,
             "--state-dir" => {
                 options.state_dir = PathBuf::from(next_value(args, &mut index, "--state-dir")?);
@@ -578,10 +591,12 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
             .as_millis();
         let local_unix_ms = u64::try_from(now_ms)
             .map_err(|_| DaemonError::TimeUnavailable(String::from("system time overflow")))?;
-        config = config.with_time(TimeConfig::Samples {
-            local_unix_ms,
-            samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 250)],
-        });
+        config = config
+            .with_time(TimeConfig::Samples {
+                local_unix_ms,
+                samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 250)],
+            })
+            .with_live_clock();
     }
     let update_channel = parse_update_channel(&options.update_channel)?;
     if let Some(trust_root_path) = &options.update_trust_root {
@@ -607,7 +622,6 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
     if role == SelfHostRole::Gateway {
         let _addr = daemon.bind_http3_gateway(options.gateway_port)?;
     }
-    let shutdown = daemon.shutdown_controller();
     if options.web_port.is_some() {
         let web = daemon.web_server()?;
         let _thread = std::thread::spawn(move || {
@@ -619,30 +633,8 @@ fn run_daemon_role(role: SelfHostRole, options: &RoleOptions) -> Result<String, 
         LocalEndpoint::new,
     );
     let server = daemon.local_server(endpoint)?;
-    if options.web_port.is_some() {
-        let _local_thread = std::thread::spawn(move || {
-            let _ignored = server.serve_forever();
-        });
-        wait_for_shutdown(&shutdown);
-        return Ok(String::new());
-    }
-    server.serve_forever()?;
+    crate::service::serve_foreground(&daemon, server, options.managed_by.as_deref())?;
     Ok(String::new())
-}
-
-/// Blocks until the web bridge requests coordinated process shutdown and has
-/// finished writing its response.
-fn wait_for_shutdown(shutdown: &crate::web::ShutdownController) {
-    while !shutdown.is_requested() {
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    for _attempt in 0..200 {
-        if shutdown.response_flushed() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    std::thread::sleep(Duration::from_millis(50));
 }
 
 /// Stable FNV-1a hash used to isolate per-state-dir keystore namespaces.

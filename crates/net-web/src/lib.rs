@@ -31,6 +31,7 @@ mod h3_noq;
 mod hex;
 pub mod http3;
 pub mod manifest;
+pub mod publication;
 pub mod resolver;
 pub mod store;
 pub mod table;

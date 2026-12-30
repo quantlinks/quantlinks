@@ -317,6 +317,50 @@ impl WindowsPipeStream {
         dacl(self.handle()?.as_raw_handle())
     }
 
+    /// The pipe's owner in SDDL form, such as `O:SY`.
+    pub fn owner(&self) -> io::Result<String> {
+        use windows_sys::Win32::Security::OWNER_SECURITY_INFORMATION;
+        let pipe = self.handle()?;
+        let mut descriptor = Local(null_mut());
+        // SAFETY: the pipe handle is live and only the descriptor is requested.
+        let status = unsafe {
+            GetSecurityInfo(
+                pipe.as_raw_handle(),
+                SE_KERNEL_OBJECT,
+                OWNER_SECURITY_INFORMATION,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                &raw mut descriptor.0,
+            )
+        };
+        if status != 0 {
+            return Err(io::Error::from_raw_os_error(status.cast_signed()));
+        }
+        let mut text: *mut u16 = null_mut();
+        // SAFETY: `descriptor` holds the descriptor returned above.
+        check(unsafe {
+            ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor.0,
+                SDDL_REVISION_1,
+                OWNER_SECURITY_INFORMATION,
+                &raw mut text,
+                null_mut(),
+            )
+        })?;
+        let _text = Local(text.cast());
+        let mut length = 0;
+        // SAFETY: the system returned a NUL-terminated string.
+        while unsafe { *text.add(length) } != 0 {
+            length += 1;
+        }
+        // SAFETY: `length` units before the terminator were just inspected.
+        Ok(String::from_utf16_lossy(unsafe {
+            core::slice::from_raw_parts(text, length)
+        }))
+    }
+
     /// Sets how long one read or write may wait.
     pub fn set_timeouts(&self, read: Option<Duration>, write: Option<Duration>) {
         self.read_timeout.store(millis(read), Ordering::Relaxed);
@@ -408,8 +452,8 @@ impl io::Write for WindowsPipeStream {
     }
 }
 
-fn instance(path: &[u16], first: bool, most: u32) -> io::Result<OwnedHandle> {
-    let text = wide(PIPE_DACL);
+fn instance(path: &[u16], dacl: &str, first: bool, most: u32) -> io::Result<OwnedHandle> {
+    let text = wide(dacl);
     let mut descriptor = Local(null_mut());
     // SAFETY: `text` is NUL-terminated and the output is freed by `Local`.
     check(unsafe {
@@ -449,6 +493,7 @@ fn instance(path: &[u16], first: bool, most: u32) -> io::Result<OwnedHandle> {
 pub struct WindowsPipeListener {
     name: String,
     path: Vec<u16>,
+    acl: String,
     single: bool,
     waiting: Mutex<Option<OwnedHandle>>,
     accept: Direction,
@@ -468,21 +513,28 @@ impl WindowsPipeListener {
     /// Binds a pipe that accepts any number of clients. Fails when the name
     /// already exists.
     pub fn bind(name: &str) -> io::Result<Self> {
-        Self::create(name, false)
+        Self::create(name, PIPE_DACL, false)
+    }
+
+    /// Binds a pipe whose access list is the given SDDL descriptor. The
+    /// caller is responsible for building it from validated identifiers.
+    pub fn bind_with_dacl(name: &str, dacl: &str) -> io::Result<Self> {
+        Self::create(name, dacl, false)
     }
 
     /// Binds a pipe that accepts exactly one client.
     pub fn bind_once(name: &str) -> io::Result<Self> {
-        Self::create(name, true)
+        Self::create(name, PIPE_DACL, true)
     }
 
-    fn create(name: &str, single: bool) -> io::Result<Self> {
+    fn create(name: &str, acl: &str, single: bool) -> io::Result<Self> {
         let path = path(name)?;
         let most = if single { 1 } else { PIPE_UNLIMITED_INSTANCES };
         Ok(Self {
-            waiting: Mutex::new(Some(instance(&path, true, most)?)),
+            waiting: Mutex::new(Some(instance(&path, acl, true, most)?)),
             name: name.to_owned(),
             path,
+            acl: acl.to_owned(),
             single,
             accept: Direction::new()?,
             stop: event()?,
@@ -528,7 +580,12 @@ impl WindowsPipeListener {
             };
             if !self.single {
                 // Keep the name held while this instance changes hands.
-                *self.lock() = Some(instance(&self.path, false, PIPE_UNLIMITED_INSTANCES)?);
+                *self.lock() = Some(instance(
+                    &self.path,
+                    &self.acl,
+                    false,
+                    PIPE_UNLIMITED_INSTANCES,
+                )?);
             }
             match connected.and_then(|()| WindowsPipeStream::new(pipe, true)) {
                 Err(error)

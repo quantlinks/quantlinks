@@ -97,6 +97,22 @@ impl SupportId {
     }
 }
 
+/// Derives the six-digit verification code both sides compare for an inbox.
+///
+/// The code depends only on the inbox identifier and the identity key that
+/// signs its invites, so a sender can recompute it from a signed invite.
+#[must_use]
+pub fn inbox_verification_code(inbox: SupportId, identity_public_key: &[u8]) -> u32 {
+    let mut input = Vec::from(b"quantlinks.support.code.v1".as_slice());
+    input.extend_from_slice(inbox.as_bytes());
+    input.extend_from_slice(identity_public_key);
+    let digest = net_crypto::hash::sha384(&input).unwrap_or([0_u8; 48]);
+    let mut wide = [0_u8; 8];
+    wide.copy_from_slice(&digest[..8]);
+    let value = u64::from_be_bytes(wide).checked_rem(900_000).unwrap_or(0);
+    u32::try_from(value).unwrap_or(0).saturating_add(100_000)
+}
+
 impl Serialize for SupportId {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         serializer.serialize_str(&self.to_string())
@@ -355,6 +371,16 @@ impl SupportInbox {
     #[must_use]
     pub fn invite(&self, id: SupportId) -> Option<&SupportInvite> {
         self.invites.get(&id)
+    }
+
+    /// Returns every stored invite.
+    pub fn invites(&self) -> impl Iterator<Item = &SupportInvite> {
+        self.invites.values()
+    }
+
+    /// Returns every stored reader capability.
+    pub fn readers(&self) -> impl Iterator<Item = &ReaderCapability> {
+        self.readers.values()
     }
 
     /// Revokes an invite so no new submission can use it.

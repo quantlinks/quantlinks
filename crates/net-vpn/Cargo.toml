@@ -13,6 +13,10 @@ readme = "README.md"
 [lib]
 name = "net_vpn"
 
+[[bin]]
+name = "quantlinks-tun-helper"
+path = "src/bin/quantlinks-tun-helper.rs"
+
 [features]
 split-tunnel = []
 wintun-embed = []
@@ -23,11 +27,14 @@ net-crypto = { package = "quantlinks-net-crypto", path = "../net-crypto", versio
 net-envelope = { package = "quantlinks-net-envelope", path = "../net-envelope", version = "1.4.1" }
 net-overlay = { package = "quantlinks-net-overlay", path = "../net-overlay", version = "1.4.1" }
 net-transport-proto = { package = "quantlinks-net-transport-proto", path = "../net-transport-proto", version = "1.4.1" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]
+net-access-platform = { package = "quantlinks-net-access-platform", path = "../net-access-platform", version = "1.4.1" }
 windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
 
 [lints]

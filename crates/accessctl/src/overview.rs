@@ -6,9 +6,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
 use std::time::Duration;
 
-use net_access::key::hex_bytes_for_platform as hex;
 use net_access::{AccessSnapshot, AdminRequest, AdminResponse, GrantId, PendingPairing};
-use serde_json::{Value, json};
 
 use super::presence::printable;
 use super::{CliError, admin_call, now_secs};
@@ -19,20 +17,7 @@ fn unexpected() -> CliError {
 
 /// What an owner compares before approving, with the id `approve` takes.
 pub(super) fn pending(entries: &[PendingPairing]) -> Result<String, CliError> {
-    printable(&Value::Array(
-        entries
-            .iter()
-            .map(|entry| {
-                json!({
-                    "id": hex(&entry.id),
-                    "label": entry.label,
-                    "sas": entry.ceremony.authenticating_string,
-                    "client": entry.ceremony.transcript.client.identifier(),
-                    "expires_at": entry.expires_at,
-                })
-            })
-            .collect(),
-    ))
+    printable(&net_access::overview::pending(entries))
 }
 
 pub(super) fn snapshot(state_dir: &Path) -> Result<AccessSnapshot, CliError> {
@@ -43,48 +28,12 @@ pub(super) fn snapshot(state_dir: &Path) -> Result<AccessSnapshot, CliError> {
     }
 }
 
-fn word(encoded: Value) -> Result<String, CliError> {
-    Ok(serde_json::from_value(encoded)?)
-}
-
 /// Every grant on this node, newest first, in `--grant` notation.
 pub(super) fn grants(state_dir: &Path) -> Result<String, CliError> {
-    let mut snapshot = snapshot(state_dir)?;
-    snapshot
-        .grants
-        .sort_by_key(|grant| core::cmp::Reverse(grant.body.issued_at));
-    let now = now_secs();
-    let mut listed = Vec::new();
-    for grant in &snapshot.grants {
-        let id = grant.id()?;
-        let state = if snapshot.revoked.contains(&id) {
-            "revoked"
-        } else if now >= grant.body.expires_at {
-            "expired"
-        } else {
-            "active"
-        };
-        let mut rules = Vec::new();
-        for rule in &grant.body.rules {
-            let capability = word(serde_json::to_value(rule.capability)?)?;
-            for selector in &rule.resources {
-                let kind = word(serde_json::to_value(selector.kind)?)?;
-                rules.push(match &selector.id {
-                    Some(resource) => format!("{capability}:{kind}:{resource}"),
-                    None => format!("{capability}:{kind}"),
-                });
-            }
-        }
-        listed.push(json!({
-            "id": id.as_str(),
-            "client": grant.body.subject.identifier(),
-            "state": state,
-            "issued_at": grant.body.issued_at,
-            "expires_at": grant.body.expires_at,
-            "rules": rules,
-        }));
-    }
-    printable(&Value::Array(listed))
+    printable(&net_access::overview::grants(
+        &snapshot(state_dir)?,
+        now_secs(),
+    )?)
 }
 
 /// Grants of one application that are still in force.

@@ -20,6 +20,7 @@ extern crate alloc;
 
 pub mod crdt;
 pub mod error;
+pub mod folder;
 pub mod log;
 pub mod projection;
 pub mod receipt;

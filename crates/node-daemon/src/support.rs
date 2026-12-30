@@ -262,7 +262,16 @@ impl SupportRuntime {
         Ok(())
     }
 
-    fn load_package(&self, bundle_id: SupportId) -> Result<Vec<u8>, DaemonError> {
+    pub(crate) const fn inbox(&self) -> &SupportInbox {
+        &self.inbox
+    }
+
+    pub(crate) fn revoke_invite(&mut self, id: SupportId) -> Result<(), DaemonError> {
+        self.inbox.revoke_invite(id);
+        self.persist()
+    }
+
+    pub(crate) fn load_package(&self, bundle_id: SupportId) -> Result<Vec<u8>, DaemonError> {
         if let Some(path) = self.package_path(bundle_id) {
             let metadata = fs::metadata(&path).map_err(|error| {
                 DaemonError::Journal(format!("cannot inspect support package: {error}"))

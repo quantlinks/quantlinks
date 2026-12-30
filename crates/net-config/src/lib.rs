@@ -21,9 +21,11 @@ pub mod loader;
 pub mod patch;
 pub mod plan;
 pub mod policy;
+pub mod preset;
 pub mod provenance;
 pub mod resolver;
 pub mod schema;
+pub mod settings;
 
 pub use error::ConfigError;
 pub use loader::{

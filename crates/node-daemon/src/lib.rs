@@ -124,7 +124,7 @@ pub use resource::{
 };
 pub use role::{IdentityRequirement, NodeRole, RoleProfile, Surface};
 pub use role_entry::{SelfHostRole, check_role_surfaces, role_table, run_cli};
-pub use service::{DaemonState, MAX_RETAINED_LOG_LINES};
+pub use service::{DaemonState, MAX_RETAINED_LOG_LINES, run_service_cli, serve_foreground};
 pub use service_directory::{
     MAX_LEARNED_SERVICE_CATALOGS, SERVICE_DIRECTORY_FILE_NAME, ServiceDirectory,
 };

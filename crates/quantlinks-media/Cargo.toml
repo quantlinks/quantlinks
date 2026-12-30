@@ -1,0 +1,23 @@
+[package]
+name = "quantlinks-media"
+version = "1.4.1"
+description = "Per-user native media capture, codecs, and playback process for quantlinks"
+edition = "2024"
+rust-version = "1.92.0"
+license = "AGPL-3.0-only"
+repository = "https://github.com/quantlinks/quantlinks"
+publish = false
+
+[dependencies]
+net-local-ipc = { package = "quantlinks-net-local-ipc", path = "../net-local-ipc", version = "1.4.1" }
+net-media = { package = "quantlinks-net-media", path = "../net-media", version = "1.4.1" }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+opus2 = { version = "0.4.0", default-features = false, features = ["backend-libopus", "bundled"] }
+rav1e = { version = "0.8.1", default-features = false }
+rav1d-safe = { version = "0.8.1", default-features = false, features = ["bitdepth_8"] }
+cpal = { version = "0.18.2", default-features = false }
+nokhwa = { version = "0.10.11", default-features = false, features = ["input-native"] }
+
+[workspace]
+resolver = "3"

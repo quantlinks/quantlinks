@@ -46,8 +46,8 @@ use crate::messages::{
     SupportInboxActionResponse, SupportShareInfo, SupportSubmissionInfo, SyncFolderExchangeRequest,
     SyncFolderExchangeResponse, TelemetryConsentInfo, TransmitMessagesRequest,
     TransmitMessagesResponse, UpdateDnsBlocklistRequest, UpdateDnsBlocklistResponse,
-    UpdatePlanResponse, WorkloadActionRequest, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    UpdatePlanResponse, WorkflowCallRequest, WorkflowCallResponse, WorkloadActionRequest,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
 
 /// Maximum bounded log tail lines returned by the API.
@@ -60,6 +60,25 @@ pub const MAX_UPDATE_ARTIFACT_BYTES: usize = 64 * 1024 * 1024;
 pub const MAX_UPDATE_ARTIFACT_PATH_BYTES: usize = 4_096;
 /// Maximum accepted update source URL bytes.
 pub const MAX_UPDATE_SOURCE_URL_BYTES: usize = 2_048;
+/// Maximum accepted workflow operation name bytes.
+pub const MAX_WORKFLOW_OPERATION_BYTES: usize = 96;
+/// Maximum accepted workflow JSON argument bytes.
+pub const MAX_WORKFLOW_ARGS_BYTES: usize = 1_048_576;
+/// Maximum accepted workflow request payload bytes.
+pub const MAX_WORKFLOW_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
+
+/// Returns whether a dotted workflow operation name is read-only.
+///
+/// An operation is read-only when its final dot-separated segment is one of
+/// `list`, `get`, `status`, `snapshot`, `read`, `poll`, or `preview`.
+#[must_use]
+pub fn workflow_operation_is_read_only(op: &str) -> bool {
+    let segment = op.rsplit('.').next().unwrap_or(op);
+    matches!(
+        segment,
+        "list" | "get" | "status" | "snapshot" | "read" | "poll" | "preview"
+    )
+}
 
 /// Boxed push event stream.
 pub struct EventStream {
@@ -470,6 +489,20 @@ pub trait ApiStateSource: Send + Sync {
             "support inbox is not supported by this state source",
         )))
     }
+    /// Authorizes a reader on behalf of a verified session.
+    ///
+    /// # Errors
+    ///
+    /// Returns state or validation errors.
+    fn authorize_support_reader_as(
+        &self,
+        _caller: &net_auth::VerifiedChain,
+        reader_hex: &str,
+        scopes: &[String],
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        self.authorize_support_reader(reader_hex, scopes, ttl_seconds)
+    }
     /// Revokes a support-inbox reader capability.
     ///
     /// # Errors
@@ -509,6 +542,19 @@ pub trait ApiStateSource: Send + Sync {
         Err(ApiError::InvalidRequest(String::from(
             "support bundles are not supported by this state source",
         )))
+    }
+    /// Consumes one bundle read on behalf of a verified session.
+    ///
+    /// # Errors
+    ///
+    /// Returns state or validation errors.
+    fn read_support_bundle_as(
+        &self,
+        _caller: &net_auth::VerifiedChain,
+        reader_hex: &str,
+        bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, ApiError> {
+        self.read_support_bundle_as_agent(reader_hex, bundle_id_hex)
     }
     /// Lists pending capability delegations.
     ///
@@ -669,6 +715,35 @@ pub trait ApiStateSource: Send + Sync {
         Err(ApiError::InvalidRequest(String::from(
             "resource transfers are not supported by this state source",
         )))
+    }
+    /// Executes one named daemon workflow operation.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, lookup, or state errors.
+    fn workflow_call(
+        &self,
+        _operation: &str,
+        _args_json: &str,
+        _payload: &[u8],
+    ) -> Result<WorkflowCallResponse, ApiError> {
+        Err(ApiError::InvalidRequest(String::from(
+            "workflow calls are not supported by this state source",
+        )))
+    }
+    /// Executes one workflow operation on behalf of a verified session.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation, lookup, or state errors.
+    fn workflow_call_as(
+        &self,
+        _caller: &net_auth::VerifiedChain,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+    ) -> Result<WorkflowCallResponse, ApiError> {
+        self.workflow_call(operation, args_json, payload)
     }
     /// Begins a fast-path rendezvous exchange.
     ///
@@ -1691,7 +1766,7 @@ impl<S: ApiStateSource> NodeApi<S> {
         &self,
         request: AuthorizeSupportReaderRequest,
     ) -> Result<SupportInboxActionResponse, ApiError> {
-        let _verified = self
+        let verified = self
             .authority
             .authorize(&request.session_chain, SCOPE_CONFIG)?;
         if request.reader_hex.trim().is_empty() {
@@ -1709,7 +1784,8 @@ impl<S: ApiStateSource> NodeApi<S> {
                 "reader ttl_seconds must be between 1 and 2592000",
             )));
         }
-        self.state.authorize_support_reader(
+        self.state.authorize_support_reader_as(
+            &verified,
             &request.reader_hex,
             &request.scopes,
             request.ttl_seconds,
@@ -1745,16 +1821,18 @@ impl<S: ApiStateSource> NodeApi<S> {
         &self,
         request: ReadSupportBundleAsAgentRequest,
     ) -> Result<SupportAgentBundleInfo, ApiError> {
-        let _verified = self
-            .authority
-            .authorize(&request.session_chain, SCOPE_READ)?;
+        let verified = crate::scoped::authorize_consume(
+            &self.authority,
+            &request.session_chain,
+            Some(&request.reader_hex),
+        )?;
         if request.reader_hex.trim().is_empty() || request.bundle_id_hex.trim().is_empty() {
             return Err(ApiError::InvalidRequest(String::from(
                 "reader_hex and bundle_id_hex are required",
             )));
         }
         self.state
-            .read_support_bundle_as_agent(&request.reader_hex, &request.bundle_id_hex)
+            .read_support_bundle_as(&verified, &request.reader_hex, &request.bundle_id_hex)
     }
 
     /// Revokes one support-inbox reader capability immediately.
@@ -2031,6 +2109,60 @@ impl<S: ApiStateSource> NodeApi<S> {
             .start_resource_transfer(&request.destination_hex, &request.content)
     }
 
+    /// Executes one named daemon workflow operation.
+    ///
+    /// Read-only operations (see [`workflow_operation_is_read_only`]) require
+    /// the read scope and bypass the idempotency cache. All other operations
+    /// require the config scope and a non-empty idempotency key.
+    ///
+    /// # Errors
+    ///
+    /// Returns auth, validation, idempotency conflict, lookup, or state errors.
+    pub fn workflow_call(
+        &self,
+        request: WorkflowCallRequest,
+    ) -> Result<WorkflowCallResponse, ApiError> {
+        let read_only = workflow_operation_is_read_only(&request.operation);
+        let verified = crate::scoped::authorize_workflow(
+            &self.authority,
+            &request.session_chain,
+            &request.operation,
+            read_only,
+        )?;
+        validate_workflow_call(&request)?;
+        if read_only {
+            return self.state.workflow_call(
+                &request.operation,
+                &request.args_json,
+                &request.payload,
+            );
+        }
+        if request.idempotency_key.is_empty() {
+            return Err(ApiError::InvalidRequest(String::from(
+                "idempotency_key is required",
+            )));
+        }
+        // `session_chain_digest` is a plain SHA-384 over arbitrary bytes.
+        let args_digest = net_auth::session_chain_digest(request.args_json.as_bytes())?;
+        let payload_digest = net_auth::session_chain_digest(&request.payload)?;
+        let mut fingerprint = format!(
+            "workflow|{}|{args_digest:?}|{payload_digest:?}",
+            request.operation
+        );
+        if crate::scoped::caller_bound(&request.operation) {
+            let caller = format!("|{:?}", verified.token_ids().last());
+            fingerprint.push_str(&caller);
+        }
+        self.with_idempotency_json(request.idempotency_key, fingerprint, || {
+            self.state.workflow_call_as(
+                &verified,
+                &request.operation,
+                &request.args_json,
+                &request.payload,
+            )
+        })
+    }
+
     /// Begins a direct-versus-relay fast-path rendezvous exchange.
     ///
     /// # Errors
@@ -2104,6 +2236,35 @@ fn decode_hex_text(text: &str, field: &str) -> Result<Vec<u8>, ApiError> {
         index += 2;
     }
     Ok(out)
+}
+
+/// Validates the workflow operation name and request size bounds.
+fn validate_workflow_call(request: &WorkflowCallRequest) -> Result<(), ApiError> {
+    let operation = request.operation.as_bytes();
+    if operation.is_empty() || operation.len() > MAX_WORKFLOW_OPERATION_BYTES {
+        return Err(ApiError::InvalidRequest(format!(
+            "operation must be 1 to {MAX_WORKFLOW_OPERATION_BYTES} bytes"
+        )));
+    }
+    let valid = operation
+        .iter()
+        .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
+    if !valid {
+        return Err(ApiError::InvalidRequest(String::from(
+            "operation may contain only [a-z0-9_.-]",
+        )));
+    }
+    if request.args_json.len() > MAX_WORKFLOW_ARGS_BYTES {
+        return Err(ApiError::InvalidRequest(format!(
+            "args_json exceeds {MAX_WORKFLOW_ARGS_BYTES} byte limit"
+        )));
+    }
+    if request.payload.len() > MAX_WORKFLOW_PAYLOAD_BYTES {
+        return Err(ApiError::InvalidRequest(format!(
+            "payload exceeds {MAX_WORKFLOW_PAYLOAD_BYTES} byte limit"
+        )));
+    }
+    Ok(())
 }
 
 /// Validates manifest JSON/URL source selection and bounds.

@@ -15,11 +15,25 @@
 
 use super::{
     BTreeMap, BTreeSet, EndpointId, IncomingTransfer, ResourceError, ResourceFrame, ResourceId,
-    ResourceOutbound, ResourceReceiver, ResourceRuntime, String, ToString, Vec, VecDeque,
+    ResourceOffer, ResourceOutbound, ResourceReceiver, ResourceRuntime, String, ToString, Vec,
+    VecDeque,
 };
 
 const MAX_HELD: usize = 8;
 const MAX_SETTLED: usize = 64;
+const MAX_PROBES: usize = 16;
+const MAX_PROBES_PER_PEER: usize = 4;
+const PROBE_RETRY_MS: u64 = 5_000;
+const PROBE_LIFETIME_MS: u64 = 120_000;
+
+/// A bare offer whose first chunk alone decides its admission path.
+#[derive(Debug, Clone)]
+struct Probe {
+    from: EndpointId,
+    offer: ResourceOffer,
+    started: Option<u64>,
+    due: u64,
+}
 
 #[derive(Debug, Default, Clone)]
 pub(super) struct Managed {
@@ -27,6 +41,7 @@ pub(super) struct Managed {
     outgoing: BTreeMap<String, bool>,
     held: BTreeMap<String, (ResourceId, EndpointId, Vec<u8>, bool)>,
     settled: VecDeque<(ResourceId, EndpointId)>,
+    probes: BTreeMap<String, Probe>,
 }
 
 pub(crate) enum ManagedState {
@@ -59,12 +74,22 @@ pub(super) fn next_request(
     Some(frame)
 }
 
+fn probe_request(id: ResourceId) -> ResourceFrame {
+    ResourceFrame::RequestMissing {
+        id,
+        indices: alloc::vec![0],
+    }
+}
+
 impl ResourceRuntime {
     pub(crate) fn managed_by_access(&mut self, enabled: bool) {
         self.managed = Managed {
             enabled,
             ..Managed::default()
         };
+        if !enabled {
+            self.incoming.clear();
+        }
     }
 
     pub(crate) fn start_managed(
@@ -72,7 +97,7 @@ impl ResourceRuntime {
         destination: EndpointId,
         content: Vec<u8>,
     ) -> Result<String, ResourceError> {
-        let id = self.start_outgoing(destination, content)?;
+        let id = self.start_bare(destination, content)?;
         self.managed.outgoing.insert(id.clone(), false);
         Ok(id)
     }
@@ -82,10 +107,7 @@ impl ResourceRuntime {
             Some(true) => ManagedState::Complete,
             Some(false) => match self.outgoing.get(id) {
                 Some(transfer) => {
-                    let total = transfer.sender.offer().chunk_count as usize;
-                    ManagedState::Sending(
-                        total.saturating_sub(transfer.sender.missing_indices().len()) as u64,
-                    )
+                    ManagedState::Sending(transfer.sender.acknowledged_count() as u64)
                 }
                 None => ManagedState::Gone,
             },
@@ -143,6 +165,12 @@ impl ResourceRuntime {
             }
             return true;
         }
+        if let Some(probe) = self.managed.probes.get(&key) {
+            if probe.from == from {
+                self.reply(from, probe_request(id));
+            }
+            return true;
+        }
         if self.managed.held.contains_key(&key) {
             return true;
         }
@@ -153,8 +181,99 @@ impl ResourceRuntime {
         false
     }
 
-    pub(super) fn holds(&self) -> bool {
+    /// Whether a bare offer could be an access object.
+    pub(super) fn may_probe(&self, offer: &ResourceOffer) -> bool {
         self.managed.enabled
+            && offer.total_size >= 4
+            && offer.total_size <= net_access::delivery::MAX_RADIO_OBJECT_BYTES
+            && offer.chunk_size >= 4
+    }
+
+    /// Requests only the first chunk of a bare offer.
+    pub(super) fn start_probe(
+        &mut self,
+        from: EndpointId,
+        offer: ResourceOffer,
+    ) -> Result<(), ResourceError> {
+        offer.validate()?;
+        if self.managed.probes.len() >= MAX_PROBES
+            || self
+                .managed
+                .probes
+                .values()
+                .filter(|probe| probe.from == from)
+                .count()
+                >= MAX_PROBES_PER_PEER
+        {
+            return Err(ResourceError::LimitExceeded("active incoming transfers"));
+        }
+        let id = offer.id;
+        self.managed.probes.insert(
+            id.to_string(),
+            Probe {
+                from,
+                offer,
+                started: None,
+                due: 0,
+            },
+        );
+        self.reply(from, probe_request(id));
+        Ok(())
+    }
+
+    /// Classifies a probed offer. Returns the chunk when it belongs on the
+    /// access path; any other content waits for the user's consent.
+    pub(super) fn probe_chunk(
+        &mut self,
+        from: EndpointId,
+        chunk: net_resource::ResourceChunk,
+    ) -> Result<Option<net_resource::ResourceChunk>, ResourceError> {
+        let key = chunk.id.to_string();
+        let Some(probe) = self.managed.probes.get(&key) else {
+            return Ok(Some(chunk));
+        };
+        if probe.from != from || chunk.index != 0 {
+            return Ok(None);
+        }
+        let mut receiver = ResourceReceiver::new(probe.offer.clone())?;
+        receiver.accept_chunk(&chunk)?;
+        let Some(probe) = self.managed.probes.remove(&key) else {
+            return Ok(None);
+        };
+        if !chunk.data.starts_with(&net_access::content::OBJECT_MAGIC) {
+            self.consent_bare_offer(from, probe.offer)?;
+            return Ok(None);
+        }
+        self.admit_managed(from, probe.offer)?;
+        Ok(Some(chunk))
+    }
+
+    pub(super) fn expire_probes(&mut self, now: u64) {
+        let mut retries = Vec::new();
+        self.managed.probes.retain(|_, probe| {
+            let Some(started) = probe.started else {
+                probe.started = Some(now);
+                probe.due = now + PROBE_RETRY_MS;
+                return true;
+            };
+            if now.saturating_sub(started) > PROBE_LIFETIME_MS {
+                return false;
+            }
+            if now >= probe.due {
+                probe.due = now + PROBE_RETRY_MS;
+                retries.push((probe.from, probe.offer.id));
+            }
+            true
+        });
+        for (peer, id) in retries {
+            let item = ResourceOutbound {
+                destination: peer,
+                frame: probe_request(id),
+            };
+            if !self.outbound.contains(&item) {
+                self.outbound.push_back(item);
+            }
+        }
     }
 
     pub(super) fn hold(&mut self, id: ResourceId, from: EndpointId, content: Vec<u8>) {
@@ -163,10 +282,6 @@ impl ResourceRuntime {
                 .held
                 .insert(id.to_string(), (id, from, content, false));
         }
-    }
-
-    pub(super) fn awaits_receipt(&self, key: &str) -> bool {
-        self.managed.outgoing.get(key) == Some(&false)
     }
 
     pub(super) fn receipt(&mut self, key: &str) {
@@ -223,15 +338,38 @@ mod tests {
             sender.outgoing_state(&id),
             ManagedState::Sending(_)
         ));
+        assert!(receiver.completed_payload(&id).is_none());
+        assert!(sender.local_payload(&id).is_none());
         let held = receiver.take_managed();
         assert_eq!(held, alloc::vec![(id.clone(), left, content)]);
         receiver.settle_managed(&id, true);
         shuttle(&mut sender, &mut receiver);
         assert!(matches!(sender.outgoing_state(&id), ManagedState::Complete));
+        assert!(sender.local_payload(&id).is_none());
+        assert_eq!(receiver.transfers().len(), 0);
         receiver.handle_frame(left, offer).unwrap();
         assert!(matches!(
             receiver.drain_outbound()[0].frame,
             ResourceFrame::Complete { .. }
         ));
+    }
+
+    #[test]
+    fn probe_reads_only_the_first_chunk_and_gates_other_content() {
+        let right = EndpointId::from_bytes([2; 16]);
+        let mut sender = ResourceRuntime::open(None).unwrap();
+        let mut receiver = ResourceRuntime::open(None).unwrap();
+        receiver.managed_by_access(true);
+        let id = sender.start_bare(right, alloc::vec![5_u8; 1_000]).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(sender.statuses()[0].chunks_received, 0);
+        assert!(receiver.incoming.is_empty());
+        assert_eq!(receiver.statuses()[0].state, "pending");
+        assert!(receiver.local_payload(&id).is_none());
+
+        receiver.accept_offer(&id).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(receiver.completed_payload(&id).unwrap().len(), 1_000);
+        assert_eq!(sender.statuses()[0].state, "complete");
     }
 }

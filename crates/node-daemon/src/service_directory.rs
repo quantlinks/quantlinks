@@ -52,6 +52,7 @@ pub struct ServiceDirectory {
     learned: BTreeMap<String, SignedServiceCatalog>,
     persist_path: Option<PathBuf>,
     pointers: Vec<ServiceDescriptor>,
+    public_sites: Vec<ServiceDescriptor>,
 }
 
 impl ServiceDirectory {
@@ -100,6 +101,7 @@ impl ServiceDirectory {
             learned: BTreeMap::new(),
             persist_path: Some(path),
             pointers: Vec::new(),
+            public_sites: Vec::new(),
         };
         for encoded in stored.learned_records {
             let record_bytes = decode_hex(&encoded).ok_or_else(|| {
@@ -142,6 +144,22 @@ impl ServiceDirectory {
             })
             .collect::<Result<_, _>>()?;
         Ok(())
+    }
+
+    /// Replaces the published sites carried in the local catalog.
+    ///
+    /// The catalog reaches every linked peer, so callers pass only sites
+    /// with public visibility. Any other `p2p://site/` descriptor is removed
+    /// when the catalog is minted, including one left in a cached catalog.
+    pub fn set_public_sites(&mut self, sites: Vec<ServiceDescriptor>) {
+        self.public_sites = sites
+            .into_iter()
+            .filter(|descriptor| {
+                is_published_site(descriptor)
+                    && descriptor.kind == net_overlay::ServiceKind::Site
+                    && descriptor.validate().is_ok()
+            })
+            .collect();
     }
 
     /// Encodes a catalog for exchange with a peer.
@@ -214,7 +232,11 @@ impl ServiceDirectory {
         identity: &SignatureKeyPair,
         mut descriptors: Vec<ServiceDescriptor>,
     ) -> Result<SignedServiceCatalog, DaemonError> {
-        descriptors.retain(|descriptor| !is_directory_pointer(descriptor));
+        descriptors.retain(|descriptor| {
+            !is_directory_pointer(descriptor) && !is_published_site(descriptor)
+        });
+        let room = net_overlay::service::MAX_SERVICE_DESCRIPTORS.saturating_sub(descriptors.len());
+        descriptors.extend(self.public_sites.iter().take(room).cloned());
         let room = net_overlay::service::MAX_SERVICE_DESCRIPTORS.saturating_sub(descriptors.len());
         descriptors.extend(self.pointers.iter().take(room).cloned());
         let identity_did = DidKey::from_verifying_key(identity.public_key().clone());
@@ -390,6 +412,17 @@ impl ServiceDirectory {
 
 /// Compares local descriptors ignoring the refreshed publication timestamp.
 const POINTER_PREFIX: &str = "directory:";
+
+/// Identifier prefix of published site descriptors.
+pub(crate) const PUBLISHED_SITE_PREFIX: &str = "site:";
+
+fn is_published_site(descriptor: &ServiceDescriptor) -> bool {
+    descriptor.id.starts_with(PUBLISHED_SITE_PREFIX)
+        || descriptor
+            .locator
+            .get(..11)
+            .is_some_and(|start| start.eq_ignore_ascii_case("p2p://site/"))
+}
 
 pub(crate) fn is_directory_pointer(descriptor: &ServiceDescriptor) -> bool {
     descriptor.kind == net_overlay::ServiceKind::Other && descriptor.id.starts_with(POINTER_PREFIX)

@@ -461,7 +461,7 @@ fn decode_scope(scope: &PersistedScope) -> Result<TelemetryScope, DaemonError> {
     Ok(decoded)
 }
 
-const fn field_key(field: TelemetryField) -> &'static str {
+pub(crate) const fn field_key(field: TelemetryField) -> &'static str {
     match field {
         TelemetryField::ProtocolVersion => "protocol_version",
         TelemetryField::PlatformFamily => "platform_family",

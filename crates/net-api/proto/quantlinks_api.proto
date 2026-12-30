@@ -55,6 +55,7 @@ service NodeApi {
   rpc StartResourceTransfer(StartResourceTransferRequest) returns (StartResourceTransferResponse);
   rpc BeginFastPathRendezvous(BeginFastPathRendezvousRequest) returns (FastPathRendezvousInfo);
   rpc ApplyFastPathRendezvous(ApplyFastPathRendezvousRequest) returns (FastPathRendezvousInfo);
+  rpc WorkflowCall(WorkflowCallRequest) returns (WorkflowCallResponse);
 }
 
 enum EventClass {
@@ -862,6 +863,19 @@ message StartResourceTransferResponse {
   string resource_id = 1;
   string destination = 2;
   uint64 bytes = 3;
+}
+
+message WorkflowCallRequest {
+  bytes session_chain = 1;
+  string operation = 2;
+  string args_json = 3;
+  bytes payload = 4;
+  string idempotency_key = 5;
+}
+
+message WorkflowCallResponse {
+  string result_json = 1;
+  bytes payload = 2;
 }
 
 message BeginFastPathRendezvousRequest {

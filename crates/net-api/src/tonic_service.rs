@@ -38,10 +38,16 @@ use crate::messages::{
     SupportAgentBundleInfo, SupportBundlePreviewResponse, SupportInboxActionResponse,
     SyncFolderExchangeRequest, SyncFolderExchangeResponse, TelemetryConsentInfo,
     TransmitMessagesRequest, TransmitMessagesResponse, UpdateDnsBlocklistRequest,
-    UpdateDnsBlocklistResponse, UpdatePlanResponse, WorkloadActionRequest,
-    WriteSupportBundleRequest, WriteSupportBundleResponse,
+    UpdateDnsBlocklistResponse, UpdatePlanResponse, WorkflowCallRequest, WorkflowCallResponse,
+    WorkloadActionRequest, WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
-use crate::service::{ApiStateSource, EventStream, NodeApi};
+use crate::service::{
+    ApiStateSource, EventStream, MAX_WORKFLOW_ARGS_BYTES, MAX_WORKFLOW_PAYLOAD_BYTES, NodeApi,
+};
+
+/// gRPC decode limit for `WorkflowCall`, leaving room for the session chain.
+const MAX_WORKFLOW_MESSAGE_BYTES: usize =
+    MAX_WORKFLOW_PAYLOAD_BYTES + MAX_WORKFLOW_ARGS_BYTES + 1_048_576;
 
 /// Service name for tonic routing.
 pub const NODE_API_SERVICE_NAME: &str = "quantlinks.api.v1.NodeApi";
@@ -571,6 +577,17 @@ where
                     >::default());
                     grpc.unary(
                         UnaryAdapter::new(move |req| api.ingest_message_frames(req)),
+                        request,
+                    )
+                    .await
+                }
+                "/quantlinks.api.v1.NodeApi/WorkflowCall" => {
+                    let mut grpc = Grpc::new(
+                        ProstCodec::<WorkflowCallResponse, WorkflowCallRequest>::default(),
+                    )
+                    .max_decoding_message_size(MAX_WORKFLOW_MESSAGE_BYTES);
+                    grpc.unary(
+                        UnaryAdapter::new(move |req| api.workflow_call(req)),
                         request,
                     )
                     .await

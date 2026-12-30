@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Fuzz target for VPN datagram and platform TUN packet/header handling.
+//! Fuzz target for VPN datagrams, TUN headers, group events, and the group
+//! state machine.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -18,4 +19,5 @@ fuzz_target!(|data: &[u8]| {
     if let Ok(text) = core::str::from_utf8(data) {
         drop(VpnPrefix::parse(text));
     }
+    net_vpn::group::exercise(data);
 });

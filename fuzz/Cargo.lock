@@ -2472,6 +2472,7 @@ dependencies = [
  "quantlinks-net-plugins",
  "quantlinks-net-policy",
  "quantlinks-net-resolver",
+ "quantlinks-net-resource",
  "quantlinks-net-sync",
  "quantlinks-net-transport-proto",
  "quantlinks-net-update",
@@ -2508,6 +2509,13 @@ dependencies = [
  "quantlinks-net-constrained",
  "quantlinks-net-crypto",
  "quantlinks-net-envelope",
+]
+
+[[package]]
+name = "quantlinks-net-mesh"
+version = "1.4.1"
+dependencies = [
+ "quantlinks-net-crypto",
 ]
 
 [[package]]
@@ -2566,6 +2574,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "quantlinks-net-resource"
+version = "1.4.1"
+dependencies = [
+ "quantlinks-net-crypto",
+ "quantlinks-net-mesh",
+]
+
+[[package]]
 name = "quantlinks-net-sync"
 version = "1.4.1"
 dependencies = [
@@ -2605,11 +2621,14 @@ name = "quantlinks-net-vpn"
 version = "1.4.1"
 dependencies = [
  "libc",
+ "quantlinks-net-access-platform",
  "quantlinks-net-auth",
  "quantlinks-net-crypto",
  "quantlinks-net-envelope",
  "quantlinks-net-overlay",
  "quantlinks-net-transport-proto",
+ "serde",
+ "serde_json",
  "windows-sys 0.101.0",
 ]
 

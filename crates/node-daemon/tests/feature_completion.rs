@@ -38,10 +38,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use net_api::{
     ApplyFastPathRendezvousRequest, AuthorizeSupportReaderRequest, BeginFastPathRendezvousRequest,
     CreateSupportInviteRequest, DelegationDisclosure, DelegationEffect, DelegationProvenance,
-    DelegationRecord, EnqueueDelegationRequest, GrantTelemetryConsentRequest,
-    ListDelegationsRequest, ListSupportBundlesRequest, PrepareSupportBundleRequest,
-    ReadSupportBundleAsAgentRequest, RevokeDelegationRequest, ShareSupportBundleRequest,
-    StartResourceTransferRequest, SubmitSupportSubmissionRequest,
+    DelegationRecord, EnqueueDelegationRequest, ListDelegationsRequest, ListSupportBundlesRequest,
+    PrepareSupportBundleRequest, ReadSupportBundleAsAgentRequest, RevokeDelegationRequest,
+    ShareSupportBundleRequest, StartResourceTransferRequest, SubmitSupportSubmissionRequest,
 };
 use net_config::{
     ConfigDocument, MeshInterfaceConfig, MeshInterfaceKindConfig, MeshInterfaceRoleConfig,
@@ -199,7 +198,17 @@ fn support_share_submit_list_and_agent_read_round_trip() {
             now_ms: 0,
         })
         .unwrap();
-    assert_eq!(share.verification_code, 654_321);
+    assert_eq!(
+        share.verification_code,
+        daemon
+            .state()
+            .workflow("support.status", serde_json::json!({}), &[])
+            .unwrap()
+            .0["verification_code"]
+            .as_u64()
+            .and_then(|code| u32::try_from(code).ok())
+            .unwrap()
+    );
     assert!(share.package_size > 0);
     assert!(!share.transport_message_hex.is_empty());
     let submission = api
@@ -548,22 +557,31 @@ fn daemon_telemetry_config_starts_ingest_and_node_export_uses_consent() {
     let status = daemon.state().telemetry_ingest_status().unwrap().unwrap();
     assert!(status.running);
     assert_eq!(status.listen, ingest_addr.to_string());
-    let api = daemon.api();
-    let admin = daemon.credentials().admin_chain.clone();
-    let _grant = api
-        .grant_telemetry_consent(GrantTelemetryConsentRequest {
-            session_chain: admin,
-            private_export: false,
-            public_publish: true,
-            public_fields: vec![
-                String::from("platform_family"),
-                String::from("protocol_version"),
-            ],
-            expires_at_ms: current + 3_600_000,
-            owner_step_up: true,
-            authorization_expires_at_ms: current + 3_600_000,
-        })
+    let passphrase = "correct horse battery staple";
+    daemon
+        .state()
+        .workflow(
+            "telemetry.enroll",
+            serde_json::json!({ "passphrase": passphrase }),
+            &[],
+        )
         .unwrap();
+    let granted = daemon
+        .state()
+        .workflow(
+            "telemetry.grant",
+            serde_json::json!({
+                "passphrase": passphrase,
+                "private_export": false,
+                "public_publish": true,
+                "public_fields": ["platform_family", "protocol_version"],
+                "duration_secs": 3600,
+            }),
+            &[],
+        )
+        .unwrap()
+        .0;
+    assert_eq!(granted["active"], true);
     let credential = daemon
         .state()
         .telemetry_enroll_unlinkable(current + 600_000)

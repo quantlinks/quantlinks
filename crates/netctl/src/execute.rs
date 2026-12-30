@@ -546,6 +546,16 @@ pub fn execute<C: DaemonClient>(
                 ),
             )
         }
+        Command::Workflow {
+            operation,
+            args_json,
+            payload,
+            out,
+            idempotency_key,
+        } => {
+            let response = client.workflow_call(operation, args_json, payload, idempotency_key)?;
+            workflow_output(&response, out.as_deref())
+        }
         Command::FastPathRendezvousBegin {
             session_id_hex,
             local_candidates,
@@ -689,6 +699,45 @@ pub fn execute<C: DaemonClient>(
             )
         }
     }
+}
+
+fn workflow_output(
+    response: &net_api::WorkflowCallResponse,
+    out: Option<&std::path::Path>,
+) -> Result<CommandOutput, CliError> {
+    let internal = |error: serde_json::Error| {
+        CliError::new(
+            CliErrorKind::Internal,
+            format!("invalid workflow result JSON: {error}"),
+        )
+    };
+    let result: serde_json::Value = if response.result_json.trim().is_empty() {
+        serde_json::Value::Null
+    } else {
+        serde_json::from_str(&response.result_json).map_err(internal)?
+    };
+    let mut human = serde_json::to_string_pretty(&result).map_err(internal)?;
+    let length = response.payload.len();
+    let mut envelope = serde_json::Map::new();
+    let _result = envelope.insert(String::from("result"), result);
+    if let Some(path) = out {
+        std::fs::write(path, &response.payload).map_err(|error| {
+            CliError::new(
+                CliErrorKind::Internal,
+                format!("cannot write payload to {}: {error}", path.display()),
+            )
+        })?;
+        let shown = path.display().to_string();
+        human.push_str(&format!("\npayload: {length} bytes written to {shown}"));
+        let _out = envelope.insert(String::from("out"), json!(shown));
+    } else {
+        human.push_str(&format!("\npayload: {length} bytes"));
+    }
+    let _length = envelope.insert(String::from("payload_bytes"), json!(length));
+    Ok(CommandOutput::from_value(
+        serde_json::Value::Object(envelope),
+        human,
+    ))
 }
 
 fn output<T: serde::Serialize>(value: &T, human: String) -> Result<CommandOutput, CliError> {

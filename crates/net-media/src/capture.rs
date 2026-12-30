@@ -208,3 +208,131 @@ impl AudioPlayback for VirtualSpeaker {
         Ok(())
     }
 }
+
+/// Maximum raw video frame width or height accepted by the capture boundary.
+pub const MAX_CAPTURE_VIDEO_DIMENSION: u32 = 1_920;
+
+/// One raw camera frame in tightly packed RGB bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CapturedVideoFrame {
+    /// Frame width in pixels.
+    pub width: u32,
+    /// Frame height in pixels.
+    pub height: u32,
+    /// Packed RGB888 bytes, `width * height * 3` long.
+    pub rgb: Vec<u8>,
+}
+
+/// Camera capture adapter (platform camera or injected virtual device).
+pub trait VideoCapture {
+    /// Reads the next frame if one is ready.
+    ///
+    /// # Errors
+    ///
+    /// Returns a device-state error when capture is not running or failed.
+    fn read_frame(&mut self) -> Result<CapturedVideoFrame, MediaError>;
+
+    /// Starts capture and opens the device if needed.
+    ///
+    /// # Errors
+    ///
+    /// Returns a device-state error if the camera cannot be opened.
+    fn start(&mut self) -> Result<(), MediaError>;
+
+    /// Stops capture and releases the device.
+    ///
+    /// # Errors
+    ///
+    /// Returns a device-state error if capture cannot stop.
+    fn stop(&mut self) -> Result<(), MediaError>;
+}
+
+/// Deterministic virtual camera, used by tests and headless development.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VirtualCamera {
+    /// Frame width in pixels.
+    width: u32,
+    /// Frame height in pixels.
+    height: u32,
+    /// Frames left to produce.
+    frames_remaining: usize,
+    /// Deterministic frame counter.
+    tick: u8,
+    /// Whether capture is active.
+    active: bool,
+}
+
+impl VirtualCamera {
+    /// Creates a stopped virtual camera that produces `frames` frames.
+    ///
+    /// # Errors
+    ///
+    /// Returns a configuration error for zero/oversized frames.
+    pub const fn new(width: u32, height: u32, frames: usize) -> Result<Self, MediaError> {
+        if width == 0
+            || height == 0
+            || width > MAX_CAPTURE_VIDEO_DIMENSION
+            || height > MAX_CAPTURE_VIDEO_DIMENSION
+            || frames == 0
+        {
+            return Err(MediaError::InvalidConfig(
+                "virtual camera dimensions or frame count invalid",
+            ));
+        }
+        Ok(Self {
+            width,
+            height,
+            frames_remaining: frames,
+            tick: 0,
+            active: false,
+        })
+    }
+
+    /// Returns whether the camera is active.
+    #[must_use]
+    pub const fn is_active(&self) -> bool {
+        self.active
+    }
+
+    /// Returns remaining frames.
+    #[must_use]
+    pub const fn frames_remaining(&self) -> usize {
+        self.frames_remaining
+    }
+}
+
+impl VideoCapture for VirtualCamera {
+    fn read_frame(&mut self) -> Result<CapturedVideoFrame, MediaError> {
+        if !self.active {
+            return Err(MediaError::Playout("camera is not started"));
+        }
+        if self.frames_remaining == 0 {
+            return Err(MediaError::Playout("camera buffer exhausted"));
+        }
+        let count = usize::try_from(self.width.saturating_mul(self.height).saturating_mul(3))
+            .map_err(|_| MediaError::FrameTooLarge)?;
+        let mut rgb = Vec::with_capacity(count);
+        let shade = self.tick.wrapping_mul(3);
+        for index in 0..count {
+            let pixel = u8::try_from(index % 251).unwrap_or(0);
+            rgb.push(pixel.wrapping_add(shade));
+        }
+        self.frames_remaining = self.frames_remaining.saturating_sub(1);
+        self.tick = self.tick.wrapping_add(1);
+        Ok(CapturedVideoFrame {
+            width: self.width,
+            height: self.height,
+            rgb,
+        })
+    }
+
+    fn start(&mut self) -> Result<(), MediaError> {
+        self.active = true;
+        Ok(())
+    }
+
+    fn stop(&mut self) -> Result<(), MediaError> {
+        self.active = false;
+        Ok(())
+    }
+}

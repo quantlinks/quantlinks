@@ -146,6 +146,7 @@ pub struct MeshLinkRuntime {
     counters: MeshLinkCounters,
     udp: udp::UdpLinks,
     port: Arc<AccessPort>,
+    workflow_port: Arc<AccessPort>,
 }
 
 impl MeshLinkRuntime {
@@ -481,7 +482,7 @@ impl MeshLinkRuntime {
 }
 
 mod udp;
-pub(crate) use udp::AccessPort;
+pub(crate) use udp::{AccessPort, WORKFLOW_MAGIC};
 
 #[cfg(test)]
 mod tests {

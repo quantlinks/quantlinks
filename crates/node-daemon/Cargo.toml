@@ -82,11 +82,13 @@ net-vpn = { package = "quantlinks-net-vpn", path = "../net-vpn", version = "1.4.
 serde = { version = "1.0.230", features = ["derive"] }
 socket2 = "0.6.7"
 serde_json = "1.0.157"
-tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "rt-multi-thread", "net", "time"] }
+tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "rt-multi-thread", "net", "time", "signal"] }
 tokio-stream = { version = "0.1.18", features = ["sync"] }
 tonic = { version = "=0.14.11", default-features = false }
 
 [features]
+# Allow `--dev-gates` in optimized builds used for testing.
+dev-gates = []
 # Enable live USB serial RNode/KISS radio attachment.
 hardware = ["net-air-iface/hardware"]
 

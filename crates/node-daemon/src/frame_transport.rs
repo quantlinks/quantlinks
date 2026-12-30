@@ -432,6 +432,10 @@ fn transport_worker(
         .lock()
         .unwrap_or_else(|poison| poison.into_inner())
         .access_port();
+    let workflow_port = mesh_links
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .workflow_port();
     let mut active_until: Option<Instant> = None;
     while !stop.load(Ordering::Relaxed) {
         let mut tx_bytes = 0_u64;
@@ -591,7 +595,7 @@ fn transport_worker(
         let mut tx_error_delta = 0_u64;
         let mut access_delta = 0_u64;
         if let (Some(socket), Some(identity)) = (&socket, &local_identity)
-            && port.attached()
+            && (port.attached() || workflow_port.attached())
         {
             let addresses: Vec<(EndpointId, SocketAddr)> = peers
                 .iter()
@@ -602,11 +606,13 @@ fn transport_worker(
                 .filter(|peer| peer.can_initiate)
                 .map(|peer| peer.endpoint)
                 .collect();
-            let outbound = port.take_outbound();
+            let mut outbound = port.take_outbound();
+            outbound.extend(workflow_port.take_outbound());
             let mut links = mesh_links
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner());
             let sessions = links.udp_sessions(&addresses);
+            workflow_port.publish(sessions.clone(), known.clone());
             port.publish(sessions, known);
             let ids: Vec<EndpointId> = addresses.iter().map(|(id, _)| *id).collect();
             let mut frames = links.udp_maintain(&ids, identity);
@@ -628,6 +634,14 @@ fn transport_worker(
         }
         if let Some(socket) = &socket {
             for peer in &peers {
+                if contacts
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner())
+                    .is_blocked(&peer.endpoint.to_string())
+                {
+                    pending_frames.remove(&peer.endpoint);
+                    continue;
+                }
                 let ready = mesh_links
                     .lock()
                     .unwrap_or_else(|poison| poison.into_inner())
@@ -681,11 +695,20 @@ fn transport_worker(
                 .unwrap_or_else(|poison| poison.into_inner())
                 .transport_radio_attached();
         let outbound = if outbound_transport_ready(socket.is_some(), has_ready_peer, radio_ready) {
+            let waiting = {
+                let links = mesh_links
+                    .lock()
+                    .unwrap_or_else(|poison| poison.into_inner());
+                peers
+                    .iter()
+                    .filter(|peer| !radio_ready && !links.has_session(peer.endpoint))
+                    .map(|peer| peer.endpoint.to_string())
+                    .collect()
+            };
             let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
-            match guard.transmit_messages(now_ms, max_frames) {
-                Ok(response) => response.frames,
-                Err(_error) => Vec::new(),
-            }
+            guard
+                .transmit_live_frames(waiting, now_ms, max_frames)
+                .unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -694,8 +717,24 @@ fn transport_worker(
                 tx_error_delta = tx_error_delta.saturating_add(1);
                 continue;
             };
+            // Frames addressed to a known endpoint go only to that peer.
+            let direct = peers.iter().map(|peer| peer.endpoint).find(|endpoint| {
+                endpoint
+                    .to_string()
+                    .eq_ignore_ascii_case(&frame.destination)
+            });
             if let Some(socket) = &socket {
                 for peer in &peers {
+                    if direct.is_some_and(|endpoint| endpoint != peer.endpoint) {
+                        continue;
+                    }
+                    if contacts
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner())
+                        .is_blocked(&peer.endpoint.to_string())
+                    {
+                        continue;
+                    }
                     let session_ready = mesh_links
                         .lock()
                         .unwrap_or_else(|poison| poison.into_inner())
@@ -759,7 +798,7 @@ fn transport_worker(
                 }
             }
         }
-        let mut inbound_frames = Vec::new();
+        let mut inbound_frames: Vec<(EndpointId, MessageFrame)> = Vec::new();
         let mut rx_delta = 0_u64;
         let mut rx_error_delta = 0_u64;
         let mut rejected_delta = 0_u64;
@@ -909,25 +948,41 @@ fn transport_worker(
                                     Instant::now().checked_add(Duration::from_millis(500));
                                 port.receive(remote, payload);
                             }
+                            Ok(LinkEvent::Data { remote, payload })
+                                if remote == peer.endpoint
+                                    && payload.starts_with(crate::mesh_link::WORKFLOW_MAGIC) =>
+                            {
+                                rx_delta = rx_delta.saturating_add(1);
+                                access_delta += 1;
+                                active_until =
+                                    Instant::now().checked_add(Duration::from_millis(500));
+                                workflow_port.receive(remote, payload);
+                            }
+                            Ok(LinkEvent::Data { remote, .. })
+                                if remote == peer.endpoint
+                                    && contacts
+                                        .lock()
+                                        .unwrap_or_else(|poison| poison.into_inner())
+                                        .is_blocked(&remote.to_string()) =>
+                            {
+                                rejected_delta = rejected_delta.saturating_add(1);
+                            }
                             Ok(LinkEvent::Data { remote, payload }) if remote == peer.endpoint => {
                                 match decode_frame_wire(&payload) {
                                     Ok(frame) => {
                                         rx_delta = rx_delta.saturating_add(1);
-                                        let endpoint_hex = peer.endpoint.to_string();
-                                        if !frame.source.eq_ignore_ascii_case(&endpoint_hex) {
+                                        let endpoint_hex = remote.to_string();
+                                        if !frame.source.eq_ignore_ascii_case(&endpoint_hex)
+                                            && !frame
+                                                .message_id
+                                                .starts_with(crate::messaging::chat::RELAYED_MARK)
+                                        {
                                             let _ignored = contacts
                                                 .lock()
                                                 .unwrap_or_else(|poison| poison.into_inner())
                                                 .observe_claimed_name(&endpoint_hex, &frame.source);
-                                            let mut guard = services
-                                                .lock()
-                                                .unwrap_or_else(|poison| poison.into_inner());
-                                            guard.remember_peer_identifiers(&[
-                                                endpoint_hex.as_str(),
-                                                frame.source.as_str(),
-                                            ]);
                                         }
-                                        inbound_frames.push(frame);
+                                        inbound_frames.push((remote, frame));
                                     }
                                     Err(_error) => {
                                         if let Ok(resource_frame) = ResourceFrame::decode(&payload)
@@ -941,6 +996,8 @@ fn transport_worker(
                                                 rx_error_delta = rx_error_delta.saturating_add(1);
                                             } else {
                                                 rx_delta = rx_delta.saturating_add(1);
+                                                active_until = Instant::now()
+                                                    .checked_add(Duration::from_millis(500));
                                             }
                                         } else {
                                             rx_error_delta = rx_error_delta.saturating_add(1);
@@ -1053,6 +1110,14 @@ fn transport_worker(
                                                 LinkEvent::HandshakePending { .. }
                                                 | LinkEvent::Established { .. },
                                             ) => {}
+                                            Ok(LinkEvent::Data { remote, .. })
+                                                if contacts
+                                                    .lock()
+                                                    .unwrap_or_else(|poison| poison.into_inner())
+                                                    .is_blocked(&remote.to_string()) =>
+                                            {
+                                                rejected_delta = rejected_delta.saturating_add(1);
+                                            }
                                             Ok(LinkEvent::Data { remote, payload }) => {
                                                 // Decrypted link data is bound to an
                                                 // authenticated session for `remote`.
@@ -1060,7 +1125,7 @@ fn transport_worker(
                                                     && let Ok(frame) = decode_frame_wire(&payload)
                                                 {
                                                     rx_delta = rx_delta.saturating_add(1);
-                                                    inbound_frames.push(frame);
+                                                    inbound_frames.push((remote, frame));
                                                 } else if let Ok(resource_frame) =
                                                     ResourceFrame::decode(&payload)
                                                     && let Err(_error) = resources
@@ -1128,15 +1193,21 @@ fn transport_worker(
         let mut ingested = 0_u64;
         let mut received = 0_u64;
         let mut relayed = 0_u64;
-        if !inbound_frames.is_empty() {
+        for batch in inbound_frames.chunk_by(|left, right| left.0 == right.0) {
+            let Some((sender, _)) = batch.first() else {
+                continue;
+            };
+            let frames: Vec<MessageFrame> = batch.iter().map(|(_, frame)| frame.clone()).collect();
             let response = {
                 let mut guard = services.lock().unwrap_or_else(|poison| poison.into_inner());
-                guard.ingest_message_frames(&inbound_frames, now_ms).ok()
+                guard
+                    .ingest_authenticated_frames(&sender.to_string(), &frames, now_ms)
+                    .ok()
             };
             if let Some(response) = response {
-                ingested = u64::from(response.accepted);
-                received = u64::from(response.received);
-                relayed = u64::from(response.relayed);
+                ingested = ingested.saturating_add(u64::from(response.accepted));
+                received = received.saturating_add(u64::from(response.received));
+                relayed = relayed.saturating_add(u64::from(response.relayed));
                 rejected_delta = rejected_delta.saturating_add(u64::from(response.rejected));
             } else {
                 rx_error_delta = rx_error_delta.saturating_add(1);
@@ -1168,6 +1239,7 @@ fn transport_worker(
         };
         wakeup.wait_timeout(wait);
     }
+    workflow_port.publish(BTreeMap::new(), Vec::new());
 }
 
 /// Parses a 32-hex-character mesh endpoint identifier.
@@ -1265,9 +1337,17 @@ fn contact_matches_peer(
 ) -> bool {
     let endpoint_hex = endpoint.to_string();
     let guard = contacts.lock().unwrap_or_else(|poison| poison.into_inner());
+    if guard.is_blocked(&endpoint_hex) {
+        return false;
+    }
     guard.contacts().iter().any(|contact| {
         if contact.blocked {
             return false;
+        }
+        // A bound contact matches only its endpoint. Name matching remains
+        // for legacy contacts that have no endpoint.
+        if let Some(identity) = contact.identity() {
+            return identity == endpoint_hex;
         }
         let peer_tag = discovery_peer_tag(&contact.peer).ok();
         let claimed_tag = if contact.claimed_name.is_empty() {
@@ -1275,11 +1355,7 @@ fn contact_matches_peer(
         } else {
             discovery_peer_tag(&contact.claimed_name).ok()
         };
-        let peer_matches = peer_tag.as_ref() == Some(tag) || claimed_tag.as_ref() == Some(tag);
-        let endpoint_matches = contact.peer.eq_ignore_ascii_case(&endpoint_hex)
-            || (!contact.endpoint.is_empty()
-                && contact.endpoint.eq_ignore_ascii_case(&endpoint_hex));
-        peer_matches || endpoint_matches
+        peer_tag.as_ref() == Some(tag) || claimed_tag.as_ref() == Some(tag)
     })
 }
 

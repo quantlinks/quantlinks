@@ -31,6 +31,9 @@ use serde::{Deserialize, Serialize};
 use crate::error::DaemonError;
 use crate::workloads::DtnRuntime;
 
+pub(crate) mod chat;
+use chat::{ChatHeader, ChatLive, ChatState, MessageMeta};
+
 /// Maximum message body bytes accepted by the live messaging API.
 pub const MAX_LIVE_MESSAGE_BODY_BYTES: usize = 64 * 1024;
 /// Maximum retained message records.
@@ -84,6 +87,8 @@ struct PendingFragment {
     destination: String,
     /// Absolute expiry derived from the fragment header.
     expires_ms: u64,
+    /// Authenticated sender of the first fragment.
+    peer: Option<String>,
 }
 
 /// Persisted message runtime state.
@@ -100,6 +105,9 @@ struct StoredMessaging {
     /// Inbound message ids for which a read receipt was already queued.
     #[serde(default)]
     read_receipts: BTreeSet<String>,
+    /// Conversation, read, and tombstone state.
+    #[serde(default)]
+    chat: ChatState,
 }
 
 impl Default for StoredMessaging {
@@ -110,6 +118,7 @@ impl Default for StoredMessaging {
             peer_envelopes: BTreeMap::new(),
             sent_fragments: BTreeMap::new(),
             read_receipts: BTreeSet::new(),
+            chat: ChatState::default(),
         }
     }
 }
@@ -134,8 +143,10 @@ pub struct MessagingRuntime {
     sent_fragments: BTreeMap<String, u32>,
     /// Inbound message ids for which a read receipt was already queued.
     read_receipts: BTreeSet<String>,
-    /// Equivalent identifiers for the same remote peer (endpoint, claimed name, contact id).
-    peer_aliases: BTreeMap<String, BTreeSet<String>>,
+    /// Conversation, read, and tombstone state.
+    chat: ChatState,
+    /// Volatile event log and identity policy.
+    live: ChatLive,
     /// Bounded E0 fragment reassembler.
     reassembler: E0Reassembler,
     /// Fragment source/destination metadata keyed by fragment metadata.
@@ -179,7 +190,8 @@ impl MessagingRuntime {
             peer_envelope_seen: BTreeMap::new(),
             sent_fragments: BTreeMap::new(),
             read_receipts: BTreeSet::new(),
-            peer_aliases: BTreeMap::new(),
+            chat: ChatState::default(),
+            live: ChatLive::new(),
             reassembler,
             pending_fragments: BTreeMap::new(),
             persist_path,
@@ -199,40 +211,6 @@ impl MessagingRuntime {
     /// destination alongside the configured display identity.
     pub fn set_local_endpoint(&mut self, endpoint: Option<String>) {
         self.local_endpoint = endpoint.map(|value| value.trim().to_ascii_lowercase());
-    }
-
-    /// Records equivalent identifiers for one remote peer so receipts addressed
-    /// by display name can update messages sent to that peer's mesh endpoint.
-    pub fn remember_peer_identifiers(&mut self, identifiers: &[&str]) {
-        let normalized: Vec<String> = identifiers
-            .iter()
-            .map(|value| value.trim().to_ascii_lowercase())
-            .filter(|value| !value.is_empty())
-            .collect();
-        if normalized.len() < 2 {
-            return;
-        }
-        let mut group = BTreeSet::new();
-        for identifier in &normalized {
-            group.insert(identifier.clone());
-            if let Some(existing) = self.peer_aliases.get(identifier) {
-                group.extend(existing.iter().cloned());
-            }
-        }
-        for identifier in &group {
-            self.peer_aliases.insert(identifier.clone(), group.clone());
-        }
-    }
-
-    fn peer_matches(&self, destination: &str, source: &str) -> bool {
-        if destination.eq_ignore_ascii_case(source) {
-            return true;
-        }
-        let destination = destination.trim().to_ascii_lowercase();
-        let source = source.trim().to_ascii_lowercase();
-        self.peer_aliases
-            .get(&destination)
-            .is_some_and(|aliases| aliases.contains(&source))
     }
 
     /// Returns whether `destination` addresses this node (display id or endpoint).
@@ -336,6 +314,8 @@ impl MessagingRuntime {
         }
         self.sent_fragments = stored.sent_fragments;
         self.read_receipts = stored.read_receipts;
+        self.chat = stored.chat;
+        self.migrate_chat();
         self.prune_read_receipts();
         Ok(())
     }
@@ -350,7 +330,13 @@ impl MessagingRuntime {
         let before = self.read_receipts.len();
         self.read_receipts
             .retain(|id| retained.contains(id.as_str()));
-        if self.read_receipts.len() != before {
+        let metas = self.chat.meta.len();
+        self.chat
+            .meta
+            .retain(|id, _| retained.contains(id.as_str()));
+        self.sent_fragments
+            .retain(|id, _| retained.contains(id.as_str()));
+        if self.read_receipts.len() != before || self.chat.meta.len() != metas {
             self.dirty = true;
         }
     }
@@ -374,6 +360,7 @@ impl MessagingRuntime {
             peer_envelopes: self.peer_envelopes.clone(),
             sent_fragments: self.sent_fragments.clone(),
             read_receipts: self.read_receipts.clone(),
+            chat: self.chat.clone(),
         };
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|error| DaemonError::Io(error.to_string()))?;
@@ -412,6 +399,31 @@ impl MessagingRuntime {
         now_ms: u64,
         dtn: &mut Option<DtnRuntime>,
     ) -> Result<SendMessageResponse, DaemonError> {
+        self.send_inner(
+            destination,
+            body,
+            ChatHeader::default(),
+            false,
+            expires_in_secs,
+            now_ms,
+            dtn,
+        )
+    }
+
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one internal send path shared by plain and structured messages"
+    )]
+    fn send_inner(
+        &mut self,
+        destination: &str,
+        body: &str,
+        header: ChatHeader,
+        hold: bool,
+        expires_in_secs: u64,
+        now_ms: u64,
+        dtn: &mut Option<DtnRuntime>,
+    ) -> Result<SendMessageResponse, DaemonError> {
         let destination_name = destination.trim();
         if destination_name.is_empty()
             || destination_name.len() > 256
@@ -421,7 +433,9 @@ impl MessagingRuntime {
                 "destination must be a non-empty 1-256 byte identifier",
             )));
         }
-        if body.is_empty() || body.len() > MAX_LIVE_MESSAGE_BODY_BYTES {
+        if (body.is_empty() && header.attachments.is_empty())
+            || body.len() > MAX_LIVE_MESSAGE_BODY_BYTES
+        {
             return Err(DaemonError::InvalidConfig(String::from(
                 "message body must be 1-65536 bytes",
             )));
@@ -431,32 +445,43 @@ impl MessagingRuntime {
                 "message body must not start with a reserved control prefix",
             )));
         }
+        let wire = header.encode(body)?;
         if self.is_local_recipient(destination_name) {
             let envelope = if self.auto_e0 { "e0" } else { "e3" };
             let now_secs = now_ms.div_ceil(1_000);
             let ttl = Self::resolve_ttl(expires_in_secs, dtn.as_ref());
             let expires_ms = now_secs.saturating_add(ttl).saturating_mul(1_000);
-            let message = EnvelopeMessage::with_ttl(
+            let message = chat::unique(EnvelopeMessage::with_ttl(
                 self.local_id.clone(),
                 destination_name,
                 TaiTime::new(now_secs),
                 ttl,
                 BundlePriority::Normal,
-                body.as_bytes().to_vec(),
-            )?;
+                wire.into_bytes(),
+            )?)?;
             let id = message_id_hex(message.id);
-            self.push_record(MessageRecord {
-                id: id.clone(),
-                direction: String::from("inbound"),
-                source: self.local_id.clone(),
-                destination: destination_name.to_string(),
-                body: body.to_string(),
-                envelope: envelope.to_string(),
-                status: String::from("received"),
-                fragments: 1,
-                created_ms: now_ms,
-                expires_ms,
-            });
+            self.store_message(
+                MessageRecord {
+                    id: id.clone(),
+                    direction: String::from("inbound"),
+                    source: self.local_id.clone(),
+                    destination: destination_name.to_string(),
+                    body: body.to_string(),
+                    envelope: envelope.to_string(),
+                    status: String::from("received"),
+                    fragments: 1,
+                    created_ms: now_ms,
+                    expires_ms,
+                },
+                MessageMeta {
+                    conversation: String::from(chat::SELF_CONVERSATION),
+                    received_ms: now_ms,
+                    read: true,
+                    reply_to: header.reply_to,
+                    attachments: header.attachments,
+                    ..MessageMeta::default()
+                },
+            );
             self.persist_if_dirty()?;
             return Ok(SendMessageResponse {
                 message_id: id,
@@ -468,22 +493,20 @@ impl MessagingRuntime {
                 local_id: self.local_id.clone(),
             });
         }
-        let outgoing_e0 = self.auto_e0
-            || self
-                .peer_envelopes
-                .get(destination_name)
-                .is_some_and(|envelope| envelope == "e0");
+        let resolved = self.resolve_destination(destination_name)?;
+        let destination_name = resolved.as_str();
+        let outgoing_e0 = self.uses_e0(destination_name);
         let envelope = if outgoing_e0 { "e0" } else { "e3" };
         let now_secs = now_ms.div_ceil(1_000);
         let ttl = Self::resolve_ttl(expires_in_secs, dtn.as_ref());
-        let message = EnvelopeMessage::with_ttl(
+        let message = chat::unique(EnvelopeMessage::with_ttl(
             self.local_id.clone(),
-            destination,
+            destination_name,
             TaiTime::new(now_secs),
             ttl,
             BundlePriority::Normal,
-            body.as_bytes().to_vec(),
-        )?;
+            wire.into_bytes(),
+        )?)?;
         let id = message_id_hex(message.id);
         let expires_ms = message.expiry.secs().saturating_mul(1_000);
         let (fragments, queued_bytes) = if outgoing_e0 {
@@ -492,29 +515,40 @@ impl MessagingRuntime {
                     "E0 store-and-forward runtime is not configured",
                 ))
             })?;
-            let (count, bytes) = runtime.enqueue_message(
-                &message,
-                handle_for(&self.local_id)?,
-                handle_for(destination_name)?,
-                now_ms,
-            )?;
-            (u32::try_from(count).unwrap_or(u32::MAX), bytes)
+            if hold {
+                (1_u32, u64::try_from(message.body.len()).unwrap_or(u64::MAX))
+            } else {
+                let (count, bytes) = runtime.enqueue_message(
+                    &message,
+                    handle_for(&self.local_id)?,
+                    handle_for(destination_name)?,
+                    now_ms,
+                )?;
+                (u32::try_from(count).unwrap_or(u32::MAX), bytes)
+            }
         } else {
             let bytes = u64::try_from(message.encode()?.len()).unwrap_or(u64::MAX);
             (1_u32, bytes)
         };
-        self.push_record(MessageRecord {
-            id: id.clone(),
-            direction: String::from("outbound"),
-            source: self.local_id.clone(),
-            destination: destination_name.to_string(),
-            body: body.to_string(),
-            envelope: envelope.to_string(),
-            status: String::from("queued"),
-            fragments,
-            created_ms: now_ms,
-            expires_ms,
-        });
+        let mut meta = Self::outbound_meta(destination_name, now_ms);
+        meta.reply_to = header.reply_to;
+        meta.attachments = header.attachments;
+        meta.held = hold;
+        self.store_message(
+            MessageRecord {
+                id: id.clone(),
+                direction: String::from("outbound"),
+                source: self.local_id.clone(),
+                destination: destination_name.to_string(),
+                body: body.to_string(),
+                envelope: envelope.to_string(),
+                status: String::from("queued"),
+                fragments,
+                created_ms: now_ms,
+                expires_ms,
+            },
+            meta,
+        );
         self.persist_if_dirty()?;
         Ok(SendMessageResponse {
             message_id: id,
@@ -547,7 +581,8 @@ impl MessagingRuntime {
     ///
     /// Listing the inbox does not acknowledge messages as read. Call
     /// [`Self::mark_messages_read`] after the operator opens a conversation.
-    /// Internal receipt control records are never exposed in the response.
+    /// Internal receipt control records, relay custody, and messages from
+    /// blocked peers are never exposed in the response.
     #[allow(
         clippy::too_many_arguments,
         reason = "inbox listing carries store snapshot fields plus the receipt clock and DTN runtime"
@@ -565,12 +600,7 @@ impl MessagingRuntime {
         self.persist_if_dirty()?;
         Ok(ListMessagesResponse {
             local_id: self.local_id.clone(),
-            messages: self
-                .messages
-                .iter()
-                .filter(|record| record.direction != "receipt")
-                .cloned()
-                .collect(),
+            messages: self.visible(),
             custody_entries,
             store_forward_location: store_location.display().to_string(),
             store_forward_bytes: store_bytes,
@@ -595,9 +625,6 @@ impl MessagingRuntime {
     ) -> Result<MarkMessagesReadResponse, DaemonError> {
         let mut marked = 0_u32;
         for id in message_ids {
-            if self.read_receipts.contains(id) {
-                continue;
-            }
             let Some(record) = self
                 .messages
                 .iter()
@@ -605,10 +632,22 @@ impl MessagingRuntime {
             else {
                 continue;
             };
-            let source = record.source.clone();
-            if self.enqueue_receipt(b'R', id, &source, now_ms, dtn).is_ok() {
+            let (target, source) = self.receipt_target(record);
+            let newly_read = self.set_read(id);
+            let queued = if !self.read_receipts.contains(id)
+                && !self.is_self(id)
+                && !self.relay_refused(&source)
+                && self
+                    .enqueue_receipt(b'R', &target, &source, now_ms, dtn)
+                    .is_ok()
+            {
                 let _inserted = self.read_receipts.insert(id.clone());
                 self.dirty = true;
+                true
+            } else {
+                false
+            };
+            if newly_read || queued {
                 marked = marked.saturating_add(1);
             }
         }
@@ -623,11 +662,13 @@ impl MessagingRuntime {
     /// Returns persistence errors.
     pub fn delete_messages(&mut self, message_ids: &[String]) -> Result<u32, DaemonError> {
         let before = self.messages.len();
-        self.messages
-            .retain(|record| !message_ids.contains(&record.id));
-        for id in message_ids {
-            let _removed = self.read_receipts.remove(id);
+        let doomed: BTreeSet<&str> = message_ids.iter().map(String::as_str).collect();
+        for id in &doomed {
+            self.bury(id);
         }
+        self.messages
+            .retain(|record| !doomed.contains(record.id.as_str()));
+        self.prune_read_receipts();
         let deleted = u32::try_from(before.saturating_sub(self.messages.len())).unwrap_or(u32::MAX);
         if deleted > 0 {
             self.dirty = true;
@@ -671,14 +712,14 @@ impl MessagingRuntime {
                 .is_some_and(|envelope| envelope == "e0");
         let envelope = if outgoing_e0 { "e0" } else { "e3" };
         let now_secs = now_ms.div_ceil(1_000);
-        let message = EnvelopeMessage::with_ttl(
+        let message = chat::unique(EnvelopeMessage::with_ttl(
             self.local_id.clone(),
             destination,
             TaiTime::new(now_secs),
             RECEIPT_TTL_SECS,
             BundlePriority::Normal,
             body.as_bytes().to_vec(),
-        )?;
+        )?)?;
         let id = message_id_hex(message.id);
         let expires_ms = message.expiry.secs().saturating_mul(1_000);
         let fragments = if outgoing_e0 {
@@ -714,7 +755,7 @@ impl MessagingRuntime {
     }
 
     /// Applies one inbound receipt control message to outbound records.
-    fn apply_receipt(&mut self, source: &str, destination: &str, body: &[u8]) {
+    fn apply_receipt(&mut self, peer: Option<&str>, source: &str, destination: &str, body: &[u8]) {
         if !self.is_local_recipient(destination) {
             return;
         }
@@ -743,7 +784,7 @@ impl MessagingRuntime {
             .filter(|(_, record)| {
                 record.direction == "outbound"
                     && record.id == target
-                    && self.peer_matches(&record.destination, source)
+                    && self.receipt_allowed(record, peer, source)
             })
             .map(|(index, _)| index)
             .collect();
@@ -774,6 +815,7 @@ impl MessagingRuntime {
             if let Some(status) = next {
                 record.status = String::from(status);
                 self.dirty = true;
+                self.emit("status", target);
             }
         }
     }
@@ -789,6 +831,7 @@ impl MessagingRuntime {
         max_frames: u32,
         dtn: &mut Option<DtnRuntime>,
     ) -> Result<TransmitMessagesResponse, DaemonError> {
+        let before = self.statuses();
         let limit_frames = if max_frames == 0 {
             DEFAULT_TRANSMIT_BATCH
         } else {
@@ -853,35 +896,21 @@ impl MessagingRuntime {
                 limit = limit.saturating_sub(1);
             }
         }
-        for record in &mut self.messages {
+        for index in 0..self.messages.len() {
             if frames.len() >= usize::try_from(limit_frames).unwrap_or(256) {
                 break;
             }
+            let record = &self.messages[index];
             if record.envelope != "e3"
                 || !matches!(record.status.as_str(), "queued" | "relay_queued")
+                || self.withheld(record)
             {
                 continue;
             }
-            if record.expires_ms <= now_ms {
-                record.status = String::from("expired");
-                changed = true;
-                continue;
-            }
-            let expiry_secs = record.expires_ms.div_ceil(1_000).max(2);
-            let created_secs = record
-                .created_ms
-                .div_ceil(1_000)
-                .min(expiry_secs.saturating_sub(1))
-                .max(1);
-            let message = EnvelopeMessage::new(
-                record.source.clone(),
-                record.destination.clone(),
-                TaiTime::new(created_secs),
-                TaiTime::new(expiry_secs),
-                BundlePriority::Normal,
-                record.body.as_bytes().to_vec(),
-            )?;
+            let wire = self.body_for_wire(record)?;
+            let message = chat::restore_id(chat::rebuild(record, &wire)?, &record.id);
             let bytes = message.encode()?;
+            let record = &mut self.messages[index];
             frames.push(MessageFrame {
                 message_id: record.id.clone(),
                 source: record.source.clone(),
@@ -900,6 +929,7 @@ impl MessagingRuntime {
             });
         if changed {
             self.dirty = true;
+            self.emit_status_changes(before);
         }
         self.persist_if_dirty()?;
         Ok(TransmitMessagesResponse { frames, remaining })
@@ -918,6 +948,16 @@ impl MessagingRuntime {
         now_ms: u64,
         dtn: &mut Option<DtnRuntime>,
     ) -> Result<IngestMessageFramesResponse, DaemonError> {
+        self.ingest_inner(None, frames, now_ms, dtn)
+    }
+
+    fn ingest_inner(
+        &mut self,
+        peer: Option<&str>,
+        frames: &[MessageFrame],
+        now_ms: u64,
+        dtn: &mut Option<DtnRuntime>,
+    ) -> Result<IngestMessageFramesResponse, DaemonError> {
         let mut response = IngestMessageFramesResponse {
             accepted: 0,
             received: 0,
@@ -929,7 +969,7 @@ impl MessagingRuntime {
         let _expired_reassembly = self.reassembler.expire(now_ms);
         self.prune_pending_fragments(now_ms);
         for frame in frames {
-            match self.ingest_one(frame, now_ms, dtn) {
+            match self.ingest_one(peer, frame, now_ms, dtn) {
                 Ok(IngestOutcome::Accepted) => {
                     response.accepted = response.accepted.saturating_add(1);
                 }
@@ -956,6 +996,7 @@ impl MessagingRuntime {
     /// Processes one inbound frame.
     fn ingest_one(
         &mut self,
+        link_peer: Option<&str>,
         frame: &MessageFrame,
         now_ms: u64,
         dtn: &mut Option<DtnRuntime>,
@@ -968,6 +1009,14 @@ impl MessagingRuntime {
             || frame.destination.chars().any(char::is_control)
         {
             return Err(String::from("invalid frame endpoint metadata"));
+        }
+        // A forwarder vouches only for itself, so relayed frames carry no
+        // authenticated sender.
+        let peer = link_peer.filter(|_| !frame.message_id.starts_with(chat::RELAYED_MARK));
+        if link_peer.is_some_and(|link| self.inbound_refused(Some(link), &frame.source))
+            || self.inbound_refused(peer, &frame.source)
+        {
+            return Err(String::from("sender is blocked"));
         }
         let envelope = frame.envelope.trim().to_ascii_lowercase();
         if !matches!(envelope.as_str(), "e0" | "e1" | "e2" | "e3") {
@@ -983,6 +1032,13 @@ impl MessagingRuntime {
             let expires_ms = pending_key.expiry_secs.saturating_mul(1_000);
             if parcel.envelope.expiry_ms <= now_ms || expires_ms <= now_ms {
                 return Err(String::from("E0 fragment already expired"));
+            }
+            if self
+                .pending_fragments
+                .get(&pending_key)
+                .is_some_and(|pending| pending.peer.as_deref() != peer)
+            {
+                return Err(String::from("E0 fragment sender mismatch"));
             }
             let existed = self.pending_fragments.contains_key(&pending_key);
             let reassembler_full = self.reassembler.pending_messages() >= MAX_REASSEMBLY_MESSAGES;
@@ -1014,6 +1070,7 @@ impl MessagingRuntime {
                         source: frame.source.clone(),
                         destination: frame.destination.clone(),
                         expires_ms,
+                        peer: peer.map(ToString::to_string),
                     });
                 return Ok(IngestOutcome::Accepted);
             };
@@ -1030,10 +1087,12 @@ impl MessagingRuntime {
                 done.creation,
                 done.expiry,
                 done.priority,
-                body.as_bytes().to_vec(),
+                body.into_bytes(),
             )
+            .and_then(|message| message.with_id(done.id))
             .map_err(|error| format!("invalid reassembled message: {error}"))?;
             self.complete_frame(
+                peer,
                 source,
                 destination,
                 String::from("e0"),
@@ -1048,6 +1107,7 @@ impl MessagingRuntime {
                 return Err(String::from("frame envelope metadata mismatch"));
             }
             self.complete_frame(
+                peer,
                 message.source.clone(),
                 message.destination.clone(),
                 envelope,
@@ -1059,8 +1119,13 @@ impl MessagingRuntime {
     }
 
     /// Delivers a completed inbound message locally or queues relay forwarding.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "completed frames carry sender, addressing, and runtime context"
+    )]
     fn complete_frame(
         &mut self,
+        peer: Option<&str>,
         source: String,
         destination: String,
         inbound_envelope: String,
@@ -1072,51 +1137,69 @@ impl MessagingRuntime {
             return Err(String::from("inbound message already expired"));
         }
         let id = message_id_hex(message.id);
-        if self.messages.iter().any(|record| record.id == id) {
-            return Ok(IngestOutcome::Accepted);
-        }
         let created_ms = message.creation.secs().saturating_mul(1_000);
         let expires_ms = message.expiry.secs().saturating_mul(1_000);
         if message.body.starts_with(RECEIPT_PREFIX) {
-            self.apply_receipt(&source, &destination, &message.body);
+            self.apply_receipt(peer, &source, &destination, &message.body);
             return Ok(IngestOutcome::Accepted);
         }
         let body = String::from_utf8(message.body.clone())
             .map_err(|_| String::from("message body is not UTF-8"))?;
-        self.learn_peer_envelope(&source, &inbound_envelope, now_ms);
         if self.is_local_recipient(&destination) {
-            if !self
-                .messages
-                .iter()
-                .any(|record| record.id == id && record.direction == "inbound")
-            {
-                self.push_record(MessageRecord {
-                    id: id.clone(),
+            let (header, text) = Self::split_body(&body)?;
+            let conversation = peer.map_or_else(
+                || chat::unverified_conversation(&source),
+                ToString::to_string,
+            );
+            let Some((local, wire_id)) = self.admit_id(&id, &conversation)? else {
+                return Ok(IngestOutcome::Accepted);
+            };
+            if let Some(peer) = peer {
+                self.learn_peer_envelope(peer, &inbound_envelope, now_ms);
+            }
+            if chat::as_endpoint(&source).is_none() || peer.is_none() {
+                self.learn_peer_envelope(&source, &inbound_envelope, now_ms);
+            }
+            self.store_message(
+                MessageRecord {
+                    id: local,
                     direction: String::from("inbound"),
                     source: source.clone(),
                     destination,
-                    body,
+                    body: text,
                     envelope: inbound_envelope,
                     status: String::from("received"),
                     fragments: 1,
                     created_ms,
                     expires_ms,
-                });
-                if let Err(_error) = self.enqueue_receipt(b'D', &id, &source, now_ms, dtn) {
-                    // Delivery still succeeds; the receipt is best-effort and
-                    // will not block inbound message custody.
-                }
+                },
+                MessageMeta {
+                    conversation,
+                    endpoint: peer.unwrap_or_default().to_string(),
+                    wire_id,
+                    received_ms: now_ms,
+                    reply_to: header.reply_to,
+                    attachments: header.attachments,
+                    ..MessageMeta::default()
+                },
+            );
+            let reply_to = peer.unwrap_or(&source);
+            if let Err(_error) = self.enqueue_receipt(b'D', &id, reply_to, now_ms, dtn) {
+                // Delivery still succeeds; the receipt is best-effort and
+                // will not block inbound message custody.
             }
             return Ok(IngestOutcome::Received);
         }
-        if !self.relay_enabled {
+        if self.messages.iter().any(|record| record.id == id) {
             return Ok(IngestOutcome::Accepted);
         }
-        let outbound_e0 = self.auto_e0
-            || self
-                .peer_envelopes
-                .get(&destination)
-                .is_some_and(|envelope| envelope == "e0");
+        if !body.starts_with('\0') && (chat::as_endpoint(&source).is_none() || peer.is_none()) {
+            self.learn_peer_envelope(&source, &inbound_envelope, now_ms);
+        }
+        if !self.relay_enabled || self.relay_refused(&destination) {
+            return Ok(IngestOutcome::Accepted);
+        }
+        let outbound_e0 = self.uses_e0(&destination);
         let outbound_envelope = if outbound_e0 { "e0" } else { "e3" };
         let (fragments, status) = if outbound_e0 {
             let runtime = dtn.as_mut().ok_or_else(|| {
@@ -1130,6 +1213,7 @@ impl MessagingRuntime {
                 message.priority,
                 message.body.clone(),
             )
+            .and_then(|forward| forward.with_id(message.id))
             .map_err(|error| error.to_string())?;
             let (count, _bytes) = runtime
                 .enqueue_message(
@@ -1143,24 +1227,18 @@ impl MessagingRuntime {
         } else {
             (1_u32, "relay_queued")
         };
-        if !self
-            .messages
-            .iter()
-            .any(|record| record.id == id && record.direction == "relay")
-        {
-            self.push_record(MessageRecord {
-                id,
-                direction: String::from("relay"),
-                source,
-                destination,
-                body,
-                envelope: outbound_envelope.to_string(),
-                status: status.to_string(),
-                fragments,
-                created_ms,
-                expires_ms,
-            });
-        }
+        self.push_record(MessageRecord {
+            id,
+            direction: String::from("relay"),
+            source,
+            destination,
+            body,
+            envelope: outbound_envelope.to_string(),
+            status: status.to_string(),
+            fragments,
+            created_ms,
+            expires_ms,
+        });
         Ok(IngestOutcome::Relayed)
     }
 
@@ -1230,12 +1308,32 @@ impl MessagingRuntime {
             self.messages
                 .retain(|entry| !(entry.direction == "receipt" && entry.status == "transmitted"));
         }
-        if self.messages.len() >= MAX_MESSAGE_RECORDS {
-            let excess = self
+        if record.direction == "relay"
+            && self
                 .messages
-                .len()
-                .saturating_sub(MAX_MESSAGE_RECORDS.saturating_sub(1));
-            self.messages.drain(0..excess);
+                .iter()
+                .filter(|entry| entry.direction == "relay")
+                .count()
+                >= chat::MAX_RELAY_RECORDS
+            && let Some(oldest) = self
+                .messages
+                .iter()
+                .position(|entry| entry.direction == "relay")
+        {
+            let _evicted = self.messages.remove(oldest);
+        }
+        // Relay custody gives way before the user's own history.
+        let mut retained: usize = self.messages.iter().map(|entry| entry.body.len()).sum();
+        retained = retained.saturating_add(record.body.len());
+        while !self.messages.is_empty()
+            && (self.messages.len() >= MAX_MESSAGE_RECORDS || retained > chat::MAX_RETAINED_BYTES)
+        {
+            let victim = self
+                .messages
+                .iter()
+                .position(|entry| entry.direction == "relay")
+                .unwrap_or(0);
+            retained = retained.saturating_sub(self.messages.remove(victim).body.len());
         }
         self.messages.push(record);
         self.prune_read_receipts();
@@ -1462,6 +1560,7 @@ mod tests {
             peer_envelopes: BTreeMap::from([(String::from("field-peer"), String::from("e0"))]),
             sent_fragments: BTreeMap::new(),
             read_receipts: BTreeSet::new(),
+            chat: ChatState::default(),
         };
         fs::write(&path, serde_json::to_vec(&stored).unwrap()).unwrap();
         let mut runtime = MessagingRuntime::open("desktop", Some(path), false).unwrap();
@@ -1520,7 +1619,6 @@ mod tests {
         assert_eq!(sent_record.status, "read");
 
         let mut alice_ep = MessagingRuntime::open("alice", None, false).unwrap();
-        alice_ep.remember_peer_identifiers(&["4c5aa28c9c651f6e35be1ff86b158aaf", "bob"]);
         let sent_ep = alice_ep
             .send_message(
                 "4c5aa28c9c651f6e35be1ff86b158aaf",
@@ -1547,8 +1645,18 @@ mod tests {
             .transmit_messages(4_300, 16, &mut None)
             .unwrap()
             .frames;
+        // An unauthenticated receipt cannot confirm an endpoint-addressed message.
+        let _forged = alice_ep
+            .ingest_frames(&receipt_frames, 4_350, &mut None)
+            .unwrap();
+        assert_eq!(alice_ep.records()[0].status, "transmitted");
         let _applied = alice_ep
-            .ingest_frames(&receipt_frames, 4_400, &mut None)
+            .ingest_from(
+                "4c5aa28c9c651f6e35be1ff86b158aaf",
+                &receipt_frames,
+                4_400,
+                &mut None,
+            )
             .unwrap();
         let endpoint_listing = alice_ep
             .list_messages(4_500, &mut None, 0, Path::new("<memory>"), 0, 0, 0)

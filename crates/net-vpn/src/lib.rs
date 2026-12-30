@@ -27,6 +27,8 @@
 extern crate alloc;
 
 pub mod error;
+pub mod group;
+pub mod helper;
 pub mod kill_switch;
 pub mod leak;
 pub mod platform;

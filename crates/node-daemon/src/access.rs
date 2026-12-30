@@ -830,6 +830,7 @@ impl AccessRuntime {
             state.access_catalogs(),
             state.access_routes(),
         );
+        state.authz_attach_access(&runtime);
         Ok(runtime)
     }
 

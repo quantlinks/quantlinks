@@ -264,6 +264,13 @@ fn resource_open_ignores_oversized_state_and_invalid_transfers() {
 fn resource_persistence_throttles_partial_chunk_rewrites() {
     let dir = temp_dir("resource-throttle");
     let state_path = dir.join(RESOURCE_STATE_FILE_NAME);
+    let quarantine = dir.join(node_daemon::resource::RESOURCE_QUARANTINE_DIR);
+    let quarantined = || {
+        std::fs::read_dir(&quarantine)
+            .unwrap()
+            .map(|entry| entry.unwrap().metadata().unwrap().len())
+            .sum::<u64>()
+    };
     let a = EndpointId::from_bytes([1; 16]);
     let b = EndpointId::from_bytes([2; 16]);
     let content: Vec<u8> = (0..2_560_u32)
@@ -275,8 +282,10 @@ fn resource_persistence_throttles_partial_chunk_rewrites() {
 
     let offer = sender.drain_outbound().remove(0);
     receiver.handle_frame(a, offer.frame).unwrap();
-    let request = receiver.drain_outbound().remove(0);
-    sender.handle_frame(b, request.frame).unwrap();
+    receiver.accept_offer(&id).unwrap();
+    for request in receiver.drain_outbound() {
+        sender.handle_frame(b, request.frame).unwrap();
+    }
     let chunks = sender.drain_outbound();
     assert_eq!(chunks.len(), 20);
 
@@ -285,6 +294,8 @@ fn resource_persistence_throttles_partial_chunk_rewrites() {
     }
     let size_after_early_chunks = std::fs::metadata(&state_path).unwrap().len();
     assert!(size_after_early_chunks > 0);
+    let early = quarantined();
+    assert!(early > 0);
 
     for chunk in chunks.iter().skip(4).take(15) {
         receiver.handle_frame(a, chunk.frame.clone()).unwrap();
@@ -294,6 +305,7 @@ fn resource_persistence_throttles_partial_chunk_rewrites() {
         size_after_early_chunks,
         "partial chunks after the checkpoint interval must not rewrite state"
     );
+    assert_eq!(quarantined(), early);
 
     receiver
         .handle_frame(a, chunks.last().unwrap().frame.clone())
@@ -301,7 +313,8 @@ fn resource_persistence_throttles_partial_chunk_rewrites() {
     assert_eq!(receiver.completed_payload(&id).unwrap(), content.as_slice());
 
     let reopened = ResourceRuntime::open(Some(&dir)).unwrap();
-    assert!(reopened.statuses().is_empty());
+    assert_eq!(reopened.statuses().len(), 1);
+    assert_eq!(reopened.statuses()[0].state, "complete");
     let _removed = std::fs::remove_dir_all(&dir);
 }
 

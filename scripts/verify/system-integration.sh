@@ -444,11 +444,17 @@ ctl telemetry grant --private-export --public-publish \
   exit 1
 }
 grep -qi "confirm" "$artifacts/negative-telemetry-confirm.err"
-ctl --confirm telemetry grant --private-export --public-publish \
-  --fields protocol_version,platform_family --expires-at-ms 2000000000000 \
-  --step-up --authorization-expires-at-ms 2000000000000 --json > "$artifacts/telemetry-grant.json"
+telemetry_passphrase="system-integration-passphrase"
+ctl workflow telemetry.enroll \
+  --args "{\"passphrase\":\"$telemetry_passphrase\"}" --json \
+  > "$artifacts/telemetry-enroll.json"
+json_assert "$artifacts/telemetry-enroll.json" \
+  'v["result"]["passphrase_enrolled"]' "telemetry step-up passphrase enroll"
+ctl workflow telemetry.grant \
+  --args "{\"passphrase\":\"$telemetry_passphrase\",\"private_export\":true,\"public_publish\":true,\"public_fields\":[\"protocol_version\",\"platform_family\"],\"duration_secs\":86400}" --json \
+  > "$artifacts/telemetry-grant.json"
 json_assert "$artifacts/telemetry-grant.json" \
-  'v["active"] and v["private_export"] and v["public_publish"] and v["public_fields"] == ["protocol_version", "platform_family"]' \
+  'v["result"]["active"] and v["result"]["private_export"] and v["result"]["public_publish"] and v["result"]["public_fields"] == ["protocol_version", "platform_family"]' \
   "telemetry consent grant"
 ctl diagnostics --json > "$artifacts/diagnostics-telemetry.json"
 json_assert "$artifacts/diagnostics-telemetry.json" \
@@ -585,6 +591,10 @@ ctl resource-transfer --to 11111111111111111111111111111111 --data "hello" --jso
 json_assert "$artifacts/resource-transfer.json" \
   'v["bytes"] == 5 and len(v["resource_id"]) == 32' \
   "resource transfer api"
+ctl workflow system.status --json > "$artifacts/workflow-status.json"
+json_assert "$artifacts/workflow-status.json" \
+  'isinstance(v["result"], dict) and "system" in v["result"]["features"] and v["payload_bytes"] == 0' \
+  "workflow call api"
 
 ctl workloads --json > "$artifacts/workloads.json"
 json_assert "$artifacts/workloads.json" \
@@ -634,10 +644,17 @@ test -f "$state/update/slots/slot-b/artifact.bin"
 ctl support-bundle prepare --json > "$artifacts/support-preview.json"
 json_assert "$artifacts/support-preview.json" 'v["ready_for_approval"] and len(v["artifact_names"]) >= 4' "support bundle preview"
 "$support_fixture_bin" > "$artifacts/support-recipient-kem.hex"
+ctl workflow support.status --json > "$artifacts/support-status.json"
+support_code="$("$python_bin" - "$artifacts/support-status.json" <<'CODE'
+import json, sys
+payload = json.load(open(sys.argv[1], encoding="utf-8"))
+print(payload["result"]["verification_code"])
+CODE
+)"
 ctl support-inbox share --invite-file "$artifacts/support-invite.hex" --recipient-kem \
   "$(cat "$artifacts/support-recipient-kem.hex")" --json > "$artifacts/support-share.json"
 json_assert "$artifacts/support-share.json" \
-  'len(v["bundle_id"]) == 32 and v["verification_code"] == 123456 and v["package_size"] > 0 and len(v["transport_message_hex"]) > 100' \
+  "len(v[\"bundle_id\"]) == 32 and v[\"verification_code\"] == $support_code and v[\"package_size\"] > 0 and len(v[\"transport_message_hex\"]) > 100" \
   "support share package sealing"
 "$python_bin" - "$artifacts/support-share.json" "$artifacts/support-message.hex" <<'PY'
 import json, sys

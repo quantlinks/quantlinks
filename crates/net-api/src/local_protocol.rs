@@ -737,6 +737,24 @@ pub enum LocalCall {
         #[serde(with = "bytes_codec")]
         content: Vec<u8>,
     },
+    /// Invoke one named daemon workflow operation.
+    WorkflowCall {
+        /// Encoded E1 admin session chain.
+        #[serde(with = "bytes_codec")]
+        session_chain: Vec<u8>,
+        /// Dotted operation name such as `transfers.list`.
+        operation: String,
+        /// JSON-encoded operation arguments.
+        #[serde(default)]
+        args_json: String,
+        /// Optional binary request payload.
+        #[serde(default)]
+        #[serde(with = "bytes_codec")]
+        payload: Vec<u8>,
+        /// Idempotency key, required for mutating operations.
+        #[serde(default)]
+        idempotency_key: String,
+    },
     /// Begin a fast-path rendezvous exchange.
     BeginFastPathRendezvous {
         /// Encoded E1 admin session chain.
