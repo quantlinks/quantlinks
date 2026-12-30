@@ -404,3 +404,10 @@ and remain explicit engineering items rather than footnotes:
   and ML-DSA-87 timing variance under bursty load require deployment measurement
   and review; the optional timing harness records author-run metadata only, and
   no universal hardware timing SLA is claimed.
+
+## Workflow channel, VPN, media, and sites
+
+- **Workflow channel (`node-daemon/src/workflows`):** messages ride the sealed mesh link through an independent delivery engine and durable outbox; actor identity is the authenticated endpoint, never a claimed name. Requests are bounded, idempotent, and expire; blocks are enforced before storage. Residual risk: a compromised peer endpoint can send valid signed workflow messages within rate and size limits.
+- **VPN data plane (`net-vpn/src/group`):** events are ML-DSA-87 signed and hash-chained; packets are bound to network, peer, epoch, and fresh session nonces and checked for source/destination policy on every packet. The privileged TUN helper only opens devices, assigns overlay addresses, and relays validated packets for local users. Residual risk: gateway members see traffic they forward; full-tunnel exit is a trust choice.
+- **Local media process (`crates/quantlinks-media`):** codec and device libraries stay out of the daemon; the process connects over a user-scoped authenticated socket, opens devices only for accepted sessions, shows a native capture indicator, and ends capture on process loss, pause, block, or link loss. Residual risk: any same-user process can interact with the local socket if it obtains the per-launch token; device permissions remain OS-controlled.
+- **Sites and previews:** signed publication records and manifests bound to publisher identity and sequence prevent rollback; visibility is enforced per authenticated viewer; previews use isolated loopback origins with a sandbox CSP. Residual risk: published content remains viewable after a viewer saves it, and static preview engine behavior depends on the webview.

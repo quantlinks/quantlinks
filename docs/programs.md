@@ -55,7 +55,7 @@ Command groups: `status`, `config explain|plan|apply`, `update plan|apply`,
 `support-inbox invite|authorize-reader|revoke-reader|list-bundles|read-bundle|share|submit`,
 `policy explain`, `crypto status`, `resilience explain`, `radio status`, `doctor`,
 `peers`, `requests`, `revoke-delegation`, `enqueue-delegation`, `leak-test`,
-`resource-transfer`, `fastpath-rendezvous`, `messages`, `mark-messages-read`, `send-message`,
+`resource-transfer`, `workflow`, `fastpath-rendezvous`, `messages`, `mark-messages-read`, `send-message`,
 `transmit-messages`, `ingest-message-frames`, `transfers`, `sites`, `media`,
 `plugins`, `plugins install`, `network`, `dns status|update`, `workspace`,
 `workspace contact|pause|resume`, `workspace profile save|delete`,
@@ -67,6 +67,10 @@ and `help`.
 - Mutating commands (`config apply`, `update apply`, `support-bundle write`,
   `telemetry grant`, `plugins install`, `workload-action`, `emergency-stop`,
   `doctor --repair`, `revoke-delegation`) require `--confirm` or `--yes`.
+- `workflow OPERATION [--args JSON | --args-file PATH] [--payload-file PATH]
+  [--out PATH] [--idempotency-key KEY]` invokes a named daemon workflow
+  operation through the `WorkflowCall` RPC and prints its JSON result.
+  Mutating operations get a generated idempotency key when none is given.
 - Structured errors use exit codes: internal `1`, usage/confirmation `2`, connection or
   credentials `3`, API errors `4`, authorization `5`.
 - Raw tokens, chains, and keys are never printed. `netctl` never elevates

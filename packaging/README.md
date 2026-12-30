@@ -38,3 +38,9 @@ release, signing, supply-chain, and docs pipeline.
 - `linux/quantlinks.desktop` and `linux/quantlinks-p2p.xml` register the app and `x-scheme-handler/p2p`; `linux/build-release.sh` produces deterministic tarball plus `.deb`/`.rpm` when tools exist.
 - `macos/Info.plist`, `macos/quantlinks.entitlements`, `macos/SMAppServiceRegistrar.swift`, and `build-universal.sh` produce a universal signed app bundle and notarytool-accepted `.zip`/`.dmg` (never raw `.tar.gz`).
 - `windows/quantlinks.nsi` with `build-release.ps1` produces a real NSIS installer including desktop, daemons, role binaries, `wintun.dll`, `p2p://` protocol registration, and SCM service installation.
+
+## Native media process and platform gates
+
+- `crates/quantlinks-media` is a separate locked Cargo workspace that builds the per-user `quantlinks-media` process. It uses bundled libopus through `opus2`, `rav1e`/`rav1d-safe` for AV1, `cpal` for audio devices, and `nokhwa` for cameras. The daemon starts it with the user session and talks to it over a user-scoped token-authenticated local socket.
+- Linux builds need `cmake`, `pkg-config`, `libasound2-dev`, and `libv4l-dev`; the package depends on `libasound2`. macOS bundles camera/microphone usage strings and hardened-runtime entitlements in `Info.plist` and `quantlinks.entitlements`, and signs the media binary inside `Quantlinks.app/Contents/MacOS/`. Windows stages `quantlinks-media.exe` beside `netd.exe`.
+- `scripts/release/windows-signing.py` handles optional Authenticode signing with the same fail-closed handling of partial secrets as macOS. `scripts/verify/release-guard.sh` rejects any capability marked open in `crates/node-daemon/platform-gates.json` unless recorded evidence is complete.

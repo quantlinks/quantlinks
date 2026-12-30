@@ -55,3 +55,8 @@ recorded here as ADRs.
 - [0040 — Owner presence for sensitive operations](0040-owner-presence.md)
 - [0041 — Remote access transport](0041-remote-access-transport.md)
 - [0042 — Four-plane access boundary](0042-four-plane-access-boundary.md)
+- [0043 — Peer workflow channel and daemon identity policy](0043-workflow-channel-and-identity-policy.md)
+- [0044 — Signed VPN groups and the daemon tunnel data plane](0044-vpn-groups-and-data-plane.md)
+- [0045 — Native media process, codecs, and live media transport](0045-native-media-process.md)
+- [0046 — Site publication and preview isolation](0046-site-publication-and-preview-isolation.md)
+- [0047 — Client and daemon boundary for lifecycle, contacts, settings, and status](0047-client-daemon-boundary.md)

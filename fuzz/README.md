@@ -5,7 +5,7 @@ air-interface framing (RNode/KISS/HDLC/AX.25/BLE/serial/Pipe), VPN datagram
 and TUN headers, CRDT sync logs/deltas/snapshots/checkpoints, update
 manifests/counters/SBOM metadata, management API protobuf/JSON frames,
 plugin WIT/manifest/resource boundaries, DNS/DHT/overlay wire objects,
-media/parcel/ceremony/transport objects, and **real `noq-proto` QUIC packet
+media/parcel/resource-transfer/ceremony/transport objects, and **real `noq-proto` QUIC packet
 and coalesced UDP datagram mutation** (`mutate_quic_packets`,
 `mutate_udp_datagrams`).
 
