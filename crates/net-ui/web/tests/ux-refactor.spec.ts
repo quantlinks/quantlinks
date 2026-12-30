@@ -212,8 +212,7 @@ test.describe("task-oriented desktop layout", () => {
     await page.locator("#site-host-target").fill("notes");
     await page.locator("#site-host-label").fill("Notes site");
     await page.locator("#site-host-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Site share link created: p2p:\/\/share\/.*share-/);
-    await expect(page.locator("#site-share-link-list")).toContainText("p2p://share/share-");
+    await expect(page.locator("#site-share-link-list")).toContainText("p2p://site/share-");
     await expect(page.locator("#site-gateway-url")).toContainText("/p2p/<site>/");
 
     await openSection(page, "workloads-media");

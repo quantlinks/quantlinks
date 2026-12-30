@@ -858,6 +858,60 @@ mod tests {
     }
 
     #[test]
+    fn message_deletion_keeps_or_tombstones_attachments() {
+        let mut store = super::WorkspaceExtrasStore::default();
+        let kept = store
+            .create_attachment(
+                "peer-key",
+                "received",
+                "kept.txt",
+                "text/plain",
+                4,
+                "message-1",
+                "p2p://file/kept",
+                1,
+            )
+            .expect("create kept");
+        let removed = store
+            .create_attachment(
+                "peer-key",
+                "outbound",
+                "removed.txt",
+                "text/plain",
+                4,
+                "message-2",
+                "p2p://file/removed",
+                2,
+            )
+            .expect("create removed");
+        let ids = vec!["message-1".to_string()];
+        assert_eq!(
+            store.delete_message_attachments(&ids, false),
+            Vec::<String>::new()
+        );
+        let kept_record = store
+            .attachments()
+            .iter()
+            .find(|entry| entry.id == kept)
+            .expect("kept record");
+        assert_eq!(kept_record.message_id, "");
+        assert_eq!(kept_record.state, "received");
+
+        let ids = vec!["message-2".to_string()];
+        assert_eq!(
+            store.delete_message_attachments(&ids, true),
+            vec![removed.clone()]
+        );
+        let removed_record = store
+            .attachments()
+            .iter()
+            .find(|entry| entry.id == removed)
+            .expect("removed tombstone");
+        assert_eq!(removed_record.state, "deleted");
+        assert!(store.has_attachment(&kept));
+    }
+
+    #[test]
     fn profiles_validate_and_persist() {
         let dir = temp_dir("profiles");
         let mut store = ProfileStore::open(&dir).expect("open");
@@ -1248,6 +1302,36 @@ impl WorkspaceExtrasStore {
                 entry.state = "deleted".to_string();
                 removed.push(entry.id.clone());
             }
+        }
+        removed
+    }
+
+    /// Applies the file-removal choice for deleted messages.
+    ///
+    /// Removing files deletes matching attachment records and returns the ids
+    /// whose stored bytes can be released. Keeping files detaches those records
+    /// from the deleted messages so they remain available in Shared Files.
+    pub fn delete_message_attachments(
+        &mut self,
+        message_ids: &[String],
+        remove: bool,
+    ) -> Vec<String> {
+        let matches = |entry: &AttachmentRecord| message_ids.contains(&entry.message_id);
+        if !remove {
+            for entry in &mut self.attachments {
+                if matches(entry) {
+                    entry.message_id.clear();
+                }
+            }
+            return Vec::new();
+        }
+        let mut removed = Vec::new();
+        for entry in &mut self.attachments {
+            if entry.message_id.is_empty() || !matches(entry) || entry.state == "deleted" {
+                continue;
+            }
+            entry.state = "deleted".to_string();
+            removed.push(entry.id.clone());
         }
         removed
     }

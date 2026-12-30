@@ -4715,6 +4715,48 @@ impl ApiStateSource for DaemonState {
                 }
                 any
             }
+            "message_delete" => {
+                let request: serde_json::Value =
+                    serde_json::from_str(resolution).map_err(|_| {
+                        ApiError::from(DaemonError::Operation(String::from(
+                            "message deletion request is invalid",
+                        )))
+                    })?;
+                let message_ids: Vec<String> = request
+                    .get("message_ids")
+                    .cloned()
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(|_| {
+                        ApiError::from(DaemonError::Operation(String::from(
+                            "message identifier list is invalid",
+                        )))
+                    })?
+                    .ok_or_else(|| {
+                        ApiError::from(DaemonError::Operation(String::from(
+                            "message identifier list is required",
+                        )))
+                    })?;
+                if message_ids.is_empty() || message_ids.len() > 4096 {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "message identifier list is outside limits",
+                    ))));
+                }
+                let remove_attachments = request
+                    .get("remove_attachments")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(true);
+                let removed = guard.delete_message_attachments(&message_ids, remove_attachments);
+                if let Some(dir) = &self.state_dir {
+                    for attachment_id in &removed {
+                        remove_attachment_blob(dir, attachment_id).map_err(ApiError::from)?;
+                    }
+                }
+                let deleted = self
+                    .with_services(|services| services.delete_messages(&message_ids))
+                    .map_err(ApiError::from)?;
+                deleted > 0 || !removed.is_empty()
+            }
             "conversation_delete" => {
                 let message_ids: Vec<String> = serde_json::from_str(resolution).map_err(|_| {
                     ApiError::from(DaemonError::Operation(String::from(

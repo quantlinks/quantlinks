@@ -922,6 +922,23 @@ function handleApi(req, res) {
             }
           }
           changed = removed > 0;
+        } else if (action === "message_delete") {
+          const request = JSON.parse(String(params.resolution ?? "{}"));
+          const messageIds = new Set(request.message_ids ?? []);
+          const removeAttachments = request.remove_attachments !== false;
+          for (const attachment of workspace.attachments) {
+            if (!messageIds.has(attachment.message_id)) continue;
+            if (removeAttachments) {
+              if (attachment.state !== "deleted") {
+                attachment.state = "deleted";
+                workspace.attachment_blobs.delete(attachment.id);
+              }
+            } else {
+              attachment.message_id = "";
+            }
+          }
+          workspace.messages = workspace.messages.filter((entry) => !messageIds.has(entry.id));
+          changed = true;
         } else if (action === "conversation_delete") {
           const conversation = String(params.target ?? "");
           const messageIds = new Set(JSON.parse(String(params.resolution ?? "[]")));

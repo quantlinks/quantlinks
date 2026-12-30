@@ -11,12 +11,14 @@ import {
   bytesToHexContent,
   deleteAttachmentRecords,
   deleteConversation,
+  deleteMessages,
   hexToBytesContent,
   markAttachmentSent,
   readAttachmentContent,
   uploadAttachment,
 } from "./attachments";
-import { contactLabel, shortPeerIdentifier } from "./workspace";
+import { contactLabel, contactsFromRecords, shortPeerIdentifier } from "./workspace";
+import { isPeerBlocked, loadWorkflowState, setPeerBlocked } from "./workflows";
 import type { ViewContext } from "./views";
 
 const MAX_INLINE_PREVIEW_BYTES = 512 * 1024;
@@ -126,6 +128,7 @@ function visibleMessages(state: AppState): MessageRecord[] {
     const endpoint = (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase();
     if (endpoint.length > 0) blockedPeers.add(endpoint);
   }
+  for (const peer of loadWorkflowState().blockedPeers) blockedPeers.add(peer.toLowerCase());
   return (state.messages?.messages ?? []).filter(
     (message) =>
       !blockedPeers.has(message.source.toLowerCase()) &&
@@ -572,17 +575,71 @@ function ensureStoredAttachmentPreview(
   return pending;
 }
 
+const indexedReceivedLinks = new Set<string>();
+
+function removedFilePlaceholder(i18n: I18n): HTMLElement {
+  const placeholder = el("span", {
+    class: "chat-file-removed",
+    role: "img",
+    ariaLabel: i18n.t("chat-file-removed-alt"),
+  });
+  const image = el("img", {
+    class: "chat-file-removed-image",
+    alt: "",
+  });
+  image.setAttribute(
+    "src",
+    "data:image/svg+xml,%3Csvg xmlns='http:%2F%2Fwww.w3.org%2F2000%2Fsvg' width='320' height='120' viewBox='0 0 320 120'%3E%3Crect width='320' height='120' rx='10' fill='%23eef1f5'/%3E%3Cpath d='M146 39h20l8 9v33h-28z' fill='none' stroke='%23707b8a' stroke-width='3'/%3E%3Cpath d='M126 84l68-52' stroke='%23707b8a' stroke-width='4'/%3E%3C/svg%3E",
+  );
+  placeholder.append(image, el("span", { class: "chat-file-removed-label" }, [i18n.t("chat-file-deleted")]));
+  return placeholder;
+}
+
+function indexReceivedAttachment(
+  ctx: ViewContext,
+  meta: { id: string; name: string; mime: string },
+  rawLink: string,
+  conversation: string,
+  messageId: string,
+  base64: string,
+): void {
+  if (indexedReceivedLinks.has(rawLink)) return;
+  indexedReceivedLinks.add(rawLink);
+  const { state, i18n } = ctx;
+  void (async () => {
+    try {
+      const bytes = base64ToBytes(base64);
+      await uploadAttachment(ctx.client, {
+        conversation,
+        direction: "received",
+        name: meta.name,
+        mime: meta.mime,
+        size: bytes.length,
+        contentHex: bytesToHexContent(bytes),
+        messageId,
+        shareLink: rawLink,
+      });
+      await loadState(ctx.client, state);
+    } catch (error) {
+      indexedReceivedLinks.delete(rawLink);
+      ctx.setError(friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n));
+    }
+    ctx.rerender();
+  })();
+}
+
 function renderFileLink(
   ctx: ViewContext,
   meta: { id: string; name: string; mime: string },
   rawLink: string,
   conversation: string,
   messageId: string,
+  incoming: boolean,
 ): HTMLElement {
   const { i18n, state } = ctx;
   const record = state.attachments.find((entry) => entry.shareLink === rawLink);
   if (record?.state === "deleted") {
-    return el("span", { class: "chat-file-deleted" }, [i18n.t("chat-file-deleted")]);
+    return removedFilePlaceholder(i18n);
   }
   const previewKey = record ? `stored:${record.id}` : meta.id;
   const preview = record
@@ -621,6 +678,9 @@ function renderFileLink(
     card.append(retry);
     return card;
   }
+  if (incoming && !record) {
+    indexReceivedAttachment(ctx, meta, rawLink, conversation, messageId, preview.base64);
+  }
   if (safeImagePreviewMime(meta.mime)) {
     const image = el("img", {
       class: "chat-attachment-image",
@@ -644,33 +704,6 @@ function renderFileLink(
   }, [i18n.t("chat-file-download", { name: meta.name })]);
   download.href = `data:application/octet-stream;base64,${preview.base64}`;
   download.download = meta.name;
-  if (!record) {
-    download.addEventListener("click", (event) => {
-      event.preventDefault();
-      void (async () => {
-        try {
-          const bytes = base64ToBytes(preview.base64);
-          await uploadAttachment(ctx.client, {
-            conversation,
-            direction: "received",
-            name: meta.name,
-            mime: meta.mime,
-            size: bytes.length,
-            contentHex: bytesToHexContent(bytes),
-            messageId,
-            shareLink: rawLink,
-          });
-          await loadState(ctx.client, state);
-          const anchor = el("a", { href: download.href });
-          anchor.download = meta.name;
-          anchor.click();
-        } catch (error) {
-          ctx.setError(friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n));
-        }
-        ctx.rerender();
-      })();
-    });
-  }
   card.append(download);
   return card;
 }
@@ -760,7 +793,7 @@ function renderMessage(
   ctx: ViewContext,
   message: MessageRecord,
 ): HTMLElement {
-  const { i18n, state } = ctx;
+  const { i18n, state, client } = ctx;
   const outbound = message.direction === "outbound";
   const localId = localIdentity(state);
   const peerId = conversationPeerFor(state, message, localId);
@@ -797,7 +830,7 @@ function renderMessage(
     }
     if (before.length > 0) bodyParagraph.append(document.createTextNode(before));
     if (fileMeta) {
-      bodyParagraph.append(renderFileLink(ctx, fileMeta, match[0], peerId, message.id));
+      bodyParagraph.append(renderFileLink(ctx, fileMeta, match[0], peerId, message.id, !outbound));
     } else {
       bodyParagraph.append(el("code", { class: "chat-inline-link" }, [match[0]]));
     }
@@ -827,6 +860,93 @@ function renderMessage(
     ctx.rerender();
   });
   footer.append(replyButton);
+  if (!outbound) {
+    const existing = state.contacts.find((entry) => entry.peer === message.source);
+    if (!existing) {
+      const addContact = el("button", {
+        type: "button",
+        class: "secondary-button",
+        id: `message-add-contact-${message.id}`,
+      }, [i18n.t("workflow-add-contact")]);
+      addContact.addEventListener("click", () => {
+        void (async () => {
+          try {
+            const response = await client.mutateContact(
+              "upsert",
+              message.source,
+              shortPeerIdentifier(message.source),
+              "",
+              `ui-add-contact-${message.id}`,
+              "",
+            );
+            state.contacts = contactsFromRecords(response.contacts);
+            ctx.setNotice(i18n.t("contact-added"));
+          } catch (error) {
+            state.error = friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n);
+          }
+          ctx.rerender();
+        })();
+      });
+      footer.append(addContact);
+    }
+    const blocked = existing?.blocked === true || isPeerBlocked(message.source);
+    if (!blocked) {
+      const block = el("button", {
+        type: "button",
+        class: "secondary-button",
+        id: `message-block-${message.id}`,
+      }, [i18n.t("workflow-block-sender")]);
+      block.addEventListener("click", () => {
+        void (async () => {
+          try {
+            if (existing) {
+              const response = await client.mutateContact(
+                "block",
+                existing.peer,
+                "",
+                "",
+                `ui-block-sender-${message.id}`,
+              );
+              state.contacts = contactsFromRecords(response.contacts);
+            } else {
+              setPeerBlocked(message.source, true);
+            }
+            ctx.setNotice(i18n.t("workflow-sender-blocked"));
+          } catch (error) {
+            state.error = friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n);
+          }
+          ctx.rerender();
+        })();
+      });
+      footer.append(block);
+    }
+  }
+  const deleteMessage = el("button", {
+    type: "button",
+    class: "secondary-button",
+    id: `message-delete-${message.id}`,
+  }, [i18n.t("workflow-delete-message")]);
+  deleteMessage.addEventListener("click", () => {
+    void (async () => {
+      if (!window.confirm(i18n.t("workflow-delete-message-confirm"))) return;
+      const files = state.attachments.filter(
+        (entry) => entry.messageId === message.id && entry.state !== "deleted",
+      );
+      let removeFiles = true;
+      if (files.length > 0) {
+        removeFiles = window.confirm(i18n.t("workflow-delete-message-files-prompt", { count: files.length }));
+      }
+      try {
+        await deleteMessages(client, [message.id], removeFiles);
+        await loadState(client, state);
+        ctx.setNotice(i18n.t("workflow-message-deleted"));
+      } catch (error) {
+        state.error = friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n);
+      }
+      ctx.rerender();
+    })();
+  });
+  footer.append(deleteMessage);
   article.append(footer);
   return article;
 }

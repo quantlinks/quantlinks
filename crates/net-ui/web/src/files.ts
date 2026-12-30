@@ -12,6 +12,11 @@ import type { AppState, ChatAttachment } from "./state";
 import { loadState } from "./state";
 import type { ViewContext } from "./views";
 import { contactLabel, shortPeerIdentifier } from "./workspace";
+import {
+  autoAcceptsFrom,
+  loadWorkflowState,
+  setAutoAcceptPeer,
+} from "./workflows";
 
 let activeScope: "outbound" | "received" = "outbound";
 const selected = new Set<string>();
@@ -152,7 +157,7 @@ export function renderSharedFiles(ctx: ViewContext): HTMLElement {
     i18n.t("files-delete-selected"),
   ]);
   removeSelected.addEventListener("click", () => {
-    if (selected.size === 0 || !window.confirm(i18n.t("files-delete-selected-confirm"))) return;
+    if (selected.size === 0 || !window.confirm(i18n.t("workflow-remove-files-confirm"))) return;
     void (async () => {
       try {
         await deleteAttachmentRecords(client, Array.from(selected));
@@ -168,7 +173,7 @@ export function renderSharedFiles(ctx: ViewContext): HTMLElement {
     i18n.t("files-delete-all"),
   ]);
   removeAll.addEventListener("click", () => {
-    if (!window.confirm(i18n.t("files-delete-all-confirm"))) return;
+    if (!window.confirm(i18n.t("workflow-remove-files-confirm"))) return;
     void (async () => {
       try {
         await deleteAttachmentScope(client, activeScope);
@@ -189,5 +194,41 @@ export function renderSharedFiles(ctx: ViewContext): HTMLElement {
     for (const entry of entries) list.append(fileRow(ctx, entry));
     root.append(list);
   }
+
+  const workflow = loadWorkflowState();
+  const acceptance = el("section", { class: "card shared-file-acceptance", id: "file-acceptance-settings" }, [
+    el("h3", {}, [i18n.t("workflow-file-acceptance-title")]),
+    el("p", { class: "explainer" }, [i18n.t("workflow-file-acceptance-intro")]),
+  ]);
+  for (const contact of state.contacts.filter((entry) => !entry.blocked)) {
+    const requireAcceptance = !autoAcceptsFrom(workflow, contact.peer);
+    const toggle = el("input", {
+      type: "checkbox",
+      id: `file-acceptance-${contact.peer}`,
+      ariaLabel: i18n.t("workflow-file-acceptance-toggle", { name: peerLabel(state, contact.peer) }),
+    });
+    toggle.checked = requireAcceptance;
+    toggle.addEventListener("change", () => {
+      setAutoAcceptPeer(contact.peer, !toggle.checked);
+      ctx.setNotice(
+        i18n.t(toggle.checked ? "workflow-file-acceptance-required" : "workflow-file-acceptance-auto", {
+          name: peerLabel(state, contact.peer),
+        }),
+      );
+      ctx.rerender();
+    });
+    acceptance.append(
+      el("div", { class: "form-row" }, [
+        toggle,
+        el("label", { class: "field-label", for: `file-acceptance-${contact.peer}` }, [
+          i18n.t("workflow-file-acceptance-for", { name: peerLabel(state, contact.peer) }),
+        ]),
+      ]),
+    );
+  }
+  if (state.contacts.length === 0) {
+    acceptance.append(el("p", { class: "empty" }, [i18n.t("workflow-file-acceptance-no-contacts")]));
+  }
+  root.append(acceptance);
   return root;
 }

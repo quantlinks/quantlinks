@@ -10,6 +10,14 @@ import { renderDashboard } from "./dashboard";
 import { presetCapabilityToml, routingCapabilitiesForPreset } from "./onboarding";
 import { renderQrSvg } from "./qr";
 import { renderSetupWizard } from "./setup";
+import {
+  openSitePreview,
+  renderContactSites,
+  renderHostedSiteControls,
+  renderIncomingTransfersCard,
+  renderMediaSessionsCard,
+  renderVpnNetworksCard,
+} from "./workflowUi";
 import { friendlyErrorMessage } from "./errors";
 import { clear, el } from "./dom";
 import { pageRow, pageSection } from "./layout";
@@ -897,6 +905,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         });
         profile.append(serviceList);
       }
+      profile.append(renderContactSites(ctx, contact.peer));
       const refreshServices = el(
         "button",
         {
@@ -2370,29 +2379,7 @@ function renderTransferStartCard(ctx: ViewContext): HTMLElement {
 }
 
 function renderActiveTransfersCard(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
-  const transfers = state.diagnostics?.resource_transfers ?? [];
-  return card(i18n.t("transfer-current-title"), [
-    transfers.length === 0
-      ? emptyMessage(i18n, "transfer-current-empty")
-      : table(
-          i18n.t("transfer-current-title"),
-          [
-            i18n.t("diagnostics-resource-id"),
-            i18n.t("diagnostics-resource-direction"),
-            i18n.t("diagnostics-resource-state"),
-            i18n.t("diagnostics-resource-progress"),
-            i18n.t("diagnostics-resource-bytes"),
-          ],
-          transfers.map((transfer) => [
-            transfer.resource_id,
-            transfer.direction,
-            transfer.state,
-            `${transfer.chunks_received}/${transfer.chunks_total}`,
-            `${transfer.bytes_received}/${transfer.total_bytes}`,
-          ]),
-        ),
-  ], "card active-transfers-card");
+  return renderIncomingTransfersCard(ctx);
 }
 
 function renderSiteHostCard(ctx: ViewContext): HTMLElement {
@@ -2458,7 +2445,7 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
       state.formDrafts.siteHostTarget = "";
       state.formDrafts.siteHostLabel = "";
       state.formDrafts.siteHostExpiry = "0";
-      ctx.setNotice(i18n.t("site-hosted", { id: created?.id ?? "" }));
+      ctx.setNotice(i18n.t("workflow-site-published", { url: `p2p://site/${created?.id ?? ""}/` }));
     });
   });
   const siteLinks = state.shareLinks.filter((link) => link.kind === "site");
@@ -2492,7 +2479,7 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
     linksBlock.append(el("p", { class: "empty" }, [i18n.t("site-links-empty")]));
   } else {
     siteLinks.forEach((link, index) => {
-      const shareValue = `p2p://share/${link.id}`;
+      const shareValue = `p2p://site/${link.id}/`;
       const copy = el("button", {
         type: "button",
         id: `site-link-copy-${index}`,
@@ -2512,16 +2499,7 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
         ariaLabel: i18n.t("share-preview"),
       }, [i18n.t("share-preview")]);
       preview.addEventListener("click", () => {
-        void runAction(ctx, async () => {
-          const response = await client.readShareLink(link.id);
-          ctx.setNotice(
-            i18n.t("share-preview-notice", {
-              id: response.id,
-              size: i18n.richNumber(response.size_bytes),
-              digest: response.digest_hex.slice(0, 12),
-            }),
-          );
-        });
+        openSitePreview(ctx, link.id, link.label || link.target);
       });
       const remove = el("button", {
         type: "button",
@@ -2545,6 +2523,7 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
           el("p", {}, [el("strong", {}, [link.label || link.target])]),
           el("code", { class: "share-link-value" }, [shareValue]),
           el("p", { class: "explainer" }, [link.target]),
+          renderHostedSiteControls(ctx, link.id, link.label || link.target),
           el("div", { class: "action-row" }, [copy, preview, remove]),
         ]),
       );
@@ -2702,6 +2681,7 @@ function renderWorkloadsPage(ctx: ViewContext, _route: string): HTMLElement {
     card(i18n.t("media-title"), [
       workloadRows(ctx, workloadsOfKind(state.workloads, "media")),
     ]),
+    renderMediaSessionsCard(ctx),
     renderMediaControlCard(ctx),
   ];
   const mediaEvents = state.events.filter((event) => event.media);
@@ -3306,6 +3286,12 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     title: i18n.t("dns-card"),
     description: i18n.t("dns-intro"),
     children: [dnsCard],
+  }));
+  section.append(pageSection({
+    id: "network-vpn-groups",
+    title: i18n.t("workflow-vpn-title"),
+    description: i18n.t("workflow-vpn-intro"),
+    children: [renderVpnNetworksCard(ctx)],
   }));
   section.append(pageSection({
     id: "network-advanced-danger",
