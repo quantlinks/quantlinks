@@ -33,6 +33,11 @@ const BASE = process.env["QUANTLINKS_LIVE_URL"] ?? "http://127.0.0.1:19443";
 const LIVE_CONFIGURED = Boolean(process.env["QUANTLINKS_LIVE_URL"] && process.env["QUANTLINKS_LIVE_TOKEN"]);
 const TOKEN = process.env["QUANTLINKS_LIVE_TOKEN"] ?? "";
 const ROLE = process.env["QUANTLINKS_LIVE_ROLE"] ?? "desktop";
+const PEER_BASE = process.env["QUANTLINKS_LIVE_PEER_URL"] ?? "";
+const PEER_TOKEN = process.env["QUANTLINKS_LIVE_PEER_TOKEN"] ?? "";
+const PEER_ENDPOINT = process.env["QUANTLINKS_LIVE_PEER_ENDPOINT"] ?? "";
+const OWN_ENDPOINT = process.env["QUANTLINKS_LIVE_ENDPOINT"] ?? "";
+const TWO_NODE_CONFIGURED = Boolean(PEER_BASE && PEER_TOKEN && PEER_ENDPOINT && OWN_ENDPOINT);
 
 const LIVE_ROUTES = [
   "overview",
@@ -293,6 +298,45 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await expect(page.locator("#notice-region")).toContainText(/Reader revoked/i);
     await expect(page.locator("#main-content")).toContainText(/Authorized readers\s*0/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+  });
+
+  test("browser adds a live second daemon and delivers a message across the mesh", async ({ page, request }) => {
+    test.skip(!TWO_NODE_CONFIGURED, "two-node live environment is launched by scripts/release/live-e2e.sh");
+    const errors = await openLive(page, "en", "peers-requests");
+    expect(errors).toEqual([]);
+    await page.locator("#contact-add-input").fill(PEER_ENDPOINT);
+    await page.locator("#contact-add-petname").fill("Live Peer");
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#notice-region")).toContainText(/Contact (added|updated)/i);
+    await expect(page.locator("#contact-list")).toContainText("Live Peer");
+    await clickNav(page, "messages");
+    await page.locator(`#messages-body-${PEER_ENDPOINT}`).fill("live two-node browser message");
+    await page.locator(`#messages-send-${PEER_ENDPOINT}`).click();
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+    await expect
+      .poll(
+        async () => {
+          const response = await request.post(`${PEER_BASE}/api/list_messages`, {
+            headers: {
+              Origin: PEER_BASE,
+              Authorization: `Bearer ${PEER_TOKEN}`,
+              "Content-Type": "application/json",
+            },
+            data: {},
+          });
+          if (!response.ok()) return false;
+          const payload: unknown = await response.json();
+          if (!isRecord(payload) || payload["ok"] !== true || !isRecord(payload["result"])) return false;
+          const messages = payload["result"]["messages"];
+          if (!Array.isArray(messages)) return false;
+          return messages.some(
+            (message) => isRecord(message) && message["body"] === "live two-node browser message",
+          );
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(true);
+    await expect(page.locator("#main-content")).toContainText("live two-node browser message");
   });
 
   test("network direct apply refreshes generation and emergency stop completes", async ({ page }) => {
