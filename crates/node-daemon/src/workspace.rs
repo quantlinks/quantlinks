@@ -21,7 +21,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use net_crypto::hash::sha512;
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,9 @@ pub struct ContactRecord {
     pub blocked: bool,
     /// Creation timestamp in milliseconds.
     pub created_at_ms: u64,
+    /// Saved mesh endpoint identifier from a pairing link, when known.
+    #[serde(default)]
+    pub endpoint: String,
 }
 
 /// Persisted contacts document.
@@ -104,6 +107,20 @@ pub fn validate_peer(peer: &str) -> Result<String, DaemonError> {
         )));
     }
     Ok(trimmed.to_string())
+}
+
+/// Validates an optional 32-hex mesh endpoint identifier.
+pub fn validate_contact_endpoint(endpoint: &str) -> Result<String, DaemonError> {
+    let trimmed = endpoint.trim().to_ascii_lowercase();
+    if trimmed.is_empty() {
+        return Ok(String::new());
+    }
+    if trimmed.len() != 32 || !trimmed.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err(DaemonError::Operation(String::from(
+            "contact mesh endpoint must be 32 hex characters",
+        )));
+    }
+    Ok(trimmed)
 }
 
 /// Validates a local contact/profile display name.
@@ -353,6 +370,7 @@ fn read_document<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ContactStore {
     contacts: Vec<ContactRecord>,
+    persist_dir: Option<PathBuf>,
 }
 
 impl ContactStore {
@@ -364,7 +382,10 @@ impl ContactStore {
     pub fn open(state_dir: &Path) -> Result<Self, DaemonError> {
         let path = state_dir.join(CONTACTS_FILE_NAME);
         let Some(document): Option<ContactsDocument> = read_document(&path)? else {
-            return Ok(Self::default());
+            return Ok(Self {
+                contacts: Vec::new(),
+                persist_dir: Some(state_dir.to_path_buf()),
+            });
         };
         if document.version != WORKSPACE_VERSION {
             return Err(DaemonError::Operation(String::from(
@@ -376,7 +397,10 @@ impl ContactStore {
                 "contacts state exceeds limit",
             )));
         }
-        let mut store = Self::default();
+        let mut store = Self {
+            contacts: Vec::new(),
+            persist_dir: Some(state_dir.to_path_buf()),
+        };
         for record in document.contacts {
             let peer = validate_peer(&record.peer)?;
             if store.contacts.iter().any(|entry| entry.peer == peer) {
@@ -389,6 +413,7 @@ impl ContactStore {
                     "contact note is invalid",
                 )));
             }
+            let endpoint = validate_contact_endpoint(&record.endpoint)?;
             store.contacts.push(ContactRecord {
                 peer,
                 petname,
@@ -397,6 +422,7 @@ impl ContactStore {
                 verified: record.verified,
                 blocked: record.blocked,
                 created_at_ms: record.created_at_ms,
+                endpoint,
             });
         }
         Ok(store)
@@ -412,6 +438,51 @@ impl ContactStore {
     #[must_use]
     pub fn find(&self, peer: &str) -> Option<&ContactRecord> {
         self.contacts.iter().find(|entry| entry.peer == peer)
+    }
+
+    /// Finds one contact by stored mesh endpoint identifier.
+    #[must_use]
+    pub fn find_by_endpoint(&self, endpoint: &str) -> Option<&ContactRecord> {
+        let endpoint = endpoint.trim().to_ascii_lowercase();
+        if endpoint.is_empty() {
+            return None;
+        }
+        self.contacts
+            .iter()
+            .find(|entry| !entry.endpoint.is_empty() && entry.endpoint == endpoint)
+    }
+
+    /// Records a peer's current claimed display name for the contact with this
+    /// mesh endpoint. The local petname and peer identifier stay unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or persistence errors.
+    pub fn observe_claimed_name(
+        &mut self,
+        endpoint: &str,
+        claimed_name: &str,
+    ) -> Result<bool, DaemonError> {
+        let endpoint = validate_contact_endpoint(endpoint)?;
+        let claimed = validate_display_name(claimed_name, false)?;
+        if endpoint.is_empty() || claimed.is_empty() {
+            return Ok(false);
+        }
+        let Some(entry) = self
+            .contacts
+            .iter_mut()
+            .find(|entry| !entry.endpoint.is_empty() && entry.endpoint == endpoint)
+        else {
+            return Ok(false);
+        };
+        if entry.claimed_name == claimed {
+            return Ok(false);
+        }
+        entry.claimed_name = claimed;
+        if let Some(dir) = self.persist_dir.clone() {
+            self.save(&dir)?;
+        }
+        Ok(true)
     }
 
     /// Adds a contact or updates an existing entry with the same peer.
@@ -454,6 +525,7 @@ impl ContactStore {
                 "contact limit reached",
             )));
         }
+        let endpoint = validate_contact_endpoint(&validated_peer).unwrap_or_default();
         self.contacts.push(ContactRecord {
             peer: validated_peer,
             petname: name,
@@ -462,8 +534,29 @@ impl ContactStore {
             verified: false,
             blocked: false,
             created_at_ms: now_ms,
+            endpoint,
         });
         Ok(true)
+    }
+
+    /// Stores a mesh endpoint identifier for an existing contact.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation errors or an error when the peer is unknown.
+    pub fn set_endpoint(&mut self, peer: &str, endpoint: &str) -> Result<(), DaemonError> {
+        let validated_peer = validate_peer(peer)?;
+        let validated_endpoint = validate_contact_endpoint(endpoint)?;
+        if validated_endpoint.is_empty() {
+            return Ok(());
+        }
+        let entry = self
+            .contacts
+            .iter_mut()
+            .find(|entry| entry.peer == validated_peer)
+            .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?;
+        entry.endpoint = validated_endpoint;
+        Ok(())
     }
 
     /// Marks a contact verified/unverified.

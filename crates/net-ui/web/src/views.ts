@@ -670,7 +670,14 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
   const addContactFromRaw = async (rawLink: string, rawName: string): Promise<void> => {
     const parsed = parseContactLink(rawLink);
     const enteredName = validateContactName(rawName, false);
-    const existing = state.contacts.find((contact) => contact.peer === parsed.peer);
+    const existing = state.contacts.find(
+      (contact) =>
+        contact.peer === parsed.peer ||
+        (parsed.endpoint.length > 0 &&
+          (contact.endpoint.toLowerCase() === parsed.endpoint.toLowerCase() ||
+            (state.contactEndpoints[contact.peer] ?? "").toLowerCase() ===
+              parsed.endpoint.toLowerCase())),
+    );
     if (!existing && state.contacts.length >= 4096) {
       throw new Error(i18n.t("contact-limit"));
     }
@@ -683,15 +690,16 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
     );
     const response = await ctx.client.mutateContact(
       "upsert",
-      parsed.peer,
+      existing?.peer ?? parsed.peer,
       petname,
-      parsed.claimedName,
+      parsed.claimedName || existing?.claimedName || "",
       workspaceIdempotencyKey("contact-upsert"),
+      parsed.endpoint || existing?.endpoint || "",
     );
     state.contacts = contactsFromRecords(response.contacts);
     if (parsed.endpoint.length > 0) {
       state.contactEndpoints = saveContactEndpoint(
-        parsed.peer,
+        existing?.peer ?? parsed.peer,
         parsed.endpoint,
         state.contactEndpoints,
       );
@@ -803,9 +811,10 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       if (contact.blocked) {
         article.append(el("p", { class: "blocked-note" }, [i18n.t("contact-blocked")]));
       }
+      const remoteName = contact.claimedName || contact.peer;
       article.append(
         el("p", { class: "contact-peer" }, [
-          el("code", { title: contact.peer }, [shortPeerIdentifier(contact.peer)]),
+          el("code", { title: remoteName }, [shortPeerIdentifier(remoteName)]),
         ]),
       );
       if (contact.claimedName.length > 0 && contact.claimedName !== displayName) {
@@ -827,7 +836,9 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           el("p", { class: "contact-profile-peer" }, [
             el("span", {}, [i18n.t("contact-profile-peer-label")]),
             " ",
-            el("code", { title: contact.peer }, [shortPeerIdentifier(contact.peer)]),
+            el("code", { title: contact.claimedName || contact.peer }, [
+              shortPeerIdentifier(contact.claimedName || contact.peer),
+            ]),
           ]),
           el("h5", {}, [i18n.t("contact-services-title")]),
         ],
@@ -1033,8 +1044,46 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           ctx.setNotice(i18n.t("contact-removed"));
         });
       });
+      const renameInput = el("input", {
+        type: "text",
+        id: `contact-rename-${index}`,
+        value: contact.petname,
+        ariaLabel: i18n.t("contact-rename-label", { name: displayName }),
+        data: { focusKey: `contact-rename:${contact.peer}` },
+      });
+      renameInput.setAttribute("maxlength", "64");
+      const renameButton = el(
+        "button",
+        {
+          type: "button",
+          class: "secondary-button",
+          id: `contact-rename-save-${index}`,
+          ariaLabel: i18n.t("contact-rename-action", { name: displayName }),
+        },
+        [i18n.t("contact-rename")],
+      );
+      renameButton.addEventListener("click", () => {
+        void runAction(ctx, async () => {
+          const petname = validateContactName(renameInput.value, true);
+          const response = await ctx.client.mutateContact(
+            "upsert",
+            contact.peer,
+            petname,
+            contact.claimedName,
+            workspaceIdempotencyKey("contact-rename"),
+            contact.endpoint || state.contactEndpoints[contact.peer] || "",
+          );
+          state.contacts = contactsFromRecords(response.contacts);
+          ctx.setNotice(i18n.t("contact-renamed", { name: petname }));
+        });
+      });
       article.append(
+        el("label", { class: "field-label", for: `contact-rename-${index}` }, [
+          i18n.t("contact-rename-label", { name: displayName }),
+        ]),
+        renameInput,
         el("div", { class: "action-row" }, [
+          renameButton,
           messageButton,
           verifyButton,
           blockButton,

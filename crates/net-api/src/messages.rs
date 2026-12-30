@@ -2301,6 +2301,9 @@ pub struct WorkspaceContact {
     /// Verified service descriptors discovered for this contact.
     #[prost(message, repeated, tag = "8")]
     pub services: Vec<WorkspaceServiceDescriptor>,
+    /// Saved mesh endpoint identifier from a pairing link, when known.
+    #[prost(string, tag = "9")]
+    pub endpoint: String,
 }
 
 /// One saved connection-profile record exposed by workspace API calls.
@@ -2394,6 +2397,9 @@ pub struct MutateContactRequest {
     /// String field.
     #[prost(string, tag = "6")]
     pub idempotency_key: String,
+    /// Optional mesh endpoint identifier from a pairing link.
+    #[prost(string, tag = "7")]
+    pub endpoint: String,
 }
 
 /// MutateContact response message.

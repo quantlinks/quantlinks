@@ -837,6 +837,7 @@ impl DaemonClient for MockClient {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        _endpoint: &str,
         _idempotency_key: &str,
     ) -> Result<net_api::MutateContactResponse, CliError> {
         self.record("MutateContact");
@@ -851,6 +852,7 @@ impl DaemonClient for MockClient {
                 blocked: action == "block",
                 created_at_ms: 1,
                 services: Vec::new(),
+                endpoint: String::new(),
             }],
         })
     }

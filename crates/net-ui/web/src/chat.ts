@@ -40,9 +40,10 @@ function canonicalPeer(state: AppState, candidate: string): string {
   const lower = trimmed.toLowerCase();
   for (const contact of state.contacts) {
     if (contact.peer === trimmed) return contact.peer;
-    const endpoint = (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase();
+    const endpoint = (state.contactEndpoints[contact.peer] || contact.endpoint).trim().toLowerCase();
     if (endpoint.length > 0 && endpoint === lower) return contact.peer;
     if (contact.peer.toLowerCase() === lower) return contact.peer;
+    if (contact.claimedName.toLowerCase() === lower) return contact.peer;
   }
   return candidate;
 }

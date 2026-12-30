@@ -647,6 +647,12 @@ impl ResourceSender {
         &self.offer
     }
 
+    /// Returns the source content bytes held for chunking.
+    #[must_use]
+    pub fn content(&self) -> &[u8] {
+        &self.content
+    }
+
     /// Builds the offer frame.
     ///
     /// # Errors

@@ -578,10 +578,11 @@ impl WebApiBackend for ShellBackend {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        endpoint: &str,
         idempotency_key: &str,
     ) -> Result<MutateContactResponse, String> {
         self.call(|client| {
-            client.mutate_contact(action, peer, petname, claimed_name, idempotency_key)
+            client.mutate_contact(action, peer, petname, claimed_name, endpoint, idempotency_key)
         })
     }
 

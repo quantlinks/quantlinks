@@ -439,6 +439,7 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
             peer,
             petname,
             claimed_name,
+            endpoint,
             idempotency_key,
         } => api
             .mutate_contact(MutateContactRequest {
@@ -448,6 +449,7 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 petname,
                 claimed_name,
                 idempotency_key,
+                endpoint,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

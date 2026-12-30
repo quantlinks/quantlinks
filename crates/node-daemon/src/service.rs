@@ -962,6 +962,7 @@ impl DaemonState {
             blocked: contact.blocked,
             created_at_ms: contact.created_at_ms,
             services,
+            endpoint: contact.endpoint,
         })
     }
 
@@ -988,13 +989,24 @@ impl DaemonState {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        endpoint: &str,
         now_ms: u64,
     ) -> Result<bool, DaemonError> {
         let mut guard = self
             .contacts
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
-        let added = guard.upsert(peer, petname, claimed_name, now_ms)?;
+        let target_peer = if guard.find(peer).is_none() {
+            guard
+                .find_by_endpoint(endpoint)
+                .map_or_else(|| peer.to_string(), |existing| existing.peer.clone())
+        } else {
+            peer.to_string()
+        };
+        let added = guard.upsert(&target_peer, petname, claimed_name, now_ms)?;
+        if !endpoint.trim().is_empty() {
+            guard.set_endpoint(&target_peer, endpoint)?;
+        }
         if let Some(dir) = &self.state_dir {
             guard.save(dir)?;
         }
@@ -4111,7 +4123,7 @@ impl ApiStateSource for DaemonState {
                         "resource runtime lock poisoned",
                     )))
                 })?;
-                resources.completed_payload(id).map(<[u8]>::to_vec)
+                resources.local_payload(id).map(<[u8]>::to_vec)
             };
             let Some(content) = resource_content else {
                 return Err(ApiError::from(DaemonError::Operation(String::from(
@@ -4365,11 +4377,12 @@ impl ApiStateSource for DaemonState {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        endpoint: &str,
     ) -> Result<net_api::MutateContactResponse, ApiError> {
         let now_ms = daemon_current_time_ms(self)?;
         let changed = match action {
             "upsert" => self
-                .upsert_contact(peer, petname, claimed_name, now_ms)
+                .upsert_contact(peer, petname, claimed_name, endpoint, now_ms)
                 .map_err(ApiError::from)?,
             "verify" => {
                 self.set_contact_verified(peer, true)

@@ -379,11 +379,11 @@ fn lan_discovery_connects_contacts_without_static_udp_peers() {
     let (beta_server, beta_ep) = bind_local(&beta, &beta_dir, "beta");
     let _alpha_contact = alpha
         .state()
-        .upsert_contact("beta", "Beta", "", 0)
+        .upsert_contact("beta", "Beta", "", "", 0)
         .expect("alpha contact");
     let _beta_contact = beta
         .state()
-        .upsert_contact("alpha", "Alpha", "", 0)
+        .upsert_contact("alpha", "Alpha", "", "", 0)
         .expect("beta contact");
 
     let body = "hello via automatic LAN discovery";

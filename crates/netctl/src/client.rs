@@ -328,6 +328,7 @@ pub trait DaemonClient {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        endpoint: &str,
         idempotency_key: &str,
     ) -> Result<MutateContactResponse, CliError>;
     /// Saves or replaces a local connection profile.
@@ -996,6 +997,7 @@ impl DaemonClient for LocalApiClient {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        endpoint: &str,
         idempotency_key: &str,
     ) -> Result<MutateContactResponse, CliError> {
         self.call(LocalCall::MutateContact {
@@ -1004,6 +1006,7 @@ impl DaemonClient for LocalApiClient {
             peer: String::from(peer),
             petname: String::from(petname),
             claimed_name: String::from(claimed_name),
+            endpoint: String::from(endpoint),
             idempotency_key: String::from(idempotency_key),
         })
     }

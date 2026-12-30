@@ -406,7 +406,7 @@
 <h3 id="messagerecord"><code>MessageRecord</code></h3>
 <p>Fields: <code>id</code>: <code>string</code>, <code>direction</code>: <code>string</code>, <code>source</code>: <code>string</code>, <code>destination</code>: <code>string</code>, <code>body</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>status</code>: <code>string</code>, <code>fragments</code>: <code>uint32</code>, <code>created_ms</code>: <code>uint64</code>, <code>expires_ms</code>: <code>uint64</code>.</p>
 <h3 id="mutatecontactrequest"><code>MutateContactRequest</code></h3>
-<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>action</code>: <code>string</code>, <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>action</code>: <code>string</code>, <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>, <code>endpoint</code>: <code>string</code>.</p>
 <h3 id="mutatecontactresponse"><code>MutateContactResponse</code></h3>
 <p>Fields: <code>changed</code>: <code>bool</code>, <code>contacts</code>: <code>repeated WorkspaceContact</code>.</p>
 <h3 id="mutateworkspaceextrasrequest"><code>MutateWorkspaceExtrasRequest</code></h3>
@@ -524,7 +524,7 @@
 <h3 id="workloadtransitionevent"><code>WorkloadTransitionEvent</code></h3>
 <p>Fields: <code>workload_id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>from_state</code>: <code>string</code>, <code>to_state</code>: <code>string</code>, <code>cause</code>: <code>string</code>.</p>
 <h3 id="workspacecontact"><code>WorkspaceContact</code></h3>
-<p>Fields: <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>note</code>: <code>string</code>, <code>verified</code>: <code>bool</code>, <code>blocked</code>: <code>bool</code>, <code>created_at_ms</code>: <code>uint64</code>, <code>services</code>: <code>repeated WorkspaceServiceDescriptor</code>.</p>
+<p>Fields: <code>peer</code>: <code>string</code>, <code>petname</code>: <code>string</code>, <code>claimed_name</code>: <code>string</code>, <code>note</code>: <code>string</code>, <code>verified</code>: <code>bool</code>, <code>blocked</code>: <code>bool</code>, <code>created_at_ms</code>: <code>uint64</code>, <code>services</code>: <code>repeated WorkspaceServiceDescriptor</code>, <code>endpoint</code>: <code>string</code>.</p>
 <h3 id="workspaceinstalledplugin"><code>WorkspaceInstalledPlugin</code></h3>
 <p>Fields: <code>plugin_id</code>: <code>string</code>, <code>status</code>: <code>string</code>.</p>
 <h3 id="workspaceprofile"><code>WorkspaceProfile</code></h3>
