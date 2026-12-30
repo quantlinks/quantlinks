@@ -667,9 +667,14 @@ function renderMessage(
   let cursor = 0;
   let match = shareRegex.exec(text);
   while (match !== null) {
-    const before = text.slice(cursor, match.index);
-    if (before.length > 0) bodyParagraph.append(document.createTextNode(before));
+    let before = text.slice(cursor, match.index);
     const fileMeta = parseFileLink(match[0]);
+    if (fileMeta) {
+      const label = `${fileMeta.name}:`;
+      if (before.endsWith(label)) before = before.slice(0, before.length - label.length);
+      else if (before.endsWith(`${label} `)) before = before.slice(0, before.length - label.length - 1);
+    }
+    if (before.length > 0) bodyParagraph.append(document.createTextNode(before));
     if (fileMeta) {
       bodyParagraph.append(renderFileLink(ctx, fileMeta));
     } else {
@@ -1052,7 +1057,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
           if (replyExcerpt.length > 0) lines.push(`> ${replyExcerpt.replace(/\n/g, "\n> ")}`, "");
           if (body.value.trim().length > 0) lines.push(body.value);
           for (const attachment of readyAttachments) {
-            lines.push(`${attachment.name}: ${attachment.shareLink}`);
+            lines.push(attachment.shareLink);
           }
           const outgoing = lines.join("\n");
           let response: SendMessageResponse;

@@ -134,6 +134,8 @@ pub struct MessagingRuntime {
     sent_fragments: BTreeMap<String, u32>,
     /// Inbound message ids for which a read receipt was already queued.
     read_receipts: BTreeSet<String>,
+    /// Equivalent identifiers for the same remote peer (endpoint, claimed name, contact id).
+    peer_aliases: BTreeMap<String, BTreeSet<String>>,
     /// Bounded E0 fragment reassembler.
     reassembler: E0Reassembler,
     /// Fragment source/destination metadata keyed by fragment metadata.
@@ -177,6 +179,7 @@ impl MessagingRuntime {
             peer_envelope_seen: BTreeMap::new(),
             sent_fragments: BTreeMap::new(),
             read_receipts: BTreeSet::new(),
+            peer_aliases: BTreeMap::new(),
             reassembler,
             pending_fragments: BTreeMap::new(),
             persist_path,
@@ -196,6 +199,40 @@ impl MessagingRuntime {
     /// destination alongside the configured display identity.
     pub fn set_local_endpoint(&mut self, endpoint: Option<String>) {
         self.local_endpoint = endpoint.map(|value| value.trim().to_ascii_lowercase());
+    }
+
+    /// Records equivalent identifiers for one remote peer so receipts addressed
+    /// by display name can update messages sent to that peer's mesh endpoint.
+    pub fn remember_peer_identifiers(&mut self, identifiers: &[&str]) {
+        let normalized: Vec<String> = identifiers
+            .iter()
+            .map(|value| value.trim().to_ascii_lowercase())
+            .filter(|value| !value.is_empty())
+            .collect();
+        if normalized.len() < 2 {
+            return;
+        }
+        let mut group = BTreeSet::new();
+        for identifier in &normalized {
+            group.insert(identifier.clone());
+            if let Some(existing) = self.peer_aliases.get(identifier) {
+                group.extend(existing.iter().cloned());
+            }
+        }
+        for identifier in &group {
+            self.peer_aliases.insert(identifier.clone(), group.clone());
+        }
+    }
+
+    fn peer_matches(&self, destination: &str, source: &str) -> bool {
+        if destination.eq_ignore_ascii_case(source) {
+            return true;
+        }
+        let destination = destination.trim().to_ascii_lowercase();
+        let source = source.trim().to_ascii_lowercase();
+        self.peer_aliases
+            .get(&destination)
+            .is_some_and(|aliases| aliases.contains(&source))
     }
 
     /// Returns whether `destination` addresses this node (display id or endpoint).
@@ -679,11 +716,21 @@ impl MessagingRuntime {
         {
             return;
         }
-        for record in &mut self.messages {
-            if record.direction != "outbound" || record.id != target || record.destination != source
-            {
+        let matching_indexes: Vec<usize> = self
+            .messages
+            .iter()
+            .enumerate()
+            .filter(|(_, record)| {
+                record.direction == "outbound"
+                    && record.id == target
+                    && self.peer_matches(&record.destination, source)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        for index in matching_indexes {
+            let Some(record) = self.messages.get_mut(index) else {
                 continue;
-            }
+            };
             if matches!(record.status.as_str(), "expired" | "failed") {
                 continue;
             }
@@ -1451,6 +1498,47 @@ mod tests {
             .find(|entry| entry.id == sent.message_id)
             .unwrap();
         assert_eq!(sent_record.status, "read");
+
+        let mut alice_ep = MessagingRuntime::open("alice", None, false).unwrap();
+        alice_ep.remember_peer_identifiers(&["4c5aa28c9c651f6e35be1ff86b158aaf", "bob"]);
+        let sent_ep = alice_ep
+            .send_message(
+                "4c5aa28c9c651f6e35be1ff86b158aaf",
+                "hello endpoint",
+                0,
+                4_000,
+                &mut None,
+            )
+            .unwrap();
+        let endpoint_frames = alice_ep
+            .transmit_messages(4_100, 16, &mut None)
+            .unwrap()
+            .frames;
+        let mut bob_ep = MessagingRuntime::open("bob", None, false).unwrap();
+        bob_ep.set_local_endpoint(Some(String::from("4c5aa28c9c651f6e35be1ff86b158aaf")));
+        assert_eq!(
+            bob_ep
+                .ingest_frames(&endpoint_frames, 4_200, &mut None)
+                .unwrap()
+                .received,
+            1
+        );
+        let receipt_frames = bob_ep
+            .transmit_messages(4_300, 16, &mut None)
+            .unwrap()
+            .frames;
+        let _applied = alice_ep
+            .ingest_frames(&receipt_frames, 4_400, &mut None)
+            .unwrap();
+        let endpoint_listing = alice_ep
+            .list_messages(4_500, &mut None, 0, Path::new("<memory>"), 0, 0, 0)
+            .unwrap();
+        let endpoint_record = endpoint_listing
+            .messages
+            .iter()
+            .find(|entry| entry.id == sent_ep.message_id)
+            .unwrap();
+        assert_eq!(endpoint_record.status, "delivered");
         // Receipt control records never surface as user messages.
         assert!(
             alice_listing

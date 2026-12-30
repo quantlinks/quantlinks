@@ -312,6 +312,21 @@ impl DaemonState {
             Some(dir) => ContactStore::open(dir)?,
             None => ContactStore::default(),
         }));
+        {
+            let contact_guard = contacts.lock().map_err(|_| {
+                DaemonError::Operation(String::from("contacts state lock poisoned"))
+            })?;
+            let mut services_guard = services.lock().map_err(|_| {
+                DaemonError::Operation(String::from("workload services lock poisoned"))
+            })?;
+            for contact in contact_guard.contacts() {
+                services_guard.remember_peer_identifiers(&[
+                    contact.peer.as_str(),
+                    contact.claimed_name.as_str(),
+                    contact.endpoint.as_str(),
+                ]);
+            }
+        }
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
         let lan_discovery = role.profile().supports(Surface::Broadband)
@@ -1009,6 +1024,15 @@ impl DaemonState {
         }
         if let Some(dir) = &self.state_dir {
             guard.save(dir)?;
+        }
+        drop(guard);
+        if let Ok(mut services) = self.services.lock() {
+            services.remember_peer_identifiers(&[
+                peer,
+                claimed_name,
+                endpoint,
+                target_peer.as_str(),
+            ]);
         }
         Ok(added)
     }
