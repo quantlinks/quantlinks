@@ -290,8 +290,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await page.locator("#messages-body-peer-file").fill("file attached");
     await page.locator("#messages-send-peer-file").click();
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Message queued. It will send when you are connected.");
-    await expect(fileSection.locator(".chat-shared-files")).toContainText("notes.txt");
-    await expect(fileSection.locator(".chat-shared-files")).toContainText("p2p://file/");
+    await expect(fileSection.locator(".chat-shared-files")).toHaveCount(0);
     await expect(page.locator("#chat-attachment-tray-peer-file")).toHaveCount(0);
     await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("notes.txt");
     await expect.poll(async () => regionText(page, ".chat-file-link")).toContain("hello shared file");
@@ -300,7 +299,8 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
       "href",
       /^data:application\/octet-stream;base64,/,
     );
-    await expect(fileSection.locator(".chat-shared-files")).toContainText("Transfer complete");
+    await page.locator('.app-nav a[data-route="files"]').click();
+    await expect(page.locator(".shared-file-row")).toContainText("notes.txt");
   });
 
   test("failed file transfer keeps the attachment retryable", async ({ page }) => {
@@ -347,8 +347,10 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     failTransfer = false;
     await page.locator("#messages-send-peer-retry").click();
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Message queued. It will send when you are connected.");
-    await expect(section.locator(".chat-shared-files")).toContainText("retry.txt");
+    await expect(section.locator(".chat-shared-files")).toHaveCount(0);
     await expect(page.locator("#chat-attachment-tray-peer-retry")).toHaveCount(0);
+    await page.locator('.app-nav a[data-route="files"]').click();
+    await expect(page.locator(".shared-file-row")).toContainText("retry.txt");
   });
 
   test("contact sharing includes a scannable QR code", async ({ page }) => {

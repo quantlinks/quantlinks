@@ -75,7 +75,8 @@ use crate::workloads::{
     WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
 };
 use crate::workspace::{
-    ContactRecord, ContactStore, ProfileRecord, ProfileStore, WorkspaceExtrasStore,
+    AttachmentRecord, ContactRecord, ContactStore, ProfileRecord, ProfileStore,
+    WorkspaceExtrasStore, read_attachment_blob, remove_attachment_blob, write_attachment_blob,
 };
 
 /// Maximum retained log lines in daemon memory.
@@ -4320,7 +4321,7 @@ impl ApiStateSource for DaemonState {
                 reason,
             },
         };
-        let (share_links, sync_folders, sync_conflicts) = {
+        let (share_links, sync_folders, sync_conflicts, attachments) = {
             let guard = self.extras.lock().map_err(|_| {
                 ApiError::from(DaemonError::Operation(String::from(
                     "workspace extras lock poisoned",
@@ -4364,7 +4365,12 @@ impl ApiStateSource for DaemonState {
                     created_at_ms: entry.created_at_ms,
                 })
                 .collect();
-            (share_links, sync_folders, sync_conflicts)
+            let attachments = guard
+                .attachments()
+                .iter()
+                .map(workspace_attachment_info)
+                .collect();
+            (share_links, sync_folders, sync_conflicts, attachments)
         };
         let installed_plugins = if self.lock().map_err(ApiError::from)?.config.plugins.enabled {
             self.with_services(|services| services.installed_plugin_health())
@@ -4392,6 +4398,7 @@ impl ApiStateSource for DaemonState {
             sync_folders,
             sync_conflicts,
             installed_plugins,
+            attachments,
         })
     }
 
@@ -4588,6 +4595,7 @@ impl ApiStateSource for DaemonState {
             )))
         })?;
         let now_ms = daemon_current_time_ms(self)?;
+        let mut content_hex = String::new();
         let changed = match action {
             "share_create" => {
                 let _id = guard
@@ -4596,6 +4604,134 @@ impl ApiStateSource for DaemonState {
                 true
             }
             "share_delete" => guard.delete_share_link(id),
+            "attachment_upload" => {
+                let dir = self.state_dir.as_ref().ok_or_else(|| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "attachment storage is unavailable",
+                    )))
+                })?;
+                let meta: serde_json::Value = serde_json::from_str(resolution).map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "attachment metadata is invalid",
+                    )))
+                })?;
+                let content = meta
+                    .get("content_hex")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let bytes = decode_hex_bytes(content).map_err(|()| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "attachment content is invalid",
+                    )))
+                })?;
+                if u64::try_from(bytes.len()).ok() != Some(expires_at_ms)
+                    || bytes.len() > crate::workspace::MAX_ATTACHMENT_BYTES
+                {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "attachment size does not match content",
+                    ))));
+                }
+                let share_link = meta
+                    .get("share_link")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let message_id = meta
+                    .get("message_id")
+                    .and_then(serde_json::Value::as_str)
+                    .unwrap_or("");
+                let attachment_id = guard
+                    .create_attachment(
+                        target,
+                        kind,
+                        label,
+                        name,
+                        expires_at_ms,
+                        message_id,
+                        share_link,
+                        now_ms,
+                    )
+                    .map_err(ApiError::from)?;
+                if let Err(error) = write_attachment_blob(dir, &attachment_id, &bytes) {
+                    let _ignored = guard.delete_attachment(&attachment_id);
+                    return Err(ApiError::from(error));
+                }
+                true
+            }
+            "attachment_read" => {
+                let dir = self.state_dir.as_ref().ok_or_else(|| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "attachment storage is unavailable",
+                    )))
+                })?;
+                if !guard
+                    .attachments()
+                    .iter()
+                    .any(|entry| entry.id == id && entry.state != "deleted")
+                {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "attachment not found",
+                    ))));
+                }
+                let bytes = read_attachment_blob(dir, id).map_err(ApiError::from)?;
+                content_hex = encode_hex_bytes(&bytes);
+                false
+            }
+            "attachment_mark_sent" => {
+                guard
+                    .mark_attachment_sent(id, resolution, conflict_policy)
+                    .map_err(ApiError::from)?;
+                true
+            }
+            "attachment_delete" => {
+                let deleted = guard.delete_attachment(id);
+                if deleted && let Some(dir) = &self.state_dir {
+                    remove_attachment_blob(dir, id).map_err(ApiError::from)?;
+                }
+                deleted
+            }
+            "attachment_delete_scope" => {
+                let removed = guard.delete_attachments_in_scope(kind);
+                if let Some(dir) = &self.state_dir {
+                    for attachment_id in &removed {
+                        remove_attachment_blob(dir, attachment_id).map_err(ApiError::from)?;
+                    }
+                }
+                !removed.is_empty()
+            }
+            "attachment_delete_many" => {
+                let ids: Vec<String> = serde_json::from_str(resolution).map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "attachment identifier list is invalid",
+                    )))
+                })?;
+                let mut any = false;
+                for attachment_id in &ids {
+                    if guard.delete_attachment(attachment_id) {
+                        any = true;
+                        if let Some(dir) = &self.state_dir {
+                            remove_attachment_blob(dir, attachment_id).map_err(ApiError::from)?;
+                        }
+                    }
+                }
+                any
+            }
+            "conversation_delete" => {
+                let message_ids: Vec<String> = serde_json::from_str(resolution).map_err(|_| {
+                    ApiError::from(DaemonError::Operation(String::from(
+                        "message identifier list is invalid",
+                    )))
+                })?;
+                let removed = guard.delete_conversation_attachments(target);
+                if let Some(dir) = &self.state_dir {
+                    for attachment_id in &removed {
+                        remove_attachment_blob(dir, attachment_id).map_err(ApiError::from)?;
+                    }
+                }
+                let deleted = self
+                    .with_services(|services| services.delete_messages(&message_ids))
+                    .map_err(ApiError::from)?;
+                deleted > 0 || !removed.is_empty()
+            }
             "sync_add" => {
                 let _created = guard
                     .add_sync_folder(name, target, conflict_policy, now_ms)
@@ -4666,11 +4802,18 @@ impl ApiStateSource for DaemonState {
                 created_at_ms: entry.created_at_ms,
             })
             .collect();
+        let attachments = guard
+            .attachments()
+            .iter()
+            .map(workspace_attachment_info)
+            .collect();
         Ok(net_api::MutateWorkspaceExtrasResponse {
             changed,
             share_links,
             sync_folders,
             sync_conflicts,
+            attachments,
+            content_hex,
         })
     }
 
@@ -6575,6 +6718,30 @@ fn parse_session_id_hex(text: &str) -> Result<[u8; 16], DaemonError> {
     bytes
         .try_into()
         .map_err(|_| DaemonError::InvalidConfig(String::from("invalid session id")))
+}
+
+fn workspace_attachment_info(entry: &AttachmentRecord) -> net_api::WorkspaceAttachment {
+    net_api::WorkspaceAttachment {
+        id: entry.id.clone(),
+        conversation: entry.conversation.clone(),
+        direction: entry.direction.clone(),
+        name: entry.name.clone(),
+        mime: entry.mime.clone(),
+        size: entry.size,
+        message_id: entry.message_id.clone(),
+        share_link: entry.share_link.clone(),
+        state: entry.state.clone(),
+        created_at_ms: entry.created_at_ms,
+    }
+}
+
+fn encode_hex_bytes(bytes: &[u8]) -> String {
+    use core::fmt::Write as _;
+    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
+    for byte in bytes {
+        let _written = write!(&mut out, "{byte:02x}");
+    }
+    out
 }
 
 /// Decodes an even-length ASCII hex string.

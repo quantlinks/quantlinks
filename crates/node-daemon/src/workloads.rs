@@ -1335,6 +1335,15 @@ impl WorkloadServices {
             .mark_messages_read(message_ids, now_ms, &mut self.dtn)
     }
 
+    /// Deletes locally stored messages by id.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage or persistence errors.
+    pub fn delete_messages(&mut self, message_ids: &[String]) -> Result<u32, DaemonError> {
+        self.messaging.delete_messages(message_ids)
+    }
+
     /// Drains due outbound/relay messages into transport frames.
     ///
     /// # Errors

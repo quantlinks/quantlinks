@@ -5,6 +5,7 @@ import { accessPanels } from "./access";
 import { applyDesiredConfig } from "./configActions";
 import { runConnectionCheck } from "./health";
 import { renderChat, selectConversation } from "./chat";
+import { renderSharedFiles } from "./files";
 import { renderDashboard } from "./dashboard";
 import { presetCapabilityToml, routingCapabilitiesForPreset } from "./onboarding";
 import { renderQrSvg } from "./qr";
@@ -91,6 +92,7 @@ export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; 
     anchor: "delegation",
   },
   { route: "messages", navKey: "nav-messages", titleKey: "messages-title", anchor: "messages" },
+  { route: "files", navKey: "nav-files", titleKey: "files-title", anchor: "messages" },
   { route: "workloads", navKey: "nav-workloads", titleKey: "workloads-title", anchor: "workloads" },
   { route: "transfers", navKey: "nav-transfers", titleKey: "transfers-title", anchor: "workloads" },
   { route: "sites", navKey: "nav-sites", titleKey: "sites-title", anchor: "workloads" },
@@ -269,6 +271,8 @@ export function renderSurface(
       return renderConnect(ctx);
     case "messages":
       return renderMessagesSurface(ctx);
+    case "files":
+      return renderSharedFiles(ctx);
     case "peers-requests":
       return renderPeersRequests(ctx);
     case "workloads":

@@ -545,6 +545,19 @@ export interface WorkspaceShareLinkRecord {
   expires_at_ms: number;
 }
 
+export interface WorkspaceAttachmentRecord {
+  id: string;
+  conversation: string;
+  direction: string;
+  name: string;
+  mime: string;
+  size: number;
+  message_id: string;
+  share_link: string;
+  state: string;
+  created_at_ms: number;
+}
+
 export interface WorkspaceSyncFolderRecord {
   id: string;
   name: string;
@@ -593,6 +606,7 @@ export interface GetWorkspaceResponse {
   sync_folders: WorkspaceSyncFolderRecord[];
   sync_conflicts: WorkspaceSyncConflictRecord[];
   installed_plugins: WorkspaceInstalledPluginRecord[];
+  attachments: WorkspaceAttachmentRecord[];
 }
 
 export interface MutateWorkspaceExtrasRequest {
@@ -613,6 +627,8 @@ export interface MutateWorkspaceExtrasResponse {
   share_links: WorkspaceShareLinkRecord[];
   sync_folders: WorkspaceSyncFolderRecord[];
   sync_conflicts: WorkspaceSyncConflictRecord[];
+  attachments: WorkspaceAttachmentRecord[];
+  content_hex: string;
 }
 
 export interface MutateContactResponse {

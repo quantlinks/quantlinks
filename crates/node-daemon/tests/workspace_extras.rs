@@ -430,3 +430,69 @@ fn workspace_mutations_replay_idempotently_and_use_daemon_clock() {
     drop(daemon);
     drop(std::fs::remove_dir_all(dir));
 }
+
+#[test]
+fn attachments_upload_read_persist_and_delete() {
+    let dir = temp_dir();
+    let daemon = start(&dir);
+    let mut upload = request(
+        &daemon,
+        "attachment_upload",
+        "",
+        "outbound",
+        "peer-key",
+        "note.txt",
+        "text/plain",
+        "",
+        r#"{"content_hex":"616263","message_id":"","share_link":""}"#,
+        "attachment-up",
+    );
+    upload.expires_at_ms = 3;
+    let created = daemon.api().mutate_workspace_extras(upload).unwrap();
+    let id = created.attachments[0].id.clone();
+    assert_eq!(created.attachments[0].state, "queued");
+    let read = daemon
+        .api()
+        .mutate_workspace_extras(request(
+            &daemon,
+            "attachment_read",
+            &id,
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "attachment-read",
+        ))
+        .unwrap();
+    assert_eq!(read.content_hex, "616263");
+    drop(daemon);
+    let restarted = start(&dir);
+    let workspace = restarted
+        .api()
+        .get_workspace(GetWorkspaceRequest {
+            session_chain: restarted.credentials().read_only_chain.clone(),
+        })
+        .unwrap();
+    assert_eq!(workspace.attachments[0].id, id);
+    assert_eq!(workspace.attachments[0].state, "queued");
+    let deleted = restarted
+        .api()
+        .mutate_workspace_extras(request(
+            &restarted,
+            "attachment_delete",
+            &id,
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "attachment-delete",
+        ))
+        .unwrap();
+    assert_eq!(deleted.attachments[0].state, "deleted");
+    drop(restarted);
+    drop(std::fs::remove_dir_all(dir));
+}

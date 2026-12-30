@@ -3718,3 +3718,19 @@ a.inline-link:hover {
 .access-panel [hidden] {
   display: none;
 }
+
+.version-control { position: relative; }
+.version-control > summary { list-style: none; cursor: pointer; }
+.version-control > summary::-webkit-details-marker { display: none; }
+.version-badge { display: inline-flex; align-items: center; padding: 0.2rem 0.5rem; border: 1px solid var(--border, #cbd5e1); border-radius: 999px; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.version-update-dot { color: #b45309; margin-left: 0.25rem; }
+.version-panel { position: absolute; right: 0; z-index: 20; width: min(22rem, 90vw); padding: 0.75rem; margin-top: 0.35rem; background: var(--surface, #fff); border: 1px solid var(--border, #cbd5e1); border-radius: 0.5rem; box-shadow: 0 8px 24px rgb(0 0 0 / 0.15); }
+.version-panel input { width: 100%; box-sizing: border-box; margin-bottom: 0.5rem; }
+.version-status.available { color: #b45309; font-weight: 600; }
+.version-status.error { color: #b91c1c; }
+.shared-files-view { display: grid; gap: 0.75rem; }
+.shared-file-list { display: grid; gap: 0.5rem; }
+.shared-file-row { display: grid; grid-template-columns: auto 1fr auto; gap: 0.75rem; align-items: center; padding: 0.75rem; border: 1px solid var(--border, #cbd5e1); border-radius: 0.5rem; }
+.shared-file-info { display: grid; gap: 0.25rem; min-width: 0; overflow-wrap: anywhere; }
+.shared-files-tab.active { background: var(--accent, #2563eb); color: #fff; border-color: transparent; }
+.chat-file-deleted { display: inline-block; padding: 0.25rem 0.5rem; border: 1px dashed var(--border, #cbd5e1); border-radius: 0.375rem; font-style: italic; }

@@ -936,6 +936,7 @@ message GetWorkspaceResponse {
   repeated WorkspaceSyncFolder sync_folders = 5;
   repeated WorkspaceSyncConflict sync_conflicts = 6;
   repeated WorkspaceInstalledPlugin installed_plugins = 7;
+  repeated WorkspaceAttachment attachments = 8;
 }
 
 
@@ -999,6 +1000,19 @@ message WorkspaceShareLink {
   uint64 expires_at_ms = 6;
 }
 
+message WorkspaceAttachment {
+  string id = 1;
+  string conversation = 2;
+  string direction = 3;
+  string name = 4;
+  string mime = 5;
+  uint64 size = 6;
+  string message_id = 7;
+  string share_link = 8;
+  string state = 9;
+  uint64 created_at_ms = 10;
+}
+
 message WorkspaceSyncFolder {
   string id = 1;
   string name = 2;
@@ -1038,6 +1052,8 @@ message MutateWorkspaceExtrasResponse {
   repeated WorkspaceShareLink share_links = 2;
   repeated WorkspaceSyncFolder sync_folders = 3;
   repeated WorkspaceSyncConflict sync_conflicts = 4;
+  repeated WorkspaceAttachment attachments = 5;
+  string content_hex = 6;
 }
 
 message DnsPolicyStatus {

@@ -2373,6 +2373,9 @@ pub struct GetWorkspaceResponse {
     /// Installed plugin status rows.
     #[prost(message, repeated, tag = "7")]
     pub installed_plugins: Vec<WorkspaceInstalledPlugin>,
+    /// Saved attachment metadata (including deletion tombstones).
+    #[prost(message, repeated, tag = "8")]
+    pub attachments: Vec<WorkspaceAttachment>,
 }
 
 /// MutateContact request message.
@@ -2528,6 +2531,42 @@ pub struct WorkspaceShareLink {
     pub expires_at_ms: u64,
 }
 
+/// Durable saved attachment metadata.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkspaceAttachment {
+    /// Stable attachment identifier.
+    #[prost(string, tag = "1")]
+    pub id: String,
+    /// Stable conversation peer key.
+    #[prost(string, tag = "2")]
+    pub conversation: String,
+    /// `outbound` or `received`.
+    #[prost(string, tag = "3")]
+    pub direction: String,
+    /// Original file name.
+    #[prost(string, tag = "4")]
+    pub name: String,
+    /// MIME type.
+    #[prost(string, tag = "5")]
+    pub mime: String,
+    /// Content length in bytes.
+    #[prost(uint64, tag = "6")]
+    pub size: u64,
+    /// Associated message identifier, when sent.
+    #[prost(string, tag = "7")]
+    pub message_id: String,
+    /// Share link carried in the message.
+    #[prost(string, tag = "8")]
+    pub share_link: String,
+    /// `queued`, `sent`, `received`, or `deleted`.
+    #[prost(string, tag = "9")]
+    pub state: String,
+    /// Creation timestamp in milliseconds.
+    #[prost(uint64, tag = "10")]
+    pub created_at_ms: u64,
+}
+
 /// Locally stored sync-folder metadata.
 #[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
 #[serde(default)]
@@ -2637,6 +2676,12 @@ pub struct MutateWorkspaceExtrasResponse {
     /// Updated sync conflicts.
     #[prost(message, repeated, tag = "4")]
     pub sync_conflicts: Vec<WorkspaceSyncConflict>,
+    /// Updated saved attachment metadata.
+    #[prost(message, repeated, tag = "5")]
+    pub attachments: Vec<WorkspaceAttachment>,
+    /// Hex-encoded attachment bytes for read operations.
+    #[prost(string, tag = "6")]
+    pub content_hex: String,
 }
 
 /// Local DNS stub/forwarder and blocklist status.

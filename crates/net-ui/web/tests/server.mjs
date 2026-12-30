@@ -447,6 +447,8 @@ function workspaceFor(req) {
       sync_folders: [],
       sync_conflicts: [],
       installed_plugins: [],
+      attachments: [],
+      attachment_blobs: new Map(),
       dns_blocklist_text: "",
       dns_allowlist_text: "",
       diagnostics_calls: 0,
@@ -503,6 +505,7 @@ function cloneWorkspace(workspace) {
     sync_folders: structuredClone(workspace.sync_folders),
     sync_conflicts: structuredClone(workspace.sync_conflicts),
     installed_plugins: structuredClone(workspace.installed_plugins),
+    attachments: structuredClone(workspace.attachments),
   };
 }
 
@@ -852,6 +855,79 @@ function handleApi(req, res) {
           if (!resolution) throw new Error("conflict resolution is required");
           conflict.resolved = true;
           conflict.resolution = resolution;
+        } else if (action === "attachment_upload") {
+          let meta;
+          try {
+            meta = JSON.parse(String(params.resolution ?? "{}"));
+          } catch {
+            throw new Error("attachment metadata is invalid");
+          }
+          const content = String(meta.content_hex ?? "");
+          const size = Number(params.expires_at_ms ?? 0);
+          if (!/^[0-9a-f]*$/i.test(content) || content.length !== size * 2) {
+            throw new Error("attachment size does not match content");
+          }
+          workspace.next_id += 1;
+          const attachmentId = `attachment-${workspace.next_id}`;
+          workspace.attachments.push({
+            id: attachmentId,
+            conversation: String(params.target ?? ""),
+            direction: String(params.kind ?? "outbound"),
+            name: String(params.label ?? "file"),
+            mime: String(params.name ?? "application/octet-stream"),
+            size,
+            message_id: String(meta.message_id ?? ""),
+            share_link: String(meta.share_link ?? ""),
+            state: String(params.kind ?? "outbound") === "received" ? "received" : "queued",
+            created_at_ms: Date.now(),
+          });
+          workspace.attachment_blobs.set(attachmentId, content);
+        } else if (action === "attachment_read") {
+          const content = workspace.attachment_blobs.get(id);
+          if (content === undefined || !workspace.attachments.some((entry) => entry.id === id && entry.state !== "deleted")) {
+            throw new Error("attachment not found");
+          }
+          result = { changed: false, content_hex: content };
+          break;
+        } else if (action === "attachment_mark_sent") {
+          const attachment = workspace.attachments.find((entry) => entry.id === id && entry.state !== "deleted");
+          if (!attachment) throw new Error("attachment not found");
+          attachment.message_id = String(params.resolution ?? "");
+          attachment.share_link = String(params.conflict_policy ?? "");
+          attachment.state = "sent";
+        } else if (action === "attachment_delete") {
+          const attachment = workspace.attachments.find((entry) => entry.id === id);
+          changed = Boolean(attachment && attachment.state !== "deleted");
+          if (attachment) attachment.state = "deleted";
+          workspace.attachment_blobs.delete(id);
+        } else if (action === "attachment_delete_many") {
+          const ids = JSON.parse(String(params.resolution ?? "[]"));
+          changed = false;
+          for (const attachmentId of ids) {
+            const attachment = workspace.attachments.find((entry) => entry.id === attachmentId);
+            if (attachment && attachment.state !== "deleted") {
+              attachment.state = "deleted";
+              workspace.attachment_blobs.delete(attachmentId);
+              changed = true;
+            }
+          }
+        } else if (action === "attachment_delete_scope") {
+          const direction = String(params.kind ?? "");
+          let removed = 0;
+          for (const attachment of workspace.attachments) {
+            if (attachment.direction === direction && attachment.state !== "deleted") {
+              attachment.state = "deleted";
+              workspace.attachment_blobs.delete(attachment.id);
+              removed += 1;
+            }
+          }
+          changed = removed > 0;
+        } else if (action === "conversation_delete") {
+          const conversation = String(params.target ?? "");
+          const messageIds = new Set(JSON.parse(String(params.resolution ?? "[]")));
+          workspace.messages = workspace.messages.filter((entry) => !messageIds.has(entry.id));
+          workspace.attachments = workspace.attachments.filter((entry) => entry.conversation !== conversation);
+          changed = true;
         } else {
           throw new Error("unsupported workspace extras action");
         }
@@ -860,6 +936,8 @@ function handleApi(req, res) {
           share_links: structuredClone(workspace.share_links),
           sync_folders: structuredClone(workspace.sync_folders),
           sync_conflicts: structuredClone(workspace.sync_conflicts),
+          attachments: structuredClone(workspace.attachments),
+          content_hex: "",
         };
         break;
       }
