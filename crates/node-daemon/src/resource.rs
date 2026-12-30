@@ -168,6 +168,12 @@ impl ResourceRuntime {
             }
             runtime.outgoing.insert(id, transfer);
         }
+        for persisted in stored.completed.into_iter().take(MAX_COMPLETED_PAYLOADS) {
+            let Ok(content) = decode_hex(&persisted.content_hex) else {
+                continue;
+            };
+            runtime.store_completed_payload(persisted.id, content);
+        }
         Ok(runtime)
     }
 
@@ -669,10 +675,23 @@ impl ResourceRuntime {
                 }
             })
             .collect();
+        let completed = self
+            .completed_payload_order
+            .iter()
+            .filter_map(|id| {
+                self.completed_payloads
+                    .get(id)
+                    .map(|content| PersistedCompleted {
+                        id: id.clone(),
+                        content_hex: encode_hex(content),
+                    })
+            })
+            .collect();
         let stored = PersistedState {
             version: RESOURCE_STATE_VERSION,
             incoming,
             outgoing,
+            completed,
         };
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
@@ -803,6 +822,14 @@ struct PersistedState {
     incoming: Vec<PersistedIncoming>,
     #[serde(default)]
     outgoing: Vec<PersistedOutgoing>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    completed: Vec<PersistedCompleted>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct PersistedCompleted {
+    id: String,
+    content_hex: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1064,6 +1091,28 @@ mod tests {
         let offer = reopened.drain_outbound();
         assert_eq!(offer.len(), 1);
         assert_eq!(offer[0].destination, remote);
+        let _removed = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn completed_payload_survives_reopen_for_preview() {
+        static NEXT_DIR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+        let sequence = NEXT_DIR.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-resource-complete-{}-{sequence}",
+            std::process::id()
+        ));
+        let remote = EndpointId::from_bytes([2; 16]);
+        let content = vec![7_u8; 300];
+        let mut sender = ResourceRuntime::open(Some(&dir)).unwrap();
+        let id = sender.start_outgoing(remote, content.clone()).unwrap();
+        sender.store_completed_payload(id.clone(), content.clone());
+        sender.outgoing.remove(&id);
+        sender.persist().unwrap();
+        drop(sender);
+
+        let reopened = ResourceRuntime::open(Some(&dir)).unwrap();
+        assert_eq!(reopened.local_payload(&id).unwrap(), content.as_slice());
         let _removed = fs::remove_dir_all(&dir);
     }
 }

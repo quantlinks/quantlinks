@@ -1860,6 +1860,40 @@ a.inline-link:hover {
   font-weight: 600;
 }
 
+.chat-file-link {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.45rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  max-inline-size: min(100%, 28rem);
+}
+
+.chat-file-link-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+}
+
+.chat-file-link-name {
+  overflow-wrap: anywhere;
+}
+
+.chat-file-link-mime {
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+}
+
+.chat-file-download {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+}
+
 @media (min-width: 761px) {
   .chat-details-disclosure > summary {
     cursor: default;

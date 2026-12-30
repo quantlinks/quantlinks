@@ -1260,6 +1260,11 @@ impl WorkloadServices {
         self.messaging.set_local_endpoint(endpoint);
     }
 
+    /// Records equivalent identifiers for one remote messaging peer.
+    pub fn remember_peer_identifiers(&mut self, identifiers: &[&str]) {
+        self.messaging.remember_peer_identifiers(identifiers);
+    }
+
     /// Returns the active local messaging identity for LAN discovery.
     #[must_use]
     pub fn messaging_local_id(&self) -> String {

@@ -919,6 +919,13 @@ fn transport_worker(
                                                 .lock()
                                                 .unwrap_or_else(|poison| poison.into_inner())
                                                 .observe_claimed_name(&endpoint_hex, &frame.source);
+                                            let mut guard = services
+                                                .lock()
+                                                .unwrap_or_else(|poison| poison.into_inner());
+                                            guard.remember_peer_identifiers(&[
+                                                endpoint_hex.as_str(),
+                                                frame.source.as_str(),
+                                            ]);
                                         }
                                         inbound_frames.push(frame);
                                     }
