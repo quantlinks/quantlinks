@@ -1,73 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from "@playwright/test";
-import { openAllPageSections, openApp, openSection } from "./helpers";
-
-const STORAGE_KEY = "quantlinks.ui.workflows.v1";
-
-function seedWorkflow() {
-  return {
-    version: 1,
-    notifications: [],
-    vpnNetworks: [
-      {
-        id: "vpn-owned",
-        name: "Owned network",
-        owner: "self",
-        members: [
-          { peer: "self", role: "owner", connect: false, state: "active" },
-          { peer: "peer-admin", role: "admin", connect: false, state: "active" },
-          { peer: "peer-member", role: "member", connect: true, state: "active" },
-        ],
-        routes: [],
-        gateways: [],
-        exitNode: "",
-        epoch: 1,
-        serviceRunning: false,
-        localConnected: false,
-        ownershipTransferTo: "",
-        createdAtMs: 1,
-      },
-      {
-        id: "vpn-administered",
-        name: "Administered network",
-        owner: "peer-owner",
-        members: [
-          { peer: "peer-owner", role: "owner", connect: true, state: "active" },
-          { peer: "self", role: "admin", connect: false, state: "active" },
-          { peer: "peer-member", role: "member", connect: false, state: "active" },
-        ],
-        routes: [],
-        gateways: [],
-        exitNode: "",
-        epoch: 1,
-        serviceRunning: false,
-        localConnected: false,
-        ownershipTransferTo: "",
-        createdAtMs: 2,
-      },
-    ],
-    vpnInvites: [],
-    mediaSessions: [
-      {
-        id: "media-incoming",
-        peer: "self",
-        from: "peer-member",
-        to: "self",
-        modes: ["ptt", "live-video"],
-        state: "pending",
-        createdAtMs: 1,
-        startedAtMs: 0,
-        endedAtMs: 0,
-      },
-    ],
-    siteVisibility: [],
-    siteAudience: {},
-    transferDecisions: {},
-    autoAcceptPeers: [],
-    blockedPeers: [],
-  };
-}
+import { E2E_TOKEN, openAllPageSections, openApp, openSection } from "./helpers";
 
 test.describe("incoming workflows", () => {
   test("incoming transfers notify, route to the transfers page, and can be cancelled", async ({ page }) => {
@@ -84,11 +18,42 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#notice-region")).toContainText("Transfer cancelled");
   });
 
+
+  test("platform gate reasons are shown for VPN and media", async ({ page }) => {
+    await openApp(page, { route: "network" });
+    await page.evaluate(async (token) => {
+      const response = await fetch("/api/workflow_call", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          operation: "_test_seed",
+          args: {
+            state: {
+              gates: {
+                vpn: { open: false, reason: "VPN tunnels need packaged verification." },
+                media: { open: false, reason: "Media capture needs packaged verification." },
+              },
+            },
+          },
+        }),
+      });
+      if (!response.ok) throw new Error("seed failed");
+    }, E2E_TOKEN);
+    await page.reload();
+    await openSection(page, "network-vpn-groups");
+    await expect(page.locator("#vpn-platform-gate")).toContainText("VPN tunnels need packaged verification.");
+    await page.evaluate(() => {
+      window.location.hash = "#/media";
+    });
+    await openSection(page, "workloads-media");
+    await expect(page.locator("#media-sessions-console")).toBeVisible();
+    await expect(page.locator("#media-platform-gate")).toContainText("Media capture needs packaged verification.");
+  });
+
   test("VPN owners and administrators grant access explicitly and cannot exceed their authority", async ({ page }) => {
-    await page.addInitScript(
-      ([key, value]) => window.localStorage.setItem(key, value),
-      [STORAGE_KEY, JSON.stringify(seedWorkflow())] as const,
-    );
     await openApp(page, { route: "network" });
     await openSection(page, "network-vpn-groups");
 
@@ -118,9 +83,9 @@ test.describe("incoming workflows", () => {
     await page.locator("#vpn-network-name").fill("Persistent mesh");
     const persisted = page.waitForResponse(
       (response) =>
-        response.url().includes("/api/mutate_workspace_extras") &&
+        response.url().includes("/api/workflow_call") &&
         response.ok() &&
-        response.request().postData()?.includes("workflow_save") === true,
+        response.request().postData()?.includes("vpn.create") === true,
     );
     await page.locator("#vpn-network-create").click();
     await expect(page.locator("#vpn-network-list")).toContainText("Persistent mesh");
@@ -131,10 +96,6 @@ test.describe("incoming workflows", () => {
   });
 
   test("media requests show all modes and can be accepted, started, and stopped", async ({ page }) => {
-    await page.addInitScript(
-      ([key, value]) => window.localStorage.setItem(key, value),
-      [STORAGE_KEY, JSON.stringify(seedWorkflow())] as const,
-    );
     await openApp(page, { route: "media" });
     const options = await page.locator("#media-session-mode option").allTextContents();
     expect(options).toEqual(["Voice note", "Video note", "Push-to-talk", "One-way live video"]);
@@ -242,6 +203,9 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#site-preview-frame")).toHaveAttribute("sandbox", "allow-scripts");
     const sandbox = await page.locator("#site-preview-frame").getAttribute("sandbox");
     expect(sandbox).not.toContain("allow-same-origin");
-    await expect(page.locator("#site-preview-frame")).toHaveAttribute("srcdoc", "hello");
+    await expect(page.locator("#site-preview-frame")).toHaveAttribute(
+      "src",
+      "http://abc123.preview.localhost:51234/",
+    );
   });
 });

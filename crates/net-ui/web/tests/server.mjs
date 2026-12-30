@@ -464,6 +464,7 @@ function workspaceFor(req) {
         expires_at_ms: 0,
         digest_hex: "",
       },
+      telemetryPassphrase: "",
       shutdown: false,
       delegations: structuredClone(delegationFixtures),
       resources: new Map(),
@@ -522,6 +523,600 @@ function authorized(req) {
   return null;
 }
 
+function defaultWorkflowState() {
+  return {
+    me: "self",
+    requests: [],
+    vpn: {
+      networks: [
+        {
+          id: "vpn-owned",
+          network: "vpn-owned",
+          name: "Owned network",
+          owner: "self",
+          members: [
+            { peer: "self", role: "owner", granted: false, state: "active" },
+            { peer: "peer-admin", role: "admin", granted: false, state: "active" },
+            { peer: "peer-member", role: "member", granted: true, state: "active" },
+          ],
+          routes: [],
+          gateways: [],
+          exit_node: "",
+          epoch: 1,
+          service_running: false,
+          connected: false,
+          transfer: null,
+          created_ms: 1,
+          accepted_policy: true,
+          may_connect: false,
+          invites: [],
+        },
+        {
+          id: "vpn-administered",
+          network: "vpn-administered",
+          name: "Administered network",
+          owner: "peer-owner",
+          members: [
+            { peer: "peer-owner", role: "owner", granted: true, state: "active" },
+            { peer: "self", role: "admin", granted: false, state: "active" },
+            { peer: "peer-member", role: "member", granted: false, state: "active" },
+          ],
+          routes: [],
+          gateways: [],
+          exit_node: "",
+          epoch: 1,
+          service_running: false,
+          connected: false,
+          transfer: null,
+          created_ms: 2,
+          accepted_policy: true,
+          may_connect: false,
+          invites: [],
+        },
+      ],
+    },
+    media: {
+      sessions: [
+        {
+          id: "media-incoming",
+          peer: "peer-member",
+          from: "peer-member",
+          to: "self",
+          media_direction: "incoming",
+          modes: ["ptt", "live-video"],
+          mode: "ptt",
+          state: "pending",
+          created_ms: 1,
+          started_ms: 0,
+          ended_ms: 0,
+          reason: "",
+          preview: null,
+          ptt_state: "idle",
+        },
+      ],
+    },
+    sites: [],
+    transfers: [
+      {
+        id: "res-001",
+        resource_id: "res-001",
+        direction: "incoming",
+        peer: "peer-member",
+        state: "pending",
+        name: "photo.jpg",
+        mime: "image/jpeg",
+        purpose: "file",
+        size: 262144,
+        bytes_transferred: 0,
+        attachment_id: null,
+        request_id: null,
+        can_accept: true,
+        can_cancel: false,
+        reason: null,
+      },
+    ],
+    policy: { blocked: [], auto_accept: [] },
+    gates: {
+      vpn: { open: true, platform: "test", reason: "", development: true },
+      media: { open: true, platform: "test", reason: "", development: true },
+    },
+    next_vpn: 1,
+    next_request: 1,
+    next_media: 1,
+  };
+}
+
+function workflowStateFor(workspace) {
+  if (!workspace.workflow) workspace.workflow = defaultWorkflowState();
+  return workspace.workflow;
+}
+
+function handleWorkflowCall(workspace, operation, args, _payloadHex) {
+  const wf = workflowStateFor(workspace);
+  const me = wf.me;
+  const findNetwork = (id) => wf.vpn.networks.find((n) => n.id === id || n.network === id);
+  const findTransfer = (id) => wf.transfers.find((t) => t.id === id || t.resource_id === id);
+  switch (operation) {
+    case "system.snapshot":
+      return { endpoint: me, vpn: { me }, media: {}, sites: {}, shares: {}, gates: structuredClone(wf.gates ?? {}) };
+    case "requests.list":
+      return {
+        requests: structuredClone(wf.requests.filter((r) => !r.dismissed)),
+        unread: wf.requests.filter((r) => !r.read && !r.dismissed).length,
+      };
+    case "requests.accept":
+    case "requests.decline": {
+      const request = wf.requests.find((r) => r.id === String(args.id ?? ""));
+      if (!request) throw new Error("request not found");
+      const accept = operation === "requests.accept";
+      request.state = accept ? "accepted" : "declined";
+      request.read = true;
+      if (request.feature === "vpn" && request.kind === "vpn_invite" && accept) {
+        const network = findNetwork(String(request.detail.network ?? request.target));
+        if (network && !network.members.some((m) => m.peer === me)) {
+          network.members.push({ peer: me, role: "member", granted: request.detail.grant === true, state: "active" });
+        }
+      }
+      if (request.feature === "transfers") {
+        const transfer = findTransfer(request.target);
+        if (transfer) transfer.state = accept ? "accepted" : "declined";
+      }
+      return structuredClone(request);
+    }
+    case "requests.mark_read": {
+      const id = String(args.id ?? "");
+      for (const request of wf.requests) {
+        if (!id || request.id === id) request.read = true;
+      }
+      return { requests: structuredClone(wf.requests), unread: 0 };
+    }
+    case "requests.dismiss": {
+      const request = wf.requests.find((r) => r.id === String(args.id ?? ""));
+      if (request) request.dismissed = true;
+      return { requests: structuredClone(wf.requests), unread: 0 };
+    }
+    case "requests.clear": {
+      for (const request of wf.requests) {
+        if (request.state !== "pending") request.dismissed = true;
+      }
+      return { requests: structuredClone(wf.requests), unread: 0 };
+    }
+    case "policy.list":
+      return { blocked: structuredClone(wf.policy.blocked), auto_accept: structuredClone(wf.policy.auto_accept) };
+    case "policy.block": {
+      const peer = String(args.peer ?? "");
+      if (!wf.policy.blocked.some((entry) => entry.peer === peer)) {
+        wf.policy.blocked.push({ peer, authenticated: true, since_ms: Date.now(), name: null });
+      }
+      return { blocked: structuredClone(wf.policy.blocked), auto_accept: structuredClone(wf.policy.auto_accept) };
+    }
+    case "policy.unblock": {
+      const peer = String(args.peer ?? "");
+      wf.policy.blocked = wf.policy.blocked.filter((entry) => entry.peer !== peer);
+      return { blocked: structuredClone(wf.policy.blocked), auto_accept: structuredClone(wf.policy.auto_accept) };
+    }
+    case "policy.auto_accept": {
+      const peer = String(args.peer ?? "");
+      const enabled = args.enabled === true;
+      wf.policy.auto_accept = (Array.isArray(wf.policy.auto_accept) ? wf.policy.auto_accept : []).filter((p) => p !== peer);
+      if (enabled) wf.policy.auto_accept.push(peer);
+      return { blocked: structuredClone(wf.policy.blocked), auto_accept: structuredClone(wf.policy.auto_accept) };
+    }
+    case "vpn.list":
+      return { networks: structuredClone(wf.vpn.networks) };
+    case "vpn.status":
+      return {
+        state: "unavailable",
+        reason: "VPN tunnels have not been verified on packaged builds yet.",
+        capabilities: { groups: false, split_tunnel: false, full_tunnel: false, kill_switch: false, exit_node: false },
+      };
+    case "vpn.create": {
+      const name = String(args.name ?? "").trim();
+      if (!name) throw new Error("vpn name is required");
+      const id = `vpn-${wf.next_vpn++}`;
+      const network = {
+        id,
+        network: id,
+        name,
+        owner: me,
+        members: [{ peer: me, role: "owner", granted: false, state: "active" }],
+        routes: [],
+        gateways: [],
+        exit_node: "",
+        epoch: 1,
+        service_running: args.service_running === true,
+        connected: false,
+        transfer: null,
+        created_ms: Date.now(),
+        accepted_policy: true,
+        may_connect: false,
+        invites: [],
+      };
+      wf.vpn.networks.unshift(network);
+      if (typeof args.peer === "string" && args.peer.length > 0) {
+        network.invites.push({
+          id: `invite-${wf.next_vpn++}`,
+          peer: args.peer,
+          grant: args.grant === true,
+          expires_ms: Date.now() + 86400000,
+          state: "pending",
+        });
+      }
+      return structuredClone(network);
+    }
+    case "vpn.invite": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      const invite = {
+        id: `invite-${wf.next_vpn++}`,
+        peer: String(args.peer ?? ""),
+        grant: args.grant === true,
+        expires_ms: Date.now() + 86400000,
+        state: "pending",
+      };
+      network.invites.push(invite);
+      return structuredClone(invite);
+    }
+    case "vpn.cancel_invite": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (network) network.invites = network.invites.filter((i) => i.id !== String(args.invite ?? ""));
+      return { cancelled: true };
+    }
+    case "vpn.set_service": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      network.service_running = args.running === true;
+      if (!network.service_running) network.connected = false;
+      return structuredClone(network);
+    }
+    case "vpn.set_grant": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      const member = network.members.find((m) => m.peer === String(args.peer ?? ""));
+      if (!member) throw new Error("member not found");
+      member.granted = args.granted === true;
+      if (!member.granted) {
+        network.epoch += 1;
+        if (member.peer === me) network.connected = false;
+      }
+      return structuredClone(network);
+    }
+    case "vpn.set_admin": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      const member = network.members.find((m) => m.peer === String(args.peer ?? ""));
+      if (!member) throw new Error("member not found");
+      member.role = args.admin === true ? "admin" : "member";
+      return structuredClone(network);
+    }
+    case "vpn.remove_member": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      network.members = network.members.filter((m) => m.peer !== String(args.peer ?? ""));
+      network.epoch += 1;
+      return structuredClone(network);
+    }
+    case "vpn.connect": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      const member = network.members.find((m) => m.peer === me);
+      if (!member || !member.granted || !network.service_running) throw new Error("vpn-connect-not-granted");
+      network.connected = true;
+      return structuredClone(network);
+    }
+    case "vpn.disconnect": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (network) network.connected = false;
+      return structuredClone(network ?? {});
+    }
+    case "vpn.propose_transfer": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      network.transfer = { successor: String(args.successor ?? ""), proposal: `proposal-${Date.now()}` };
+      return structuredClone(network);
+    }
+    case "vpn.accept_transfer": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      const successor = network.transfer?.successor;
+      if (successor) {
+        const previous = network.members.find((m) => m.peer === network.owner);
+        if (previous) previous.role = "member";
+        const next = network.members.find((m) => m.peer === successor);
+        if (next) next.role = "owner";
+        network.owner = successor;
+      }
+      network.transfer = null;
+      return structuredClone(network);
+    }
+    case "vpn.close_transfer": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (network) network.transfer = null;
+      return structuredClone(network ?? {});
+    }
+    case "vpn.accept_policy": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (network) network.accepted_policy = true;
+      return structuredClone(network ?? {});
+    }
+    case "vpn.delete": {
+      const id = String(args.network ?? "");
+      wf.vpn.networks = wf.vpn.networks.filter((n) => n.id !== id);
+      return { deleted: true, network: id };
+    }
+    case "vpn.leave": {
+      const id = String(args.network ?? "");
+      wf.vpn.networks = wf.vpn.networks.filter((n) => n.id !== id);
+      return { left: true, network: id };
+    }
+    case "media.list":
+      return { sessions: structuredClone(wf.media.sessions), active: false };
+    case "media.get": {
+      const session = wf.media.sessions.find((s) => s.id === String(args.session ?? ""));
+      if (!session) throw new Error("media session not found");
+      return structuredClone(session);
+    }
+    case "media.request": {
+      const id = `media-${wf.next_media++}`;
+      const session = {
+        id,
+        peer: String(args.peer ?? ""),
+        from: me,
+        to: String(args.peer ?? ""),
+        media_direction: "outgoing",
+        modes: Array.isArray(args.modes) ? args.modes.map(String) : [String(args.mode ?? "voice-note")],
+        mode: Array.isArray(args.modes) ? String(args.modes[0] ?? "voice-note") : String(args.mode ?? "voice-note"),
+        state: "pending",
+        created_ms: Date.now(),
+        started_ms: 0,
+        ended_ms: 0,
+        reason: "",
+        preview: null,
+        ptt_state: "idle",
+      };
+      wf.media.sessions.unshift(session);
+      return structuredClone(session);
+    }
+    case "media.accept": {
+      const session = wf.media.sessions.find((s) => s.id === String(args.session ?? ""));
+      if (!session) throw new Error("media session not found");
+      session.state = "active";
+      session.started_ms = Date.now();
+      return structuredClone(session);
+    }
+    case "media.decline": {
+      const session = wf.media.sessions.find((s) => s.id === String(args.session ?? ""));
+      if (!session) throw new Error("media session not found");
+      session.state = "declined";
+      return structuredClone(session);
+    }
+    case "media.stop":
+    case "media.end": {
+      const session = wf.media.sessions.find((s) => s.id === String(args.session ?? ""));
+      if (!session) throw new Error("media session not found");
+      session.state = "ended";
+      session.ended_ms = Date.now();
+      return structuredClone(session);
+    }
+    case "media.start": {
+      const session = wf.media.sessions.find((s) => s.id === String(args.session ?? ""));
+      return { started: true, alive: Boolean(session), error: "" };
+    }
+    case "media.ptt_press":
+      return { ptt_state: "press" };
+    case "media.ptt_release":
+      return { ptt_state: "idle" };
+    case "media.status":
+      return { state: "inactive", process: { available: true, alive: false, error: "" }, flags: {} };
+    case "links.open": {
+      const link = String(args.link ?? "");
+      if (!link.startsWith("p2p://share/")) {
+        return { ok: false, kind: "unknown", error: { code: "unsupported_link", message: "unsupported link" } };
+      }
+      return {
+        ok: true,
+        kind: "share",
+        link,
+        share: {
+          publisher: me,
+          local: true,
+          legacy: link.startsWith("p2p://share/share-"),
+          name: "shared.bin",
+          label: "shared.bin",
+          mime: "application/octet-stream",
+          size: 4,
+          digest: "aa".repeat(48),
+          expires_ms: 0,
+        },
+      };
+    }
+    case "sites.list":
+      return { sites: structuredClone(wf.sites) };
+    case "sites.publish": {
+      const title = String(args.title ?? "site");
+      const id = `site-${String(wf.next_media++).padStart(3, "0")}`;
+      const site = {
+        id,
+        address: `p2p://site/${id}/`,
+        publisher: me,
+        title,
+        description: "",
+        entry: "/index.html",
+        sequence: 1,
+        published_ms: Date.now(),
+        asset_count: 1,
+        total_bytes: 12,
+        local: true,
+        visibility: String(args.visibility ?? "contacts"),
+        selected: Array.isArray(args.selected) ? args.selected.map(String) : [],
+        source: String(args.path ?? ""),
+        created_ms: Date.now(),
+      };
+      wf.sites.unshift(site);
+      return structuredClone(site);
+    }
+    case "sites.set_visibility": {
+      const site = wf.sites.find((s) => s.id === String(args.id ?? ""));
+      if (!site) throw new Error("site not found");
+      site.visibility = String(args.visibility ?? "contacts");
+      site.selected = Array.isArray(args.selected) ? args.selected.map(String) : [];
+      site.sequence += 1;
+      return structuredClone(site);
+    }
+    case "sites.unpublish": {
+      const id = String(args.id ?? "");
+      wf.sites = wf.sites.filter((s) => s.id !== id);
+      return { id, unpublished: true };
+    }
+    case "sites.preview_open":
+      return {
+        preview_id: `preview-${Date.now()}`,
+        site_id: String(args.id ?? ""),
+        sequence: 1,
+        origin: "http://abc123.preview.localhost:51234",
+        url: "http://abc123.preview.localhost:51234/",
+        path: "/index.html",
+        sandbox: "allow-scripts",
+        expires_ms: Date.now() + 600000,
+      };
+    case "sites.preview_close":
+      return { closed: true };
+    case "transfers.list":
+      return { transfers: structuredClone(wf.transfers) };
+    case "transfers.accept": {
+      const transfer = findTransfer(String(args.id ?? ""));
+      if (!transfer) throw new Error("transfer not found");
+      transfer.state = "accepted";
+      transfer.can_accept = false;
+      transfer.can_cancel = true;
+      return structuredClone(transfer);
+    }
+    case "transfers.decline": {
+      const transfer = findTransfer(String(args.id ?? ""));
+      if (!transfer) throw new Error("transfer not found");
+      transfer.state = "declined";
+      return structuredClone(transfer);
+    }
+    case "transfers.cancel": {
+      const transfer = findTransfer(String(args.id ?? ""));
+      if (!transfer) throw new Error("transfer not found");
+      transfer.state = "cancelled";
+      wf.transfers = wf.transfers.filter((t) => t.id !== transfer.id);
+      return structuredClone(transfer);
+    }
+    case "transfers.clear": {
+      const id = String(args.id ?? "");
+      if (id) {
+        wf.transfers = wf.transfers.filter((t) => t.id !== id && t.resource_id !== id);
+      } else {
+        wf.transfers = wf.transfers.filter((t) => t.state === "pending" || t.state === "receiving" || t.state === "sending");
+      }
+      return { cleared: true };
+    }
+    case "telemetry.status":
+      return {
+        ...structuredClone(workspace.telemetryConsent),
+        passphrase_enrolled: workspace.telemetryPassphrase.length > 0,
+        step_up_methods: workspace.telemetryPassphrase.length > 0 ? ["passphrase"] : [],
+      };
+    case "telemetry.enroll": {
+      const passphrase = String(args.passphrase ?? "");
+      if (passphrase.length < 8) throw new Error("passphrase must be at least 8 bytes");
+      workspace.telemetryPassphrase = passphrase;
+      return { ...structuredClone(workspace.telemetryConsent), passphrase_enrolled: true };
+    }
+    case "telemetry.grant": {
+      if (workspace.telemetryPassphrase.length === 0) {
+        throw new Error("no step-up passphrase is enrolled");
+      }
+      if (String(args.passphrase ?? "") !== workspace.telemetryPassphrase) {
+        throw new Error("wrong passphrase");
+      }
+      if (args.private_export !== true && args.public_publish !== true) {
+        throw new Error("consent is empty: enable private export or public publication");
+      }
+      const duration = Math.min(90 * 24 * 3600, Math.max(60, Number(args.duration_secs ?? 7 * 24 * 3600)));
+      workspace.telemetryConsent = {
+        active: true,
+        private_export: Boolean(args.private_export),
+        public_publish: Boolean(args.public_publish),
+        public_fields: Array.isArray(args.public_fields) ? args.public_fields.map(String) : [],
+        expires_at_ms: Date.now() + duration * 1000,
+        digest_hex: "abcd1234ef567890",
+      };
+      return structuredClone(workspace.telemetryConsent);
+    }
+    case "telemetry.revoke":
+      workspace.telemetryConsent = {
+        active: false,
+        private_export: false,
+        public_publish: false,
+        public_fields: [],
+        expires_at_ms: 0,
+        digest_hex: "",
+      };
+      return structuredClone(workspace.telemetryConsent);
+    case "contacts.migrate": {
+      const endpoints = args.endpoints && typeof args.endpoints === "object" ? args.endpoints : {};
+      const migrated = [];
+      const skipped = [];
+      for (const [peer, rawEndpoint] of Object.entries(endpoints)) {
+        const endpoint = String(rawEndpoint ?? "").trim().toLowerCase();
+        const contact = workspace.contacts.find((entry) => entry.peer === peer);
+        if (!contact) skipped.push({ peer, reason: "unknown_contact" });
+        else if (!/^[0-9a-f]{32}$/.test(endpoint)) skipped.push({ peer, reason: "invalid_endpoint" });
+        else if (contact.endpoint && contact.endpoint !== endpoint) skipped.push({ peer, reason: "conflict" });
+        else if (contact.endpoint === endpoint) skipped.push({ peer, reason: "unchanged" });
+        else {
+          contact.endpoint = endpoint;
+          contact.verified = false;
+          contact.claimed_name = "";
+          migrated.push({ peer, endpoint });
+        }
+      }
+      wf.contacts_migrated = true;
+      return { already_migrated: false, migrated, skipped };
+    }
+    case "contacts.add": {
+      const endpoint = String(args.endpoint ?? "");
+      const petname = String(args.petname ?? endpoint.slice(0, 16));
+      if (!workspace.contacts.some((c) => c.peer === endpoint)) {
+        workspace.contacts.push({
+          peer: endpoint,
+          petname,
+          claimed_name: String(args.claimed_name ?? ""),
+          note: "",
+          verified: false,
+          blocked: false,
+          created_at_ms: Date.now(),
+          services: [],
+        });
+      }
+      return { added: true };
+    }
+    case "chat.messages.delete": {
+      const id = String(args.message_id ?? "");
+      workspace.messages = workspace.messages.filter((m) => m.id !== id);
+      return { deleted: 1 };
+    }
+    case "_test_seed": {
+      const current = workflowStateFor(workspace);
+      const seed = args.state && typeof args.state === "object" ? structuredClone(args.state) : {};
+      workspace.workflow = {
+        ...current,
+        ...seed,
+        gates: {
+          vpn: { ...current.gates.vpn, ...(seed.gates?.vpn) },
+          media: { ...current.gates.media, ...(seed.gates?.media) },
+        },
+      };
+      return { ok: true };
+    }
+    default:
+      throw new Error(`unknown workflow operation ${operation}`);
+  }
+}
+
 function handleApi(req, res) {
   const rejection = authorized(req);
   if (rejection) {
@@ -561,10 +1156,15 @@ function handleApi(req, res) {
         if (action === "upsert") {
           const petname = String(params.petname ?? "").trim();
           const claimedName = String(params.claimed_name ?? "").trim();
+          const endpoint = String(params.endpoint ?? "").trim().toLowerCase();
           if (existingIndex >= 0) {
             const existing = workspace.contacts[existingIndex];
             if (petname) existing.petname = petname;
             if (claimedName) existing.claimed_name = claimedName;
+            if (endpoint && existing.endpoint !== endpoint) {
+              existing.endpoint = endpoint;
+              existing.verified = false;
+            }
             changed = false;
           } else {
             workspace.contacts.push({
@@ -576,6 +1176,7 @@ function handleApi(req, res) {
               blocked: false,
               created_at_ms: Date.now(),
               services: [],
+              endpoint,
             });
           }
         } else {
@@ -964,6 +1565,15 @@ function handleApi(req, res) {
           content_hex: "",
           workflows_json: workspace.workflows_json ?? "",
         };
+        break;
+      }
+      case "workflow_call": {
+        const workspace = workspaceFor(req);
+        const operation = String(params.operation ?? "");
+        const args = params.args && typeof params.args === "object" ? params.args : {};
+        const payloadHex = String(params.payload_hex ?? "");
+        const value = handleWorkflowCall(workspace, operation, args, payloadHex);
+        result = { result: value, payload_hex: "" };
         break;
       }
       case "status":

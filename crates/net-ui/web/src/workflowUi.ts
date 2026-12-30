@@ -6,52 +6,32 @@ import { contactLabel, shortPeerIdentifier } from "./workspace";
 import {
   LOCAL_ACTOR,
   acceptMediaSession,
-  acceptVpnInvite,
-  acceptVpnOwnership,
-  addVpnMember,
-  canVpnConnect,
-  connectVpn,
-  createVpnNetwork,
-  decideFileOffer,
-  decideTransfer,
+  acceptRequest,
   declineMediaSession,
-  deleteVpnNetwork,
-  disconnectVpn,
-  dismissNotification,
+  declineRequest,
+  dismissRequest,
   endMediaSession,
-  isVpnAdmin,
-  isVpnOwner,
-  leaveVpnNetwork,
   loadWorkflowState,
-  markAllNotificationsRead,
-  markNotificationRead,
-  proposeVpnOwnership,
-  removeVpnMember,
+  markRequestsRead,
+  mediaAction,
   requestMediaSession,
-  saveWorkflowState,
-  setSiteAudience,
-  setVpnAdmin,
-  setVpnConnect,
-  setVpnService,
-  unreadNotificationCount,
-  vpnMember,
+  setPeerBlocked,
+  vpnAction,
+  workflowAction,
   type MediaMode,
   type VpnNetwork,
 } from "./workflows";
 
 let notificationsOpen = false;
 let sitePreviewOpen = "";
-const activeMediaStreams = new Map<string, MediaStream>();
+let activeSitePreviewId = "";
 
-function stopLocalCapture(sessionId: string): void {
-  const stream = activeMediaStreams.get(sessionId);
-  if (!stream) return;
-  for (const track of stream.getTracks()) track.stop();
-  activeMediaStreams.delete(sessionId);
+function selfId(): string {
+  return loadWorkflowState().self || LOCAL_ACTOR;
 }
 
 function peerLabel(ctx: ViewContext, peer: string): string {
-  if (peer === LOCAL_ACTOR) return ctx.i18n.t("workflow-you");
+  if (peer === selfId() || peer === LOCAL_ACTOR) return ctx.i18n.t("workflow-you");
   const label = contactLabel(ctx.state.contacts, peer);
   return label || shortPeerIdentifier(peer) || peer;
 }
@@ -60,31 +40,44 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function setNoticeAndRender(ctx: ViewContext, key: string, args: Record<string, string | number> = {}): void {
-  ctx.setNotice(ctx.i18n.t(key, args));
-  ctx.rerender();
-}
-
 function transferIsIncoming(direction: string): boolean {
   return direction === "incoming" || direction === "inbound";
 }
 
 function transferIsActive(state: string): boolean {
-  return state === "receiving" || state === "sending" || state === "transferring";
+  return state === "receiving" || state === "sending" || state === "transferring" || state === "pending" || state === "accepted";
 }
 
 function transferLabel(state: string, i18n: ViewContext["i18n"]): string {
+  if (state === "pending") return i18n.t("workflow-awaiting-acceptance");
+  if (state === "accepted") return i18n.t("workflow-accepted");
+  if (state === "declined") return i18n.t("workflow-declined");
+  if (state === "cancelled") return i18n.t("workflow-cancelled");
   if (transferIsActive(state)) return i18n.t("workflow-transfer-active");
   if (state === "complete") return i18n.t("workflow-transfer-complete");
   return i18n.t("workflow-transfer-failed");
 }
 
+async function runWorkflow(
+  ctx: ViewContext,
+  work: () => Promise<void>,
+  noticeKey?: string,
+  errorPrefix = "",
+): Promise<void> {
+  try {
+    await work();
+    if (noticeKey) ctx.setNotice(ctx.i18n.t(noticeKey));
+    else ctx.setNotice("");
+  } catch (error) {
+    ctx.setError(`${errorPrefix}${errorText(error)}`);
+  }
+  ctx.rerender();
+}
+
 export function renderIncomingTransfersCard(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
+  const { i18n } = ctx;
   const workflow = loadWorkflowState();
-  const transfers = (state.diagnostics?.resource_transfers ?? []).filter(
-    (transfer) => workflow.transferDecisions[transfer.resource_id] !== "cancelled",
-  );
+  const transfers = workflow.transfers.filter((entry) => entry.state !== "cancelled" && entry.state !== "declined");
   const card = el("section", { class: "card active-transfers-card", id: "workflow-transfers-card" }, [
     el("h2", { class: "card-title" }, [i18n.t("transfer-current-title")]),
   ]);
@@ -96,16 +89,19 @@ export function renderIncomingTransfersCard(ctx: ViewContext): HTMLElement {
     i18n.t("workflow-clear-finished"),
   ]);
   clear.addEventListener("click", () => {
-    for (const transfer of transfers) {
-      if (!transferIsActive(transfer.state)) {
-        decideTransfer(transfer.resource_id, "cancelled");
-      }
-    }
-    setNoticeAndRender(ctx, "workflow-transfers-cleared");
+    void runWorkflow(
+      ctx,
+      async () => {
+        const inactive = transfers.filter((transfer) => !transferIsActive(transfer.state));
+        await Promise.all(
+          inactive.map((transfer) => workflowAction("transfers.clear", { id: transfer.id })),
+        );
+      },
+      "workflow-transfers-cleared",
+    );
   });
   const list = el("div", { class: "workflow-list" });
   for (const transfer of transfers) {
-    const decision = workflow.transferDecisions[transfer.resource_id];
     const active = transferIsActive(transfer.state);
     const row = el("article", { class: "workflow-item", data: { resourceId: transfer.resource_id } });
     const progress = el("progress", { ariaLabel: i18n.t("workflow-transfer-progress") });
@@ -123,13 +119,16 @@ export function renderIncomingTransfersCard(ctx: ViewContext): HTMLElement {
       ]),
     );
     const actions = el("div", { class: "inline-actions" });
-    if (transferIsIncoming(transfer.direction) && active && decision === undefined) {
+    if (transferIsIncoming(transfer.direction) && transfer.state === "pending" && transfer.can_accept) {
       const accept = el("button", { type: "button", id: `transfer-accept-${transfer.resource_id}` }, [
         i18n.t("workflow-accept"),
       ]);
       accept.addEventListener("click", () => {
-        decideTransfer(transfer.resource_id, "accepted");
-        setNoticeAndRender(ctx, "workflow-transfer-accepted");
+        void runWorkflow(
+          ctx,
+          () => workflowAction("transfers.accept", { id: transfer.id }),
+          "workflow-transfer-accepted",
+        );
       });
       const decline = el("button", {
         type: "button",
@@ -137,48 +136,48 @@ export function renderIncomingTransfersCard(ctx: ViewContext): HTMLElement {
         id: `transfer-decline-${transfer.resource_id}`,
       }, [i18n.t("workflow-decline")]);
       decline.addEventListener("click", () => {
-        decideTransfer(transfer.resource_id, "declined");
-        setNoticeAndRender(ctx, "workflow-transfer-declined");
+        void runWorkflow(
+          ctx,
+          () => workflowAction("transfers.decline", { id: transfer.id }),
+          "workflow-transfer-declined",
+        );
       });
       actions.append(accept, decline);
     }
-    if (active) {
+    if (active && transfer.can_cancel) {
       const cancel = el("button", {
         type: "button",
         class: "danger-button",
         id: `transfer-cancel-${transfer.resource_id}`,
       }, [i18n.t("workflow-cancel")]);
       cancel.addEventListener("click", () => {
-        decideTransfer(transfer.resource_id, "cancelled");
-        setNoticeAndRender(ctx, "workflow-transfer-cancelled");
+        void runWorkflow(
+          ctx,
+          () => workflowAction("transfers.cancel", { id: transfer.id }),
+          "workflow-transfer-cancelled",
+        );
       });
       actions.append(cancel);
-    } else {
+    } else if (!active) {
       const dismiss = el("button", {
         type: "button",
         class: "secondary-button",
         id: `transfer-dismiss-${transfer.resource_id}`,
       }, [i18n.t("workflow-dismiss")]);
       dismiss.addEventListener("click", () => {
-        decideTransfer(transfer.resource_id, "cancelled");
-        setNoticeAndRender(ctx, "workflow-transfer-dismissed");
+        void runWorkflow(
+          ctx,
+          () => workflowAction("transfers.clear", { id: transfer.id }),
+          "workflow-transfer-dismissed",
+        );
       });
       actions.append(dismiss);
     }
-    if (decision !== undefined) {
-      row.append(
-        el("span", { class: "status-pill" }, [
-          i18n.t(
-            decision === "accepted"
-              ? "workflow-accepted"
-              : decision === "declined"
-                ? "workflow-declined"
-                : "workflow-cancelled",
-          ),
-        ]),
-      );
+    const status = el("span", { class: "status-pill" }, [transferLabel(transfer.state, i18n)]);
+    if (transfer.state === "pending" && transferIsIncoming(transfer.direction)) {
+      status.textContent = i18n.t("workflow-awaiting-acceptance");
     }
-    row.append(actions);
+    row.append(status, actions);
     list.append(row);
   }
   card.append(el("div", { class: "inline-actions" }, [clear]), list);
@@ -186,7 +185,7 @@ export function renderIncomingTransfersCard(ctx: ViewContext): HTMLElement {
 }
 
 function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
+  const { i18n } = ctx;
   const workflow = loadWorkflowState();
   const panel = el("section", {
     class: "workflow-notification-panel",
@@ -200,25 +199,24 @@ function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
     i18n.t("workflow-mark-all-read"),
   ]);
   markRead.addEventListener("click", () => {
-    markAllNotificationsRead(workflow);
-    saveWorkflowState(workflow);
-    ctx.rerender();
+    void runWorkflow(ctx, () => markRequestsRead());
   });
   head.append(markRead);
   panel.append(head);
 
-  const incoming = (state.diagnostics?.resource_transfers ?? []).filter(
-    (transfer) =>
-      transferIsIncoming(transfer.direction) &&
-      transferIsActive(transfer.state) &&
-      workflow.transferDecisions[transfer.resource_id] === undefined,
-  );
-  if (incoming.length === 0 && workflow.notifications.length === 0) {
+  if (workflow.notifications.length === 0 && workflow.transfers.length === 0) {
     panel.append(el("p", { class: "empty" }, [i18n.t("workflow-notifications-empty")]));
     return panel;
   }
   const list = el("div", { class: "workflow-notification-list" });
-  for (const transfer of incoming) {
+  for (const transfer of workflow.transfers) {
+    if (
+      !transferIsIncoming(transfer.direction) ||
+      transfer.state !== "pending" ||
+      !transfer.can_accept
+    ) {
+      continue;
+    }
     list.append(
       el("article", { class: "workflow-notification unread", data: { resourceId: transfer.resource_id } }, [
         el("strong", {}, [i18n.t("workflow-incoming-transfer")]),
@@ -231,9 +229,11 @@ function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
               i18n.t("workflow-accept"),
             ]);
             button.addEventListener("click", () => {
-              decideTransfer(transfer.resource_id, "accepted");
-              ctx.setNotice(i18n.t("workflow-transfer-accepted"));
-              ctx.rerender();
+              void runWorkflow(
+                ctx,
+                () => workflowAction("transfers.accept", { id: transfer.id }),
+                "workflow-transfer-accepted",
+              );
             });
             return button;
           })(),
@@ -244,9 +244,11 @@ function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
               id: `notification-transfer-decline-${transfer.resource_id}`,
             }, [i18n.t("workflow-decline")]);
             button.addEventListener("click", () => {
-              decideTransfer(transfer.resource_id, "declined");
-              ctx.setNotice(i18n.t("workflow-transfer-declined"));
-              ctx.rerender();
+              void runWorkflow(
+                ctx,
+                () => workflowAction("transfers.decline", { id: transfer.id }),
+                "workflow-transfer-declined",
+              );
             });
             return button;
           })(),
@@ -264,99 +266,28 @@ function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
       el("p", { class: "explainer" }, [i18n.dateTime(notification.createdAtMs)]),
     );
     const actions = el("div", { class: "inline-actions" });
-    if (notification.kind === "file-offer" && notification.state === "pending") {
-      const accept = el("button", { type: "button", id: `file-offer-accept-${notification.id}` }, [
+    if (notification.state === "pending") {
+      const accept = el("button", { type: "button", id: `notification-accept-${notification.id}` }, [
         i18n.t("workflow-accept"),
       ]);
       accept.addEventListener("click", () => {
-        decideFileOffer(notification.targetId, "accepted");
-        ctx.setNotice(i18n.t("workflow-transfer-accepted"));
-        ctx.rerender();
+        void runWorkflow(ctx, () => acceptRequest(notification.requestId));
       });
       const decline = el("button", {
         type: "button",
         class: "secondary-button",
-        id: `file-offer-decline-${notification.id}`,
+        id: `notification-decline-${notification.id}`,
       }, [i18n.t("workflow-decline")]);
       decline.addEventListener("click", () => {
-        decideFileOffer(notification.targetId, "declined");
-        ctx.setNotice(i18n.t("workflow-transfer-declined"));
-        ctx.rerender();
+        void runWorkflow(ctx, () => declineRequest(notification.requestId));
       });
       actions.append(accept, decline);
-    }
-    const invite = workflow.vpnInvites.find((entry) => entry.id === notification.targetId);
-    if (notification.kind === "vpn-invite" && invite?.state === "pending" && invite.to === LOCAL_ACTOR) {
-      const accept = el("button", { type: "button", id: `vpn-invite-accept-${invite.id}` }, [
-        i18n.t("workflow-accept"),
-      ]);
-      accept.addEventListener("click", () => {
-        try {
-          const network = acceptVpnInvite(invite.id);
-          ctx.setNotice(i18n.t("workflow-vpn-joined", { name: network.name }));
-          ctx.rerender();
-        } catch (error) {
-          ctx.setError(errorText(error));
-          ctx.rerender();
-        }
-      });
-      actions.append(accept);
-    }
-    if (notification.kind === "ownership-transfer") {
-      const network = workflow.vpnNetworks.find((entry) => entry.id === notification.targetId);
-      if (
-        network?.ownershipTransferTo === LOCAL_ACTOR &&
-        notification.state === "pending"
-      ) {
-        const accept = el("button", { type: "button", id: `vpn-ownership-accept-${network.id}` }, [
-          i18n.t("workflow-accept-ownership"),
-        ]);
-        accept.addEventListener("click", () => {
-          try {
-            acceptVpnOwnership(network.id);
-            ctx.setNotice(i18n.t("workflow-ownership-accepted"));
-            ctx.rerender();
-          } catch (error) {
-            ctx.setError(errorText(error));
-            ctx.rerender();
-          }
-        });
-        actions.append(accept);
-      }
-    }
-    if (notification.kind === "media-request") {
-      const session = workflow.mediaSessions.find((entry) => entry.id === notification.targetId);
-      if (session?.state === "pending" && session.to === LOCAL_ACTOR) {
-        const accept = el("button", { type: "button", id: `media-accept-${session.id}` }, [
-          i18n.t("workflow-accept"),
-        ]);
-        accept.addEventListener("click", () => {
-          acceptMediaSession(session.id);
-          markNotificationRead(workflow, notification.id);
-          ctx.setNotice(i18n.t("workflow-media-accepted"));
-          ctx.rerender();
-        });
-        const decline = el("button", {
-          type: "button",
-          class: "secondary-button",
-          id: `media-decline-${session.id}`,
-        }, [i18n.t("workflow-decline")]);
-        decline.addEventListener("click", () => {
-          declineMediaSession(session.id);
-          markNotificationRead(workflow, notification.id);
-          ctx.setNotice(i18n.t("workflow-media-declined"));
-          ctx.rerender();
-        });
-        actions.append(accept, decline);
-      }
     }
     const read = el("button", { type: "button", class: "secondary-button", id: `notification-read-${notification.id}` }, [
       i18n.t("workflow-mark-read"),
     ]);
     read.addEventListener("click", () => {
-      markNotificationRead(workflow, notification.id);
-      saveWorkflowState(workflow);
-      ctx.rerender();
+      void runWorkflow(ctx, () => markRequestsRead(notification.requestId));
     });
     const remove = el("button", {
       type: "button",
@@ -364,9 +295,11 @@ function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
       id: `notification-dismiss-${notification.id}`,
     }, [i18n.t("workflow-dismiss")]);
     remove.addEventListener("click", () => {
-      dismissNotification(workflow, notification.id);
-      saveWorkflowState(workflow);
-      ctx.rerender();
+      if (notification.state === "pending") {
+        void runWorkflow(ctx, () => declineRequest(notification.requestId));
+      } else {
+        void runWorkflow(ctx, () => dismissRequest(notification.requestId));
+      }
     });
     actions.append(read, remove);
     row.append(actions);
@@ -377,15 +310,9 @@ function renderNotificationCenterPanel(ctx: ViewContext): HTMLElement {
 }
 
 export function renderNotificationBell(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
+  const { i18n } = ctx;
   const workflow = loadWorkflowState();
-  const incoming = (state.diagnostics?.resource_transfers ?? []).filter(
-    (transfer) =>
-      transferIsIncoming(transfer.direction) &&
-      transferIsActive(transfer.state) &&
-      workflow.transferDecisions[transfer.resource_id] === undefined,
-  ).length;
-  const unread = unreadNotificationCount(workflow) + incoming;
+  const unread = workflow.notifications.filter((entry) => !entry.read).length;
   const wrap = el("div", { class: "workflow-notification-wrap" });
   const button = el("button", {
     type: "button",
@@ -397,9 +324,7 @@ export function renderNotificationBell(ctx: ViewContext): HTMLElement {
   button.addEventListener("click", () => {
     notificationsOpen = !notificationsOpen;
     if (notificationsOpen) {
-      const current = loadWorkflowState();
-      markAllNotificationsRead(current);
-      saveWorkflowState(current);
+      void markRequestsRead().then(() => ctx.rerender());
     }
     ctx.rerender();
   });
@@ -412,7 +337,7 @@ function vpnActionButton(
   ctx: ViewContext,
   id: string,
   labelKey: string,
-  work: () => void,
+  work: () => Promise<void>,
   className = "",
 ): HTMLButtonElement {
   const button = el("button", {
@@ -421,15 +346,23 @@ function vpnActionButton(
     id,
   }, [ctx.i18n.t(labelKey)]);
   button.addEventListener("click", () => {
-    try {
-      work();
-      ctx.rerender();
-    } catch (error) {
-      ctx.setError(ctx.i18n.t(errorText(error)));
-      ctx.rerender();
-    }
+    void runWorkflow(ctx, work);
   });
   return button;
+}
+
+function isVpnOwner(network: VpnNetwork): boolean {
+  return network.owner === selfId();
+}
+
+function isVpnAdmin(network: VpnNetwork): boolean {
+  const me = selfId();
+  return network.owner === me || network.members.some((m) => m.peer === me && m.role === "admin");
+}
+
+function canVpnConnect(network: VpnNetwork): boolean {
+  const member = network.members.find((entry) => entry.peer === selfId());
+  return member !== undefined && member.connect;
 }
 
 function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElement {
@@ -445,45 +378,44 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
     ]),
   );
   const actions = el("div", { class: "inline-actions" });
-  if (isVpnAdmin(network, LOCAL_ACTOR)) {
+  if (isVpnAdmin(network)) {
     actions.append(
       vpnActionButton(
         ctx,
         `vpn-service-toggle-${network.id}`,
         network.serviceRunning ? "workflow-vpn-stop-service" : "workflow-vpn-start-service",
-        () => {
-          setVpnService(network.id, !network.serviceRunning);
-          ctx.setNotice(i18n.t(network.serviceRunning ? "workflow-vpn-service-stopped" : "workflow-vpn-service-started"));
+        async () => {
+          await vpnAction("set_service", { network: network.id, running: !network.serviceRunning });
         },
       ),
     );
   }
-  if (canVpnConnect(network, LOCAL_ACTOR)) {
+  if (canVpnConnect(network)) {
     actions.append(
       vpnActionButton(
         ctx,
         `vpn-connect-${network.id}`,
         network.localConnected ? "workflow-vpn-disconnect" : "workflow-vpn-connect",
-        () => {
+        async () => {
           if (network.localConnected) {
-            disconnectVpn(network.id);
+            await vpnAction("disconnect", { network: network.id });
           } else {
-            connectVpn(network.id);
+            await vpnAction("connect", { network: network.id });
           }
         },
         network.localConnected ? "secondary-button" : "",
       ),
     );
   }
-  if (isVpnOwner(network, LOCAL_ACTOR)) {
+  if (isVpnOwner(network)) {
     actions.append(
       vpnActionButton(
         ctx,
         `vpn-delete-${network.id}`,
         "workflow-vpn-delete",
-        () => {
+        async () => {
           if (window.confirm(i18n.t("workflow-vpn-delete-confirm", { name: network.name }))) {
-            deleteVpnNetwork(network.id);
+            await vpnAction("delete", { network: network.id });
           }
         },
         "danger-button",
@@ -495,7 +427,7 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
         ctx,
         `vpn-leave-${network.id}`,
         "workflow-vpn-leave",
-        () => leaveVpnNetwork(network.id),
+        async () => vpnAction("leave", { network: network.id }),
         "secondary-button",
       ),
     );
@@ -507,13 +439,11 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
     const name = peerLabel(ctx, member.peer);
     const row = el("div", { class: "vpn-member-row", data: { memberPeer: member.peer } });
     const roles =
-      member.state === "invited"
-        ? i18n.t("workflow-vpn-invited")
-        : member.role === "owner"
-          ? i18n.t("workflow-vpn-owner")
-          : member.role === "admin"
-            ? i18n.t("workflow-vpn-admin")
-            : i18n.t("workflow-vpn-member");
+      member.role === "owner"
+        ? i18n.t("workflow-vpn-owner")
+        : member.role === "admin"
+          ? i18n.t("workflow-vpn-admin")
+          : i18n.t("workflow-vpn-member");
     row.append(
       el("p", {}, [
         el("strong", {}, [name]),
@@ -523,47 +453,44 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
       ]),
     );
     const rowActions = el("div", { class: "inline-actions" });
-    if (isVpnAdmin(network, LOCAL_ACTOR) && member.state === "active") {
+    if (isVpnAdmin(network)) {
       rowActions.append(
         vpnActionButton(
           ctx,
           `vpn-connect-grant-${network.id}-${member.peer}`,
           member.connect ? "workflow-vpn-revoke-connect" : "workflow-vpn-grant-connect",
-          () => {
-            setVpnConnect(network.id, member.peer, !member.connect);
-            ctx.setNotice(i18n.t(member.connect ? "workflow-vpn-connect-revoked" : "workflow-vpn-connect-granted"));
+          async () => {
+            await vpnAction("set_grant", { network: network.id, peer: member.peer, granted: !member.connect });
           },
           "secondary-button",
         ),
       );
     }
-    if (isVpnOwner(network, LOCAL_ACTOR) && member.state === "active" && member.peer !== network.owner) {
+    if (isVpnOwner(network) && member.peer !== network.owner) {
       rowActions.append(
         vpnActionButton(
           ctx,
           `vpn-admin-toggle-${network.id}-${member.peer}`,
           member.role === "admin" ? "workflow-vpn-remove-admin" : "workflow-vpn-make-admin",
-          () => {
-            setVpnAdmin(network.id, member.peer, member.role !== "admin");
+          async () => {
+            await vpnAction("set_admin", { network: network.id, peer: member.peer, admin: member.role !== "admin" });
           },
           "secondary-button",
         ),
       );
     }
     if (
-      isVpnAdmin(network, LOCAL_ACTOR) &&
-      member.state === "active" &&
-      member.role !== "owner" &&
-      (member.role !== "admin" || isVpnOwner(network, LOCAL_ACTOR))
+      isVpnAdmin(network) &&
+      member.peer !== network.owner &&
+      (member.role !== "admin" || isVpnOwner(network))
     ) {
       rowActions.append(
         vpnActionButton(
           ctx,
           `vpn-remove-${network.id}-${member.peer}`,
           "workflow-vpn-remove-member",
-          () => {
-            removeVpnMember(network.id, member.peer);
-            ctx.setNotice(i18n.t("workflow-vpn-member-removed"));
+          async () => {
+            await vpnAction("remove_member", { network: network.id, peer: member.peer });
           },
           "secondary-button",
         ),
@@ -574,9 +501,22 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
   }
   card.append(members);
 
-  if (isVpnOwner(network, LOCAL_ACTOR)) {
+  if (!network.acceptedPolicy && network.mayConnect) {
+    card.append(
+      vpnActionButton(
+        ctx,
+        `vpn-accept-policy-${network.id}`,
+        "workflow-accept",
+        async () => {
+          await vpnAction("accept_policy", { network: network.id });
+        },
+        "secondary-button",
+      ),
+    );
+  }
+  if (isVpnOwner(network)) {
     const target = el("select", { ariaLabel: i18n.t("workflow-vpn-transfer-target"), id: `vpn-transfer-target-${network.id}` });
-    for (const member of network.members.filter((entry) => entry.peer !== network.owner && entry.state === "active")) {
+    for (const member of network.members.filter((entry) => entry.peer !== network.owner)) {
       target.append(el("option", { value: member.peer }, [peerLabel(ctx, member.peer)]));
     }
     if (target.children.length > 0) {
@@ -588,9 +528,8 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
             ctx,
             `vpn-transfer-${network.id}`,
             "workflow-vpn-transfer-ownership",
-            () => {
-              proposeVpnOwnership(network.id, target.value);
-              ctx.setNotice(i18n.t("workflow-vpn-transfer-proposed"));
+            async () => {
+              await vpnAction("propose_transfer", { network: network.id, successor: target.value });
             },
             "secondary-button",
           ),
@@ -627,6 +566,13 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
     el("h2", { class: "card-title" }, [i18n.t("workflow-vpn-title")]),
     el("p", { class: "intro" }, [i18n.t("workflow-vpn-intro")]),
   ]);
+  if (!workflow.gates.vpn.open && workflow.gates.vpn.reason.length > 0) {
+    card.append(
+      el("p", { class: "explainer", id: "vpn-platform-gate", role: "status" }, [
+        workflow.gates.vpn.reason,
+      ]),
+    );
+  }
 
   const name = el("input", {
     id: "vpn-network-name",
@@ -645,15 +591,13 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
   }
   const create = el("button", { type: "button", id: "vpn-network-create" }, [i18n.t("workflow-vpn-create")]);
   create.addEventListener("click", () => {
-    try {
-      const invited = contact.value ? [contact.value] : [];
-      const network = createVpnNetwork(name.value, invited);
-      ctx.setNotice(i18n.t("workflow-vpn-created", { name: network.name }));
-      ctx.rerender();
-    } catch (error) {
-      ctx.setError(i18n.t(errorText(error)));
-      ctx.rerender();
-    }
+    void runWorkflow(ctx, async () => {
+      await workflowAction("vpn.create", {
+        name: name.value,
+        service_running: false,
+        ...(contact.value ? { peer: contact.value, grant: false } : {}),
+      });
+    }, "workflow-vpn-created");
   });
   card.append(
     el("div", { class: "form-row" }, [
@@ -675,7 +619,9 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
   }
   card.append(list);
 
-  const incoming = workflow.vpnInvites.filter((invite) => invite.to === LOCAL_ACTOR && invite.state === "pending");
+  const incoming = workflow.vpnInvites.filter(
+    (invite) => invite.to === selfId() && invite.state === "pending",
+  );
   for (const invite of incoming) {
     const row = el("article", { class: "workflow-item", id: `vpn-incoming-invite-${invite.id}` }, [
       el("p", {}, [i18n.t("workflow-vpn-invite-received", { name: invite.networkName, peer: peerLabel(ctx, invite.from) })]),
@@ -684,9 +630,11 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
           i18n.t("workflow-accept"),
         ]);
         accept.addEventListener("click", () => {
-          const network = acceptVpnInvite(invite.id);
-          ctx.setNotice(i18n.t("workflow-vpn-joined", { name: network.name }));
-          ctx.rerender();
+          void runWorkflow(ctx, async () => {
+            const request = workflow.notifications.find((entry) => entry.targetId === invite.networkId);
+            if (!request) throw new Error("vpn-invite-not-found");
+            await acceptRequest(request.requestId);
+          }, "workflow-vpn-joined");
         });
         return accept;
       })(),
@@ -695,10 +643,10 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
   }
 
   for (const network of workflow.vpnNetworks) {
-    if (!isVpnAdmin(network, LOCAL_ACTOR)) continue;
+    if (!isVpnAdmin(network)) continue;
     const addPeer = el("select", { ariaLabel: i18n.t("workflow-vpn-add-member"), id: `vpn-add-peer-${network.id}` });
     for (const entry of state.contacts) {
-      if (entry.blocked || vpnMember(network, entry.peer)) continue;
+      if (entry.blocked || network.members.some((member) => member.peer === entry.peer)) continue;
       addPeer.append(el("option", { value: entry.peer }, [peerLabel(ctx, entry.peer)]));
     }
     if (addPeer.children.length === 0) continue;
@@ -707,14 +655,11 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
       i18n.t("workflow-vpn-add-member"),
     ]);
     add.addEventListener("click", () => {
-      try {
-        addVpnMember(network.id, addPeer.value);
-        ctx.setNotice(i18n.t("workflow-vpn-invite-sent"));
-        ctx.rerender();
-      } catch (error) {
-        ctx.setError(i18n.t(errorText(error)));
-        ctx.rerender();
-      }
+      void runWorkflow(
+        ctx,
+        () => vpnAction("invite", { network: network.id, peer: addPeer.value, grant: false }),
+        "workflow-vpn-invite-sent",
+      );
     });
     card.append(el("div", { class: "inline-actions" }, [addPeer, add]));
   }
@@ -730,6 +675,17 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
     el("h2", { class: "card-title" }, [i18n.t("workflow-media-title")]),
     el("p", { class: "intro" }, [i18n.t("workflow-media-intro")]),
   ]);
+  if (!workflow.gates.media.open && workflow.gates.media.reason.length > 0) {
+    card.append(
+      el("p", { class: "explainer", id: "media-platform-gate", role: "status" }, [
+        workflow.gates.media.reason,
+      ]),
+    );
+  }
+  const mediaStatus = el("p", { class: "explainer", id: "media-process-status" }, [
+    i18n.t("workflow-media-boundary"),
+  ]);
+  card.append(mediaStatus);
   const peer = el("select", { id: "media-session-peer", ariaLabel: i18n.t("workflow-media-peer") });
   for (const entry of state.contacts) {
     if (!entry.blocked) peer.append(el("option", { value: entry.peer }, [peerLabel(ctx, entry.peer)]));
@@ -740,16 +696,11 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
   }
   const request = el("button", { type: "button", id: "media-session-request" }, [i18n.t("workflow-media-request")]);
   request.addEventListener("click", () => {
-    try {
+    void runWorkflow(ctx, async () => {
       if (!peer.value) throw new Error("media-peer-required");
       const mode = MEDIA_MODES.find((entry) => entry === modes.value) ?? "voice-note";
-      const session = requestMediaSession(peer.value, [mode]);
-      ctx.setNotice(i18n.t("workflow-media-requested", { peer: peerLabel(ctx, session.to) }));
-      ctx.rerender();
-    } catch (error) {
-      ctx.setError(i18n.t(errorText(error)));
-      ctx.rerender();
-    }
+      await requestMediaSession(peer.value, [mode]);
+    }, "workflow-media-requested");
   });
   card.append(
     el("div", { class: "form-row" }, [
@@ -769,10 +720,11 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
   }
   for (const session of workflow.mediaSessions) {
     const row = el("article", { class: "workflow-item", data: { mediaSessionId: session.id } });
-    const direction = session.from === LOCAL_ACTOR ? i18n.t("workflow-outgoing") : i18n.t("workflow-incoming");
+    const outgoing = session.from === selfId() || session.from === LOCAL_ACTOR;
+    const direction = outgoing ? i18n.t("workflow-outgoing") : i18n.t("workflow-incoming");
     row.append(
       el("p", {}, [
-        el("strong", {}, [peerLabel(ctx, session.from === LOCAL_ACTOR ? session.to : session.from)]),
+        el("strong", {}, [peerLabel(ctx, session.peer)]),
         ` · ${session.modes.map((mode) => i18n.t(`workflow-media-mode-${mode}`)).join(", ")} · ${direction}`,
       ]),
       el("span", {
@@ -780,28 +732,24 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
         id: `media-session-state-${session.id}`,
       }, [i18n.t(`workflow-media-state-${session.state}`)]),
     );
-    if (session.state !== "active") stopLocalCapture(session.id);
-    const stream = activeMediaStreams.get(session.id);
-    if (session.state === "active" && stream) {
-      const video = el("video", {
+    if (session.state === "active" && session.preview) {
+      const preview = el("img", {
         class: "media-capture-preview",
-        ariaLabel: i18n.t("workflow-media-capture-preview"),
+        alt: i18n.t("workflow-media-capture-preview"),
       });
-      video.autoplay = true;
-      video.muted = true;
-      video.setAttribute("playsinline", "");
-      video.srcObject = stream;
-      row.append(video);
+      preview.src = session.preview;
+      row.append(preview);
+    }
+    if (session.reason) {
+      row.append(el("p", { class: "explainer" }, [session.reason]));
     }
     const actions = el("div", { class: "inline-actions" });
-    if (session.state === "pending" && session.to === LOCAL_ACTOR) {
+    if (session.state === "pending" && !outgoing) {
       const accept = el("button", { type: "button", id: `media-session-accept-${session.id}` }, [
         i18n.t("workflow-accept"),
       ]);
       accept.addEventListener("click", () => {
-        acceptMediaSession(session.id);
-        ctx.setNotice(i18n.t("workflow-media-accepted"));
-        ctx.rerender();
+        void runWorkflow(ctx, () => acceptMediaSession(session.id), "workflow-media-accepted");
       });
       const decline = el("button", {
         type: "button",
@@ -809,41 +757,36 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
         id: `media-session-decline-${session.id}`,
       }, [i18n.t("workflow-decline")]);
       decline.addEventListener("click", () => {
-        stopLocalCapture(session.id);
-        declineMediaSession(session.id);
-        ctx.setNotice(i18n.t("workflow-media-declined"));
-        ctx.rerender();
+        void runWorkflow(ctx, () => declineMediaSession(session.id), "workflow-media-declined");
       });
       actions.append(accept, decline);
     }
-    if (session.state === "active" && !stream) {
+    if (session.state === "active") {
       const capture = el("button", {
         type: "button",
         id: `media-session-capture-${session.id}`,
       }, [i18n.t("workflow-media-capture")]);
       capture.addEventListener("click", () => {
-        void (async () => {
-          try {
-            const wantsVideo =
-              session.modes.includes("video-note") || session.modes.includes("live-video");
-            let media: MediaStream;
-            try {
-              media = await navigator.mediaDevices.getUserMedia({
-                audio: true,
-                video: wantsVideo,
-              });
-            } catch {
-              throw new Error("workflow-media-capture-unavailable");
-            }
-            activeMediaStreams.set(session.id, media);
-            ctx.setNotice(i18n.t("workflow-media-capture-started"));
-          } catch (error) {
-            ctx.setError(i18n.t(errorText(error)));
-          }
-          ctx.rerender();
-        })();
+        void runWorkflow(ctx, async () => {
+          await mediaAction("start", { session: session.id });
+        }, "workflow-media-capture-started");
       });
       actions.append(capture);
+      if (session.mode === "ptt") {
+        const press = el("button", { type: "button", id: `media-session-ptt-press-${session.id}` }, [
+          i18n.t("workflow-media-ptt-press"),
+        ]);
+        press.addEventListener("click", () => {
+          void runWorkflow(ctx, () => mediaAction("ptt_press", { session: session.id }));
+        });
+        const release = el("button", { type: "button", class: "secondary-button", id: `media-session-ptt-release-${session.id}` }, [
+          i18n.t("workflow-media-ptt-release"),
+        ]);
+        release.addEventListener("click", () => {
+          void runWorkflow(ctx, () => mediaAction("ptt_release", { session: session.id }));
+        });
+        actions.append(press, release);
+      }
     }
     if (session.state === "pending" || session.state === "active") {
       const stop = el("button", {
@@ -852,10 +795,7 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
         id: `media-session-stop-${session.id}`,
       }, [i18n.t("workflow-media-stop")]);
       stop.addEventListener("click", () => {
-        stopLocalCapture(session.id);
-        endMediaSession(session.id);
-        ctx.setNotice(i18n.t("workflow-media-stopped"));
-        ctx.rerender();
+        void runWorkflow(ctx, () => endMediaSession(session.id), "workflow-media-stopped");
       });
       actions.append(stop);
     }
@@ -863,13 +803,11 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
     list.append(row);
   }
   card.append(list);
-  card.append(el("p", { class: "explainer" }, [i18n.t("workflow-media-boundary")]));
   return card;
 }
 
 export function renderContactSites(ctx: ViewContext, peer: string): HTMLElement {
   const { i18n, state } = ctx;
-  const workflow = loadWorkflowState();
   const contact = state.contacts.find((entry) => entry.peer === peer);
   const sites = (contact?.services ?? []).filter((service) => service.kind === "site");
   const card = el("section", { class: "contact-sites-card", id: `contact-sites-${peer}` }, [
@@ -885,9 +823,6 @@ export function renderContactSites(ctx: ViewContext, peer: string): HTMLElement 
   }
   const list = el("ul", { class: "contact-sites-list" });
   for (const site of sites) {
-    const allowedByPolicy = workflow.siteAudience[site.id] !== "selected" ||
-      workflow.siteVisibility.some((entry) => entry.siteId === site.id && entry.peer === peer && entry.listed);
-    if (!allowedByPolicy) continue;
     const item = el("li", { class: "contact-site-row", data: { siteId: site.id } }, [
       el("strong", {}, [site.label]),
       el("code", {}, [site.locator]),
@@ -900,18 +835,15 @@ export function renderContactSites(ctx: ViewContext, peer: string): HTMLElement 
     item.append(copy);
     list.append(item);
   }
-  if (list.children.length === 0) {
-    card.append(el("p", { class: "empty" }, [i18n.t("workflow-contact-sites-empty")]));
-  } else {
-    card.append(list);
-  }
+  card.append(list);
   return card;
 }
 
 export function renderHostedSiteControls(ctx: ViewContext, siteId: string, name: string): HTMLElement {
   const { i18n } = ctx;
   const workflow = loadWorkflowState();
-  const audience = workflow.siteAudience[siteId] ?? "contacts";
+  const site = workflow.sites.find((entry) => entry.id === siteId);
+  const audience = site?.visibility ?? workflow.siteAudience[siteId] ?? "contacts";
   const wrap = el("div", { class: "site-audience-controls" });
   const select = el("select", { ariaLabel: i18n.t("workflow-site-audience") });
   for (const value of ["public", "contacts", "selected"] as const) {
@@ -923,65 +855,16 @@ export function renderHostedSiteControls(ctx: ViewContext, siteId: string, name:
     const selected = (["public", "contacts", "selected"] as const).find(
       (value) => value === select.value,
     ) ?? "contacts";
-    setSiteAudience(siteId, selected);
-    ctx.rerender();
+    void runWorkflow(ctx, async () => {
+      await workflowAction("sites.set_visibility", {
+        id: siteId,
+        visibility: selected,
+        selected: site?.selected ?? [],
+      });
+    });
   });
   wrap.append(el("span", { class: "explainer" }, [i18n.t("workflow-site-audience-for", { name })]), select);
   return wrap;
-}
-
-export function openSitePreview(ctx: ViewContext, siteId: string, title: string): void {
-  sitePreviewOpen = siteId;
-  const { i18n, state } = ctx;
-  const link = state.shareLinks.find((entry) => entry.id === siteId);
-  const modal = el("div", {
-    class: "site-preview-backdrop",
-    id: "site-preview-dialog",
-    role: "dialog",
-    ariaLabel: i18n.t("workflow-site-preview-title", { name: title }),
-  });
-  modal.setAttribute("aria-modal", "true");
-  const close = el("button", { type: "button", class: "secondary-button", id: "site-preview-close" }, [
-    i18n.t("workflow-close"),
-  ]);
-  close.addEventListener("click", () => {
-    sitePreviewOpen = "";
-    modal.remove();
-    ctx.rerender();
-  });
-  const frame = el("iframe", {
-    class: "site-preview-frame",
-    id: "site-preview-frame",
-    title: i18n.t("workflow-site-preview-title", { name: title }),
-  });
-  frame.setAttribute("sandbox", "allow-scripts");
-  frame.setAttribute("referrerpolicy", "no-referrer");
-  frame.setAttribute("srcdoc", `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'"><style>body{font:14px system-ui;padding:16px;color:#111;background:#fff}h1{font-size:18px}code{overflow-wrap:anywhere}</style><h1>${escapeHtml(title)}</h1><p>Isolated site preview</p><code>${escapeHtml(link?.target ?? "")}</code><p>${escapeHtml(siteId)}</p>`);
-  modal.append(
-    el("div", { class: "site-preview-card" }, [
-      el("div", { class: "inline-actions" }, [el("h2", {}, [title]), close]),
-      frame,
-      el("p", { class: "explainer" }, [i18n.t("workflow-site-preview-note")]),
-    ]),
-  );
-  document.body.append(modal);
-  void (async () => {
-    try {
-      const response = await ctx.client.readShareLink(siteId);
-      const binary = window.atob(response.content);
-      const bytes = new Uint8Array(binary.length);
-      for (let index = 0; index < binary.length; index += 1) {
-        bytes[index] = binary.charCodeAt(index);
-      }
-      frame.setAttribute("srcdoc", new TextDecoder().decode(bytes));
-    } catch {
-      const message = escapeHtml(i18n.t("workflow-site-preview-unavailable"));
-      frame.setAttribute(
-        "srcdoc",
-        `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><p>${message}</p>`,
-      );
-    }
-  })();
 }
 
 function escapeHtml(value: string): string {
@@ -996,6 +879,76 @@ function escapeHtml(value: string): string {
   });
 }
 
+export function openSitePreview(ctx: ViewContext, siteId: string, title: string): void {
+  sitePreviewOpen = siteId;
+  const { i18n } = ctx;
+  const modal = el("div", {
+    class: "site-preview-backdrop",
+    id: "site-preview-dialog",
+    role: "dialog",
+    ariaLabel: i18n.t("workflow-site-preview-title", { name: title }),
+  });
+  modal.setAttribute("aria-modal", "true");
+  const close = el("button", { type: "button", class: "secondary-button", id: "site-preview-close" }, [
+    i18n.t("workflow-close"),
+  ]);
+  const frame = el("iframe", {
+    class: "site-preview-frame",
+    id: "site-preview-frame",
+    title: i18n.t("workflow-site-preview-title", { name: title }),
+  });
+  frame.setAttribute("sandbox", "");
+  frame.setAttribute("referrerpolicy", "no-referrer");
+  frame.setAttribute("srcdoc", `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><p>${escapeHtml(i18n.t("workflow-site-preview-loading"))}</p>`);
+  close.addEventListener("click", () => {
+    void (async () => {
+      if (activeSitePreviewId) {
+        try {
+          await workflowAction("sites.preview_close", { preview_id: activeSitePreviewId });
+        } catch {
+          // The preview may already have expired.
+        }
+      }
+      activeSitePreviewId = "";
+      sitePreviewOpen = "";
+      modal.remove();
+      ctx.rerender();
+    })();
+  });
+  modal.append(
+    el("div", { class: "site-preview-card" }, [
+      el("div", { class: "inline-actions" }, [el("h2", {}, [title]), close]),
+      frame,
+      el("p", { class: "explainer" }, [i18n.t("workflow-site-preview-note")]),
+    ]),
+  );
+  document.body.append(modal);
+  void (async () => {
+    try {
+      const preview = await ctx.client.workflowCall<{
+        preview_id?: string;
+        url?: string;
+        sandbox?: string;
+        error?: string;
+      }>("sites.preview_open", { id: siteId });
+      const result = preview.result;
+      if (!result.url) throw new Error(result.error || i18n.t("workflow-site-preview-unavailable"));
+      activeSitePreviewId = result.preview_id ?? "";
+      frame.setAttribute("sandbox", result.sandbox ?? "");
+      frame.removeAttribute("srcdoc");
+      frame.setAttribute("src", result.url);
+    } catch (error) {
+      const message = escapeHtml(
+        `${i18n.t("workflow-site-preview-unavailable")}: ${errorText(error)}`,
+      );
+      frame.setAttribute(
+        "srcdoc",
+        `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><p>${message}</p>`,
+      );
+    }
+  })();
+}
+
 export function isSitePreviewOpen(): boolean {
   return sitePreviewOpen.length > 0;
 }
@@ -1003,3 +956,5 @@ export function isSitePreviewOpen(): boolean {
 export function closeSitePreview(): void {
   sitePreviewOpen = "";
 }
+
+export { setPeerBlocked };

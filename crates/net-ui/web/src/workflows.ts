@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-//! Local control-plane records for incoming requests, VPN groups, media
-//! sessions, and site visibility. These records describe user intent; the
-//! transport and TUN/media data planes enforce their own capabilities.
+//! Daemon-backed workflow state cache. The renderer never stores workflow
+//! authority locally: every read and mutation goes through `WorkflowCall`.
 
-export const WORKFLOW_STORAGE_KEY = "quantlinks.ui.workflows.v1";
+import type { NetApiClient } from "./api";
+
 export const LOCAL_ACTOR = "self";
 
 export type NotificationKind =
@@ -24,6 +24,10 @@ export interface WorkflowNotification {
   createdAtMs: number;
   read: boolean;
   state: NotificationState;
+  requestId: string;
+  feature: string;
+  requestKind: string;
+  detail: Record<string, unknown>;
 }
 
 export type VpnRole = "owner" | "admin" | "member";
@@ -42,13 +46,16 @@ export interface VpnNetwork {
   owner: string;
   members: VpnMember[];
   routes: string[];
-  gateways: string[];
+  gateways: Array<{ member: string; routes: string[]; exit: boolean }>;
   exitNode: string;
   epoch: number;
   serviceRunning: boolean;
   localConnected: boolean;
   ownershipTransferTo: string;
   createdAtMs: number;
+  acceptedPolicy: boolean;
+  mayConnect: boolean;
+  addresses: Record<string, string>;
 }
 
 export interface VpnInvite {
@@ -74,6 +81,10 @@ export interface MediaSession {
   createdAtMs: number;
   startedAtMs: number;
   endedAtMs: number;
+  mode: MediaMode;
+  preview: string | null;
+  reason: string;
+  pttState: string;
 }
 
 export interface SiteVisibility {
@@ -83,6 +94,56 @@ export interface SiteVisibility {
 }
 
 export type TransferDecision = "accepted" | "declined" | "cancelled";
+
+export interface DaemonTransfer {
+  id: string;
+  resource_id: string;
+  direction: string;
+  peer: string;
+  state: string;
+  name: string;
+  mime: string;
+  purpose: string;
+  size: number;
+  bytes_received: number;
+  total_bytes: number;
+  attachment_id: string | null;
+  request_id: string | null;
+  can_accept: boolean;
+  can_cancel: boolean;
+  reason: string | null;
+}
+
+export interface HostedSite {
+  id: string;
+  address: string;
+  title: string;
+  visibility: "public" | "contacts" | "selected";
+  selected: string[];
+}
+
+export interface DaemonRequest {
+  id: string;
+  feature: string;
+  kind: string;
+  actor: string;
+  recipient: string;
+  target: string;
+  summary: string;
+  detail: Record<string, unknown>;
+  state: string;
+  created_ms: number;
+  expires_ms: number;
+  read: boolean;
+  dismissed: boolean;
+}
+
+export interface WorkflowGate {
+  open: boolean;
+  platform: string;
+  reason: string;
+  development: boolean;
+}
 
 export interface WorkflowState {
   version: 1;
@@ -96,6 +157,15 @@ export interface WorkflowState {
   autoAcceptPeers: string[];
   blockedPeers: string[];
   fileOffers: Record<string, "accepted" | "declined">;
+  requests: DaemonRequest[];
+  transfers: DaemonTransfer[];
+  sites: HostedSite[];
+  self: string;
+  unreadRequests: number;
+  gates: {
+    vpn: WorkflowGate;
+    media: WorkflowGate;
+  };
 }
 
 export function emptyWorkflowState(): WorkflowState {
@@ -111,553 +181,375 @@ export function emptyWorkflowState(): WorkflowState {
     autoAcceptPeers: [],
     blockedPeers: [],
     fileOffers: {},
+    requests: [],
+    transfers: [],
+    sites: [],
+    self: "",
+    unreadRequests: 0,
+    gates: {
+      vpn: { open: true, platform: "", reason: "", development: false },
+      media: { open: true, platform: "", reason: "", development: false },
+    },
   };
 }
 
-function nextId(prefix: string): string {
-  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+let snapshot: WorkflowState = emptyWorkflowState();
+let daemonClient: NetApiClient | null = null;
+let refreshPromise: Promise<void> | null = null;
+
+export function configureWorkflowSync(client: NetApiClient): void {
+  daemonClient = client;
 }
 
 export function loadWorkflowState(): WorkflowState {
-  try {
-    const raw = window.localStorage.getItem(WORKFLOW_STORAGE_KEY);
-    if (!raw) return emptyWorkflowState();
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const parsed = JSON.parse(raw) as Partial<WorkflowState>;
-    if (parsed.version !== 1) return emptyWorkflowState();
-    return {
-      ...emptyWorkflowState(),
-      ...parsed,
-      notifications: Array.isArray(parsed.notifications) ? parsed.notifications : [],
-      vpnNetworks: Array.isArray(parsed.vpnNetworks) ? parsed.vpnNetworks : [],
-      vpnInvites: Array.isArray(parsed.vpnInvites) ? parsed.vpnInvites : [],
-      mediaSessions: Array.isArray(parsed.mediaSessions) ? parsed.mediaSessions : [],
-      siteVisibility: Array.isArray(parsed.siteVisibility) ? parsed.siteVisibility : [],
-      siteAudience: parsed.siteAudience && typeof parsed.siteAudience === "object" ? parsed.siteAudience : {},
-      transferDecisions:
-        parsed.transferDecisions && typeof parsed.transferDecisions === "object"
-          ? parsed.transferDecisions
-          : {},
-      autoAcceptPeers: Array.isArray(parsed.autoAcceptPeers) ? parsed.autoAcceptPeers : [],
-      blockedPeers: Array.isArray(parsed.blockedPeers) ? parsed.blockedPeers : [],
-      fileOffers:
-        parsed.fileOffers && typeof parsed.fileOffers === "object" ? parsed.fileOffers : {},
-    };
-  } catch {
-    return emptyWorkflowState();
+  return snapshot;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function asNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const out: Record<string, unknown> = {};
+    for (const [key, entry] of Object.entries(value)) out[key] = entry;
+    return out;
   }
+  return {};
 }
 
-type WorkflowSyncClient = {
-  mutateWorkspaceExtras: (request: {
-    action: string;
-    resolution: string;
-    idempotency_key: string;
-  }) => Promise<unknown>;
-};
-
-let workflowSyncClient: WorkflowSyncClient | null = null;
-let workflowSyncQueue: Promise<void> = Promise.resolve();
-let hydratedFromDaemon = false;
-
-export function configureWorkflowSync(client: WorkflowSyncClient): void {
-  workflowSyncClient = client;
+function requestKind(request: DaemonRequest): NotificationKind {
+  if (request.feature === "transfers" || request.kind === "file_offer") return "file-offer";
+  if (request.feature === "vpn" && request.kind === "vpn_invite") return "vpn-invite";
+  if (request.feature === "vpn" && request.kind === "vpn_transfer") return "ownership-transfer";
+  if (request.feature === "media") return "media-request";
+  return "system";
 }
 
-export function hydrateWorkflowState(json: string | undefined): void {
-  if (hydratedFromDaemon) return;
-  hydratedFromDaemon = true;
-  if (!json || json.trim().length === 0) return;
-  try {
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion
-    const parsed = JSON.parse(json) as Partial<WorkflowState>;
-    if (parsed.version !== 1) return;
-    window.localStorage.setItem(WORKFLOW_STORAGE_KEY, json);
-  } catch {
-    // Keep locally valid state when the daemon copy cannot be parsed.
-  }
+function requestState(state: string): NotificationState {
+  if (state === "pending") return "pending";
+  if (state === "accepted") return "accepted";
+  if (state === "declined" || state === "cancelled" || state === "expired") return "declined";
+  return "done";
 }
 
-export function resetWorkflowHydrationForTests(): void {
-  hydratedFromDaemon = false;
+function mediaMode(value: string): MediaMode {
+  return value === "voice-note" || value === "video-note" || value === "ptt" || value === "live-video"
+    ? value
+    : "voice-note";
 }
 
-export function saveWorkflowState(state: WorkflowState): void {
-  const json = JSON.stringify(state);
-  window.localStorage.setItem(WORKFLOW_STORAGE_KEY, json);
-  if (workflowSyncClient) {
-    const client = workflowSyncClient;
-    workflowSyncQueue = workflowSyncQueue
-      .then(() =>
-        client
-          .mutateWorkspaceExtras({
-            action: "workflow_save",
-            resolution: json,
-            idempotency_key: `workflow-save-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          })
-          .then(() => undefined),
-      )
-      .catch(() => undefined);
-  }
-}
-
-export function resetWorkflowStateForTests(): void {
-  window.localStorage.removeItem(WORKFLOW_STORAGE_KEY);
-}
-
-export function notify(
-  state: WorkflowState,
-  input: Omit<WorkflowNotification, "id" | "createdAtMs" | "read" | "state">,
-): WorkflowNotification {
-  const item: WorkflowNotification = {
-    ...input,
-    id: nextId("notification"),
-    createdAtMs: Date.now(),
-    read: false,
-    state: "pending",
+function mapSession(raw: Record<string, unknown>): MediaSession {
+  const modeText = asString(raw["mode"]) || asString(raw["kind"]) || "voice-note";
+  const mode = mediaMode(modeText);
+  const rawModes = Array.isArray(raw["modes"]) ? raw["modes"] : [modeText];
+  const modes = rawModes
+    .filter((entry): entry is string => typeof entry === "string")
+    .map(mediaMode);
+  const rawState = asString(raw["state"]);
+  const state: MediaSessionState =
+    rawState === "active" || rawState === "declined"
+      ? rawState
+      : rawState === "ended" || rawState === "failed"
+        ? "ended"
+        : rawState === "pending"
+          ? "pending"
+          : "pending";
+  const direction = asString(raw["media_direction"]) || "outgoing";
+  const peer = asString(raw["peer"]);
+  const self = asString(raw["me"]) || asString(snapshot.self);
+  const from = direction === "incoming" ? peer : self || asString(raw["from"]) || LOCAL_ACTOR;
+  const to = direction === "incoming" ? self || asString(raw["to"]) || LOCAL_ACTOR : peer;
+  return {
+    id: asString(raw["id"]),
+    peer,
+    from,
+    to,
+    modes: modes.length > 0 ? modes : [mode],
+    state,
+    createdAtMs: asNumber(raw["created_ms"]),
+    startedAtMs: asNumber(raw["started_ms"]),
+    endedAtMs: asNumber(raw["ended_ms"]),
+    mode,
+    preview: typeof raw["preview"] === "string" ? raw["preview"] : null,
+    reason: asString(raw["reason"]),
+    pttState: asString(raw["ptt_state"]),
   };
-  state.notifications.unshift(item);
-  return item;
 }
 
-export function markNotificationRead(state: WorkflowState, id: string): void {
-  const item = state.notifications.find((entry) => entry.id === id);
-  if (item) item.read = true;
+function mapNetwork(raw: Record<string, unknown>): VpnNetwork {
+  const members = Array.isArray(raw["members"]) ? raw["members"] : [];
+  const addresses: Record<string, string> = {};
+  const transfer = asRecord(raw["transfer"]);
+  return {
+    id: asString(raw["network"]) || asString(raw["id"]),
+    name: asString(raw["name"]),
+    owner: asString(raw["owner"]),
+    members: members.map((value) => {
+      const member = asRecord(value);
+      const peer = asString(member["peer"]);
+      const address = asString(member["address"]);
+      if (address.length > 0) addresses[peer] = address;
+      const rawRole = asString(member["role"]);
+      const role: VpnRole =
+        rawRole === "owner" ? "owner" : rawRole === "admin" ? "admin" : "member";
+      const granted = member["granted"] === true || member["connect"] === true;
+      return { peer, role, connect: granted, state: "active" as const };
+    }),
+    routes: Array.isArray(raw["routes"]) ? raw["routes"].filter((v): v is string => typeof v === "string") : [],
+    gateways: (() => {
+      const rawGateways = asRecord(raw["policy"])["gateways"];
+      if (!Array.isArray(rawGateways)) return [];
+      const out: Array<{ member: string; routes: string[]; exit: boolean }> = [];
+      for (const value of rawGateways) {
+        const gateway = asRecord(value);
+        out.push({
+          member: asString(gateway["member"]),
+          routes: Array.isArray(gateway["routes"])
+            ? gateway["routes"].filter((v): v is string => typeof v === "string")
+            : [],
+          exit: gateway["exit"] === true,
+        });
+      }
+      return out;
+    })(),
+    exitNode: asString(raw["exit_node"]),
+    epoch: asNumber(raw["epoch"]),
+    serviceRunning: raw["service_running"] === true,
+    localConnected: raw["connected"] === true || raw["local_connected"] === true,
+    ownershipTransferTo: asString(transfer["successor"]),
+    createdAtMs: asNumber(raw["created_ms"]),
+    acceptedPolicy: raw["accepted_policy"] === true,
+    mayConnect: raw["may_connect"] === true,
+    addresses,
+  };
 }
 
-export function markAllNotificationsRead(state: WorkflowState): void {
-  for (const item of state.notifications) item.read = true;
+function rebuildWorkflowState(
+  snapshotRaw: Record<string, unknown>,
+  requestsRaw: Record<string, unknown>,
+  policyRaw: Record<string, unknown>,
+  vpnRaw: Record<string, unknown>,
+  mediaRaw: Record<string, unknown>,
+  sitesRaw: Record<string, unknown>,
+  transfersRaw: Record<string, unknown>,
+): WorkflowState {
+  const state = emptyWorkflowState();
+  const requests = Array.isArray(requestsRaw["requests"])
+    ? requestsRaw["requests"].map((value) => {
+        const item = asRecord(value);
+        return {
+          id: asString(item["id"]),
+          feature: asString(item["feature"]),
+          kind: asString(item["kind"]),
+          actor: asString(item["actor"]),
+          recipient: asString(item["recipient"]),
+          target: asString(item["target"]),
+          summary: asString(item["summary"]),
+          detail: asRecord(item["detail"]),
+          state: asString(item["state"]),
+          created_ms: asNumber(item["created_ms"]),
+          expires_ms: asNumber(item["expires_ms"]),
+          read: item["read"] === true,
+          dismissed: item["dismissed"] === true,
+        } satisfies DaemonRequest;
+      })
+    : [];
+  state.requests = requests;
+  state.unreadRequests = asNumber(requestsRaw["unread"]);
+  const self = asString(asRecord(snapshotRaw["vpn"])["me"]) || asString(snapshotRaw["endpoint"]);
+  state.self = self;
+  const gates = asRecord(snapshotRaw["gates"]);
+  for (const capability of ["vpn", "media"] as const) {
+    const raw = asRecord(gates[capability]);
+    if (Object.keys(raw).length > 0) {
+      state.gates[capability] = {
+        open: raw["open"] !== false,
+        platform: asString(raw["platform"]),
+        reason: asString(raw["reason"]),
+        development: raw["development"] === true,
+      };
+    }
+  }
+  state.notifications = requests.map((request) => ({
+    id: request.id,
+    kind: requestKind(request),
+    actor: request.actor,
+    targetId: request.target,
+    summary: request.summary,
+    createdAtMs: request.created_ms,
+    read: request.read,
+    state: requestState(request.state),
+    requestId: request.id,
+    feature: request.feature,
+    requestKind: request.kind,
+    detail: request.detail,
+  }));
+  const blocked = Array.isArray(policyRaw["blocked"]) ? policyRaw["blocked"] : [];
+  state.blockedPeers = blocked
+    .map((value) => asString(asRecord(value)["peer"]))
+    .filter((value) => value.length > 0);
+  const auto = policyRaw["auto_accept"];
+  if (Array.isArray(auto)) {
+    state.autoAcceptPeers = auto.filter((value): value is string => typeof value === "string");
+  } else if (auto && typeof auto === "object" && !Array.isArray(auto)) {
+    state.autoAcceptPeers = Object.entries(auto)
+      .filter(([, enabled]) => enabled === true)
+      .map(([peer]) => peer);
+  }
+  const networks = Array.isArray(vpnRaw["networks"]) ? vpnRaw["networks"] : [];
+  state.vpnNetworks = networks.map((value) => mapNetwork(asRecord(value)));
+  const invites: VpnInvite[] = [];
+  for (const network of networks) {
+    const raw = asRecord(network);
+    const networkId = asString(raw["network"]) || asString(raw["id"]);
+    const networkName = asString(raw["name"]);
+    const list = Array.isArray(raw["invites"]) ? raw["invites"] : [];
+    for (const value of list) {
+      const invite = asRecord(value);
+      invites.push({
+        id: asString(invite["id"]),
+        networkId,
+        networkName,
+        from: asString(raw["me"]) || self,
+        to: asString(invite["peer"]),
+        state: asString(invite["state"]) === "declined" ? "declined" : "pending",
+        createdAtMs: 0,
+      });
+    }
+  }
+  for (const request of requests) {
+    if (request.feature === "vpn" && request.kind === "vpn_invite" && request.state === "pending") {
+      invites.push({
+        id: asString(request.detail["invite"]) || request.id,
+        networkId: asString(request.detail["network"]) || request.target,
+        networkName: asString(request.detail["name"]) || "VPN",
+        from: request.actor,
+        to: self,
+        state: "pending",
+        createdAtMs: request.created_ms,
+      });
+    }
+  }
+  state.vpnInvites = invites;
+  const rawSessions = Array.isArray(mediaRaw["sessions"]) ? mediaRaw["sessions"] : [];
+  state.mediaSessions = rawSessions.map((value) => mapSession(asRecord(value)));
+  const rawSites = Array.isArray(sitesRaw["sites"]) ? sitesRaw["sites"] : [];
+  state.sites = rawSites.map((value) => {
+    const site = asRecord(value);
+    const id = asString(site["id"]);
+    const visibility = asString(site["visibility"]);
+    const audience =
+      visibility === "public" || visibility === "contacts" || visibility === "selected"
+        ? visibility
+        : "contacts";
+    const selected = Array.isArray(site["selected"])
+      ? site["selected"].filter((entry): entry is string => typeof entry === "string")
+      : [];
+    if (id.length > 0) {
+      state.siteAudience[id] = audience;
+      for (const peer of selected) state.siteVisibility.push({ siteId: id, peer, listed: true });
+    }
+    return { id, address: asString(site["address"]), title: asString(site["title"]), visibility: audience, selected };
+  });
+  const rawTransfers = Array.isArray(transfersRaw["transfers"]) ? transfersRaw["transfers"] : [];
+  state.transfers = rawTransfers.map((value) => {
+    const transfer = asRecord(value);
+    const size = asNumber(transfer["size"]) || asNumber(transfer["total_bytes"]);
+    return {
+      id: asString(transfer["id"]),
+      resource_id: asString(transfer["resource_id"]) || asString(transfer["id"]),
+      direction: asString(transfer["direction"]),
+      peer: asString(transfer["peer"]),
+      state: asString(transfer["state"]),
+      name: asString(transfer["name"]),
+      mime: asString(transfer["mime"]),
+      purpose: asString(transfer["purpose"]),
+      size,
+      bytes_received: asNumber(transfer["bytes_transferred"]) || asNumber(transfer["bytes_received"]),
+      total_bytes: size,
+      attachment_id: typeof transfer["attachment_id"] === "string" ? transfer["attachment_id"] : null,
+      request_id: typeof transfer["request_id"] === "string" ? transfer["request_id"] : null,
+      can_accept: transfer["can_accept"] === true,
+      can_cancel: transfer["can_cancel"] === true,
+      reason: typeof transfer["reason"] === "string" ? transfer["reason"] : null,
+    } satisfies DaemonTransfer;
+  });
+  return state;
 }
 
-export function dismissNotification(state: WorkflowState, id: string): void {
-  state.notifications = state.notifications.filter((entry) => entry.id !== id);
+export async function refreshWorkflowState(): Promise<void> {
+  if (!daemonClient) return;
+  if (refreshPromise) return refreshPromise;
+  const client = daemonClient;
+  refreshPromise = (async () => {
+    try {
+      const [snap, requests, policy, vpn, media, sites, transfers] = await Promise.all([
+        client.workflowCall<Record<string, unknown>>("system.snapshot", {}),
+        client.workflowCall<Record<string, unknown>>("requests.list", {}),
+        client.workflowCall<Record<string, unknown>>("policy.list", {}),
+        client.workflowCall<Record<string, unknown>>("vpn.list", {}),
+        client.workflowCall<Record<string, unknown>>("media.list", { include_ended: true }),
+        client.workflowCall<Record<string, unknown>>("sites.list", {}),
+        client.workflowCall<Record<string, unknown>>("transfers.list", {}),
+      ]);
+      snapshot = rebuildWorkflowState(
+        snap.result,
+        requests.result,
+        policy.result,
+        vpn.result,
+        media.result,
+        sites.result,
+        transfers.result,
+      );
+    } catch {
+      // Keep the last daemon snapshot when a feature is unavailable on this role.
+    }
+  })().finally(() => {
+    refreshPromise = null;
+  });
+  return refreshPromise;
+}
+
+export async function workflowCall<T = unknown>(
+  operation: string,
+  args: Record<string, unknown> = {},
+  payloadHex = "",
+): Promise<T> {
+  if (!daemonClient) throw new Error("daemon client is not configured");
+  const reply = await daemonClient.workflowCall<T>(operation, args, payloadHex);
+  await refreshWorkflowState();
+  return reply.result;
+}
+
+export async function workflowAction(
+  operation: string,
+  args: Record<string, unknown> = {},
+  payloadHex = "",
+): Promise<void> {
+  await workflowCall(operation, args, payloadHex);
 }
 
 export function unreadNotificationCount(state: WorkflowState): number {
-  return state.notifications.filter((entry) => !entry.read).length;
-}
-
-export function vpnMember(network: VpnNetwork, peer: string): VpnMember | undefined {
-  return network.members.find((member) => member.peer === peer);
-}
-
-function requireMember(network: VpnNetwork, peer: string): VpnMember {
-  const member = vpnMember(network, peer);
-  if (!member || member.state !== "active") throw new Error("vpn-not-a-member");
-  return member;
-}
-
-export function isVpnOwner(network: VpnNetwork, actor: string): boolean {
-  return network.owner === actor;
-}
-
-export function isVpnAdmin(network: VpnNetwork, actor: string): boolean {
-  const member = vpnMember(network, actor);
-  return network.owner === actor || (member?.state === "active" && member.role === "admin");
-}
-
-export function canVpnConnect(network: VpnNetwork, actor: string): boolean {
-  const member = vpnMember(network, actor);
-  return member?.state === "active" && member.connect;
-}
-
-export function createVpnNetwork(name: string, invitedPeers: string[]): VpnNetwork {
-  const trimmed = name.trim();
-  if (trimmed.length === 0) throw new Error("vpn-name-required");
-  const now = Date.now();
-  const id = nextId("vpn");
-  const network: VpnNetwork = {
-    id,
-    name: trimmed,
-    owner: LOCAL_ACTOR,
-    members: [{ peer: LOCAL_ACTOR, role: "owner", connect: false, state: "active" }],
-    routes: [],
-    gateways: [],
-    exitNode: "",
-    epoch: 1,
-    serviceRunning: false,
-    localConnected: false,
-    ownershipTransferTo: "",
-    createdAtMs: now,
-  };
-  const state = loadWorkflowState();
-  state.vpnNetworks.unshift(network);
-  for (const peer of invitedPeers.filter((entry) => entry.length > 0 && entry !== LOCAL_ACTOR)) {
-    const invite: VpnInvite = {
-      id: nextId("vpn-invite"),
-      networkId: id,
-      networkName: trimmed,
-      from: LOCAL_ACTOR,
-      to: peer,
-      state: "pending",
-      createdAtMs: now,
-    };
-    state.vpnInvites.unshift(invite);
-    notify(state, {
-      kind: "vpn-invite",
-      actor: LOCAL_ACTOR,
-      targetId: invite.id,
-      summary: `Invitation to join VPN “${trimmed}”`,
-    });
-  }
-  saveWorkflowState(state);
-  return network;
-}
-
-export function addVpnMember(networkId: string, peer: string): VpnInvite {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!isVpnAdmin(network, LOCAL_ACTOR)) throw new Error("vpn-admin-required");
-  if (peer.length === 0) throw new Error("vpn-member-required");
-  if (vpnMember(network, peer)) throw new Error("vpn-already-member");
-  const invite: VpnInvite = {
-    id: nextId("vpn-invite"),
-    networkId,
-    networkName: network.name,
-    from: LOCAL_ACTOR,
-    to: peer,
-    state: "pending",
-    createdAtMs: Date.now(),
-  };
-  state.vpnInvites.unshift(invite);
-  saveWorkflowState(state);
-  return invite;
-}
-
-/** Applies an invitation on the recipient's device. */
-export function acceptVpnInvite(inviteId: string, actor = LOCAL_ACTOR): VpnNetwork {
-  const state = loadWorkflowState();
-  const invite = state.vpnInvites.find((entry) => entry.id === inviteId);
-  if (!invite || invite.state !== "pending") throw new Error("vpn-invite-not-found");
-  if (invite.to !== actor) throw new Error("vpn-invite-not-for-actor");
-  invite.state = "accepted";
-  let network = state.vpnNetworks.find((entry) => entry.id === invite.networkId);
-  if (!network) {
-    network = {
-      id: invite.networkId,
-      name: invite.networkName,
-      owner: invite.from,
-      members: [
-        { peer: invite.from, role: "owner", connect: false, state: "active" },
-        { peer: actor, role: "member", connect: false, state: "active" },
-      ],
-      routes: [],
-      gateways: [],
-      exitNode: "",
-      epoch: 1,
-      serviceRunning: false,
-      localConnected: false,
-      ownershipTransferTo: "",
-      createdAtMs: Date.now(),
-    };
-    state.vpnNetworks.unshift(network);
-  } else if (!vpnMember(network, actor)) {
-    network.members.push({ peer: actor, role: "member", connect: false, state: "active" });
-  }
-  const notification = state.notifications.find((entry) => entry.targetId === invite.id);
-  if (notification) notification.state = "accepted";
-  saveWorkflowState(state);
-  return network;
-}
-
-export function setVpnConnect(networkId: string, peer: string, grant: boolean): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!isVpnAdmin(network, LOCAL_ACTOR)) throw new Error("vpn-admin-required");
-  const member = requireMember(network, peer);
-  if (member.role === "owner" && !grant) member.connect = false;
-  else member.connect = grant;
-  if (!grant) {
-    if (peer === LOCAL_ACTOR) network.localConnected = false;
-    network.epoch += 1;
-  }
-  saveWorkflowState(state);
-  return network;
-}
-
-export function setVpnAdmin(networkId: string, peer: string, admin: boolean): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!isVpnOwner(network, LOCAL_ACTOR)) throw new Error("vpn-owner-required");
-  if (peer === network.owner) throw new Error("vpn-cannot-demote-owner");
-  const member = requireMember(network, peer);
-  member.role = admin ? "admin" : "member";
-  saveWorkflowState(state);
-  return network;
-}
-
-export function removeVpnMember(networkId: string, peer: string): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!isVpnAdmin(network, LOCAL_ACTOR)) throw new Error("vpn-admin-required");
-  const member = requireMember(network, peer);
-  if (member.role === "owner") throw new Error("vpn-owner-required");
-  if (member.role === "admin" && !isVpnOwner(network, LOCAL_ACTOR)) {
-    throw new Error("vpn-owner-required");
-  }
-  network.members = network.members.filter((entry) => entry.peer !== peer);
-  network.epoch += 1;
-  saveWorkflowState(state);
-  return network;
-}
-
-export function setVpnService(networkId: string, running: boolean): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!isVpnAdmin(network, LOCAL_ACTOR)) throw new Error("vpn-admin-required");
-  network.serviceRunning = running;
-  if (!running) {
-    network.localConnected = false;
-    network.epoch += 1;
-  }
-  saveWorkflowState(state);
-  return network;
-}
-
-export function connectVpn(networkId: string, actor = LOCAL_ACTOR): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!canVpnConnect(network, actor)) throw new Error("vpn-connect-not-granted");
-  if (!network.serviceRunning) throw new Error("vpn-service-offline");
-  if (actor === LOCAL_ACTOR) network.localConnected = true;
-  saveWorkflowState(state);
-  return network;
-}
-
-export function disconnectVpn(networkId: string): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  network.localConnected = false;
-  saveWorkflowState(state);
-  return network;
-}
-
-export function proposeVpnOwnership(networkId: string, successor: string): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!isVpnOwner(network, LOCAL_ACTOR)) throw new Error("vpn-owner-required");
-  requireMember(network, successor);
-  if (successor === network.owner) throw new Error("vpn-already-owner");
-  network.ownershipTransferTo = successor;
-  const notification = notify(state, {
-    kind: "ownership-transfer",
-    actor: LOCAL_ACTOR,
-    targetId: network.id,
-    summary: `Transfer ownership of VPN “${network.name}” to ${successor}`,
-  });
-  notification.state = "pending";
-  saveWorkflowState(state);
-  return network;
-}
-
-/** Accepts a pending ownership transfer on the successor's device. */
-export function acceptVpnOwnership(networkId: string, actor = LOCAL_ACTOR): VpnNetwork {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!network.ownershipTransferTo || network.ownershipTransferTo !== actor) {
-    throw new Error("vpn-ownership-not-for-actor");
-  }
-  const previous = requireMember(network, network.owner);
-  const successor = requireMember(network, actor);
-  previous.role = "member";
-  previous.connect = false;
-  successor.role = "owner";
-  network.owner = actor;
-  network.ownershipTransferTo = "";
-  for (const notification of state.notifications) {
-    if (notification.kind === "ownership-transfer" && notification.targetId === networkId) {
-      notification.state = "accepted";
-    }
-  }
-  saveWorkflowState(state);
-  return network;
-}
-
-export function deleteVpnNetwork(networkId: string): void {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (!isVpnOwner(network, LOCAL_ACTOR)) throw new Error("vpn-owner-required");
-  state.vpnNetworks = state.vpnNetworks.filter((entry) => entry.id !== networkId);
-  state.vpnInvites = state.vpnInvites.filter((entry) => entry.networkId !== networkId);
-  saveWorkflowState(state);
-}
-
-export function leaveVpnNetwork(networkId: string): void {
-  const state = loadWorkflowState();
-  const network = state.vpnNetworks.find((entry) => entry.id === networkId);
-  if (!network) throw new Error("vpn-not-found");
-  if (network.owner === LOCAL_ACTOR) throw new Error("vpn-transfer-required");
-  network.members = network.members.filter((entry) => entry.peer !== LOCAL_ACTOR);
-  state.vpnNetworks = state.vpnNetworks.filter((entry) => entry.id !== networkId);
-  saveWorkflowState(state);
-}
-
-export function requestMediaSession(peer: string, modes: MediaMode[]): MediaSession {
-  if (peer.length === 0) throw new Error("media-peer-required");
-  if (modes.length === 0) throw new Error("media-mode-required");
-  const state = loadWorkflowState();
-  const session: MediaSession = {
-    id: nextId("media"),
-    peer,
-    from: LOCAL_ACTOR,
-    to: peer,
-    modes: [...new Set(modes)],
-    state: "pending",
-    createdAtMs: Date.now(),
-    startedAtMs: 0,
-    endedAtMs: 0,
-  };
-  state.mediaSessions.unshift(session);
-  saveWorkflowState(state);
-  return session;
-}
-
-/** Accepts a media request on the recipient's device. */
-export function acceptMediaSession(sessionId: string, actor = LOCAL_ACTOR): MediaSession {
-  const state = loadWorkflowState();
-  const session = state.mediaSessions.find((entry) => entry.id === sessionId);
-  if (!session || session.state !== "pending") throw new Error("media-request-not-found");
-  if (session.to !== actor) throw new Error("media-request-not-for-actor");
-  session.state = "active";
-  session.startedAtMs = Date.now();
-  const notification = state.notifications.find((entry) => entry.targetId === session.id);
-  if (notification) notification.state = "accepted";
-  saveWorkflowState(state);
-  return session;
-}
-
-export function declineMediaSession(sessionId: string, actor = LOCAL_ACTOR): MediaSession {
-  const state = loadWorkflowState();
-  const session = state.mediaSessions.find((entry) => entry.id === sessionId);
-  if (!session || session.state !== "pending") throw new Error("media-request-not-found");
-  if (session.to !== actor) throw new Error("media-request-not-for-actor");
-  session.state = "declined";
-  const notification = state.notifications.find((entry) => entry.targetId === session.id);
-  if (notification) notification.state = "declined";
-  saveWorkflowState(state);
-  return session;
-}
-
-export function endMediaSession(sessionId: string): MediaSession {
-  const state = loadWorkflowState();
-  const session = state.mediaSessions.find((entry) => entry.id === sessionId);
-  if (!session) throw new Error("media-session-not-found");
-  session.state = "ended";
-  session.endedAtMs = Date.now();
-  saveWorkflowState(state);
-  return session;
-}
-
-export function setSiteAudience(
-  siteId: string,
-  audience: "public" | "contacts" | "selected",
-): void {
-  const state = loadWorkflowState();
-  state.siteAudience[siteId] = audience;
-  saveWorkflowState(state);
-}
-
-export function siteAudienceFor(state: WorkflowState, siteId: string): "public" | "contacts" | "selected" {
-  return state.siteAudience[siteId] ?? "contacts";
-}
-
-export function setSiteVisibility(siteId: string, peer: string, listed: boolean): void {
-  const state = loadWorkflowState();
-  const existing = state.siteVisibility.find((entry) => entry.siteId === siteId && entry.peer === peer);
-  if (existing) existing.listed = listed;
-  else state.siteVisibility.push({ siteId, peer, listed });
-  saveWorkflowState(state);
-}
-
-export function decideTransfer(resourceId: string, decision: TransferDecision): void {
-  const state = loadWorkflowState();
-  state.transferDecisions[resourceId] = decision;
-  saveWorkflowState(state);
-}
-
-export function clearTransferDecisions(resourceIds: string[]): void {
-  const state = loadWorkflowState();
-  for (const id of resourceIds) delete state.transferDecisions[id];
-  saveWorkflowState(state);
-}
-
-export function setAutoAcceptPeer(peer: string, enabled: boolean): void {
-  const state = loadWorkflowState();
-  const current = new Set(state.autoAcceptPeers);
-  if (enabled) current.add(peer);
-  else current.delete(peer);
-  state.autoAcceptPeers = Array.from(current);
-  saveWorkflowState(state);
+  return state.unreadRequests + state.notifications.filter((entry) => !entry.read && entry.state === "pending").length;
 }
 
 export function autoAcceptsFrom(state: WorkflowState, peer: string): boolean {
   return state.autoAcceptPeers.includes(peer);
 }
 
-export function fileOfferDecision(key: string): "accepted" | "declined" | undefined {
-  return loadWorkflowState().fileOffers[key];
-}
-
-export function ensureFileOfferNotification(key: string, name: string, peer: string): boolean {
-  const state = loadWorkflowState();
-  if (
-    state.notifications.some(
-      (entry) => entry.kind === "file-offer" && entry.targetId === key,
-    )
-  ) {
-    return false;
-  }
-  notify(state, {
-    kind: "file-offer",
-    actor: peer,
-    targetId: key,
-    summary: `Incoming file “${name}”`,
-  });
-  saveWorkflowState(state);
-  return true;
-}
-
-export function decideFileOffer(key: string, decision: "accepted" | "declined"): void {
-  const state = loadWorkflowState();
-  state.fileOffers[key] = decision;
-  const notification = state.notifications.find(
-    (entry) => entry.kind === "file-offer" && entry.targetId === key,
-  );
-  if (notification) {
-    notification.state = decision;
-    notification.read = true;
-  }
-  saveWorkflowState(state);
-}
-
-export function setPeerBlocked(peer: string, blocked: boolean): void {
-  const state = loadWorkflowState();
-  const current = new Set(state.blockedPeers);
-  if (blocked) current.add(peer);
-  else current.delete(peer);
-  state.blockedPeers = Array.from(current);
-  saveWorkflowState(state);
-}
-
 export function isPeerBlocked(peer: string): boolean {
-  return loadWorkflowState().blockedPeers.includes(peer);
+  return snapshot.blockedPeers.includes(peer);
 }
 
-/** Blocked identities are hidden from inbox-facing activity. */
 export function filterBlockedPeers<T extends { source?: string; destination?: string; peer?: string }>(
   items: T[],
 ): T[] {
-  const blocked = new Set(loadWorkflowState().blockedPeers);
+  const blocked = new Set(snapshot.blockedPeers);
   if (blocked.size === 0) return items;
   return items.filter(
     (item) =>
@@ -667,17 +559,50 @@ export function filterBlockedPeers<T extends { source?: string; destination?: st
   );
 }
 
-/** Incoming transfer offers that still require a recipient decision. */
-export function pendingTransferNotifications(
-  state: WorkflowState,
-  transfers: Array<{ resource_id: string; direction: string; state: string }>,
-): string[] {
-  return transfers
-    .filter(
-      (transfer) =>
-        (transfer.direction === "incoming" || transfer.direction === "inbound") &&
-        (transfer.state === "receiving" || transfer.state === "transferring") &&
-        state.transferDecisions[transfer.resource_id] === undefined,
-    )
-    .map((transfer) => transfer.resource_id);
+export async function acceptRequest(id: string): Promise<void> {
+  await workflowAction("requests.accept", { id });
+}
+
+export async function declineRequest(id: string): Promise<void> {
+  await workflowAction("requests.decline", { id });
+}
+
+export async function markRequestsRead(id = ""): Promise<void> {
+  await workflowAction("requests.mark_read", id ? { id } : {});
+}
+
+export async function dismissRequest(id: string): Promise<void> {
+  await workflowAction("requests.dismiss", { id });
+}
+
+export async function setAutoAcceptPeer(peer: string, enabled: boolean): Promise<void> {
+  await workflowAction("policy.auto_accept", { peer, enabled });
+}
+
+export async function setPeerBlocked(peer: string, blocked: boolean): Promise<void> {
+  await workflowAction(blocked ? "policy.block" : "policy.unblock", { peer });
+}
+
+export async function acceptMediaSession(id: string): Promise<void> {
+  await workflowAction("media.accept", { session: id });
+}
+
+export async function declineMediaSession(id: string): Promise<void> {
+  await workflowAction("media.decline", { session: id });
+}
+
+export async function endMediaSession(id: string): Promise<void> {
+  await workflowAction("media.stop", { session: id });
+}
+
+export async function requestMediaSession(peer: string, modes: MediaMode[]): Promise<void> {
+  await workflowAction("media.request", { peer, modes });
+}
+
+export async function vpnAction(operation: string, args: Record<string, unknown>): Promise<void> {
+  await workflowAction(`vpn.${operation}`, args);
+}
+
+export async function mediaAction(operation: string, args: Record<string, unknown>): Promise<void> {
+  await workflowAction(`media.${operation}`, args);
 }

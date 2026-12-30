@@ -22,11 +22,51 @@ pub struct EmbeddedAsset {
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 
-/// Strict Content Security Policy for loopback web mode: no remote code, no
-/// inline script/style, network limited to same-origin local resources/API.
+/// Strict Content Security Policy for loopback web mode.
+///
+/// No remote code or inline script/style is allowed; frames may load only the
+/// daemon's loopback site preview listeners.
 pub const WEB_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
     img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; \
+    frame-src http://*.preview.localhost:*; \
     base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+/// The only source allowed in `frame-src`: per-preview loopback listeners.
+pub const PREVIEW_FRAME_SOURCE: &str = "http://*.preview.localhost:*";
+
+/// Checks that a policy confines framing to the preview source and names no
+/// other explicit HTTP origin. `ipc` lists sources allowed in `connect-src`.
+#[must_use]
+pub fn csp_origins_confined(policy: &str, ipc: &[&str]) -> bool {
+    let mut frames = 0_usize;
+    for directive in policy.split(';') {
+        let mut parts = directive.split_whitespace();
+        let Some(name) = parts.next() else {
+            continue;
+        };
+        let sources: Vec<&str> = parts.collect();
+        if name.eq_ignore_ascii_case("child-src") {
+            return false;
+        }
+        if name.eq_ignore_ascii_case("frame-src") {
+            frames += 1;
+            if sources != [PREVIEW_FRAME_SOURCE] {
+                return false;
+            }
+            continue;
+        }
+        for source in sources {
+            if name == "connect-src" && ipc.contains(&source) {
+                continue;
+            }
+            let lower = source.to_ascii_lowercase();
+            if lower.contains("://") || lower.contains('*') || lower.starts_with("http") {
+                return false;
+            }
+        }
+    }
+    frames == 1
+}
 
 /// Returns every embedded asset.
 #[must_use]

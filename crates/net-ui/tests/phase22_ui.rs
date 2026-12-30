@@ -245,8 +245,34 @@ fn embedded_bundle_assets_are_present_and_csp_is_strict() {
     assert!(WEB_CSP.contains("object-src 'none'"));
     assert!(!WEB_CSP.contains("unsafe-inline"));
     assert!(!WEB_CSP.contains("unsafe-eval"));
-    assert!(!WEB_CSP.contains("http://"));
     assert!(!WEB_CSP.contains("https://"));
+    let confined = net_ui::bundle::csp_origins_confined;
+    assert!(confined(WEB_CSP, &[]));
+    let frame = "frame-src http://*.preview.localhost:*";
+    assert!(WEB_CSP.contains(frame));
+    assert!(!WEB_CSP.replace(frame, "").contains("http://"));
+    for widened in [
+        "frame-src *",
+        "frame-src http://*.localhost:*",
+        "frame-src http://*.preview.localhost:* 'self'",
+        "frame-src http://127.0.0.1:*",
+    ] {
+        assert!(!confined(&WEB_CSP.replace(frame, widened), &[]));
+    }
+    assert!(!confined(
+        &WEB_CSP.replace(
+            "connect-src 'self'",
+            "connect-src http://*.preview.localhost:*"
+        ),
+        &[]
+    ));
+    let shell = include_str!("../src-tauri/tauri.conf.json");
+    let shell_csp = shell
+        .split("\"csp\": \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .expect("shell CSP");
+    assert!(confined(shell_csp, &["http://ipc.localhost"]));
     let headers = security_headers();
     assert!(
         headers
@@ -359,6 +385,25 @@ impl Default for MockBackend {
 }
 
 impl WebApiBackend for MockBackend {
+    fn workflow_call(
+        &self,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+        idempotency_key: &str,
+    ) -> Result<net_api::WorkflowCallResponse, String> {
+        let args: Value = serde_json::from_str(args_json).unwrap();
+        let result_json = if operation == "empty.get" {
+            String::new()
+        } else {
+            json!({"operation": operation, "args": args, "key": idempotency_key}).to_string()
+        };
+        Ok(net_api::WorkflowCallResponse {
+            result_json,
+            payload: payload.to_vec(),
+        })
+    }
+
     fn get_node_status(&self) -> Result<NodeStatus, String> {
         Ok(NodeStatus {
             role: String::from("headless-relay"),
@@ -1672,6 +1717,40 @@ fn serve_connection_writes_http_response_on_loopback() {
     assert!(text.starts_with("HTTP/1.1 200 OK"));
     assert!(text.contains("Content-Security-Policy:"));
     assert!(text.len() > 10_000);
+}
+
+#[test]
+fn workflow_call_bridge_transcodes_args_and_payload() {
+    let backend = MockBackend::default();
+    let call = |params: Value| dispatch_backend_call(&backend, "workflow_call", &params);
+    assert_eq!(
+        call(json!({
+            "operation": "files.put",
+            "args": {"id": 7},
+            "payload_hex": "00aBff",
+            "idempotency_key": "k1"
+        }))
+        .unwrap(),
+        json!({
+            "result": {"operation": "files.put", "args": {"id": 7}, "key": "k1"},
+            "payload_hex": "00abff"
+        })
+    );
+    assert_eq!(
+        call(json!({"operation": "system.status"})).unwrap(),
+        json!({
+            "result": {"operation": "system.status", "args": {}, "key": ""},
+            "payload_hex": ""
+        })
+    );
+    assert_eq!(
+        call(json!({"operation": "empty.get"})).unwrap(),
+        json!({"result": null, "payload_hex": ""})
+    );
+    assert!(call(json!({})).is_err());
+    assert!(call(json!({"operation": "a.get", "args": [1]})).is_err());
+    let error = call(json!({"operation": "a.get", "payload_hex": "zz"})).unwrap_err();
+    assert!(error.contains("payload_hex"), "{error}");
 }
 
 #[test]

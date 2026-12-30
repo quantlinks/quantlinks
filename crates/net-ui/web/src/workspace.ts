@@ -309,7 +309,7 @@ export function buildContactLink(peer: string, displayName: string, endpoint = "
   return `p2p://contact?${params.toString()}`;
 }
 
-export function loadContactEndpoints(): Record<string, string> {
+export function loadLegacyContactEndpoints(): Record<string, string> {
   const raw = readStorage(CONTACT_ENDPOINTS_STORAGE_KEY);
   if (!raw) return {};
   try {
@@ -337,28 +337,12 @@ export function loadContactEndpoints(): Record<string, string> {
   }
 }
 
-export function saveContactEndpoint(peer: string, endpoint: string, existing: Record<string, string>): Record<string, string> {
-  const normalized = endpoint.trim().toLowerCase();
-  if (!MESH_ENDPOINT_PATTERN.test(normalized)) return existing;
-  const next = { ...existing, [peer]: normalized };
+export function clearLegacyContactEndpoints(): void {
   try {
-    window.localStorage.setItem(CONTACT_ENDPOINTS_STORAGE_KEY, JSON.stringify(next));
+    window.localStorage.removeItem(CONTACT_ENDPOINTS_STORAGE_KEY);
   } catch {
-    // Storage can be unavailable; the endpoint remains usable for this session.
+    // Storage can be unavailable in hardened or private contexts.
   }
-  return next;
-}
-
-export function removeContactEndpoint(peer: string, existing: Record<string, string>): Record<string, string> {
-  if (!(peer in existing)) return existing;
-  const next = { ...existing };
-  delete next[peer];
-  try {
-    window.localStorage.setItem(CONTACT_ENDPOINTS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Storage can be unavailable; the removal still applies this session.
-  }
-  return next;
 }
 
 function cleanServiceText(value: unknown, maxBytes: number): string {

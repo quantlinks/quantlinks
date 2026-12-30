@@ -12,11 +12,7 @@ import type { AppState, ChatAttachment } from "./state";
 import { loadState } from "./state";
 import type { ViewContext } from "./views";
 import { contactLabel, shortPeerIdentifier } from "./workspace";
-import {
-  autoAcceptsFrom,
-  loadWorkflowState,
-  setAutoAcceptPeer,
-} from "./workflows";
+import { autoAcceptsFrom, loadWorkflowState, setAutoAcceptPeer } from "./workflows";
 
 let activeScope: "outbound" | "received" = "outbound";
 const selected = new Set<string>();
@@ -209,13 +205,19 @@ export function renderSharedFiles(ctx: ViewContext): HTMLElement {
     });
     toggle.checked = requireAcceptance;
     toggle.addEventListener("change", () => {
-      setAutoAcceptPeer(contact.peer, !toggle.checked);
-      ctx.setNotice(
-        i18n.t(toggle.checked ? "workflow-file-acceptance-required" : "workflow-file-acceptance-auto", {
-          name: peerLabel(state, contact.peer),
-        }),
-      );
-      ctx.rerender();
+      void (async () => {
+        try {
+          await setAutoAcceptPeer(contact.peer, !toggle.checked);
+          ctx.setNotice(
+            i18n.t(toggle.checked ? "workflow-file-acceptance-required" : "workflow-file-acceptance-auto", {
+              name: peerLabel(state, contact.peer),
+            }),
+          );
+        } catch (error) {
+          ctx.setError(friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n));
+        }
+        ctx.rerender();
+      })();
     });
     acceptance.append(
       el("div", { class: "form-row" }, [

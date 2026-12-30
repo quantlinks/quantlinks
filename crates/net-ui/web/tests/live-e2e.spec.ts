@@ -95,6 +95,7 @@ const WEB_API_METHODS = [
   "set_connectivity_paused",
   "read_share_link",
   "start_resource_transfer",
+  "workflow_call",
   "install_plugin",
   "get_dns_policy",
   "update_dns_blocklist",
@@ -255,7 +256,9 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#telemetry-public-publish").check();
     await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
     await page.locator("#telemetry-expires-at").fill("2000000000000");
-    await page.locator("#telemetry-authorization-expires-at").fill("2000000000000");
+    await page.locator("#telemetry-step-up-passphrase").fill("live passphrase 123");
+    await page.locator("#telemetry-step-up-enroll").click();
+    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
     const grantButton = page.locator("#telemetry-consent-grant");
     await expect(grantButton).toBeEnabled();
     await grantButton.click();
