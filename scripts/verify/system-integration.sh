@@ -450,6 +450,22 @@ ctl workflow telemetry.enroll \
   > "$artifacts/telemetry-enroll.json"
 json_assert "$artifacts/telemetry-enroll.json" \
   'v["result"]["passphrase_enrolled"]' "telemetry step-up passphrase enroll"
+ctl workflow telemetry.step_up \
+  --args "{\"passphrase\":\"$telemetry_passphrase\",\"private_export\":true,\"public_publish\":true,\"public_fields\":[\"protocol_version\"],\"duration_secs\":86400}" --json \
+  > "$artifacts/telemetry-step-up.json"
+json_assert "$artifacts/telemetry-step-up.json" \
+  'v["result"]["approved"] and v["result"]["private_export"] and v["result"]["public_publish"]' \
+  "telemetry step-up verification"
+ctl --confirm telemetry grant --private-export --public-publish \
+  --fields protocol_version --expires-at-ms 2000000000000 \
+  --step-up --authorization-expires-at-ms 2000000000000 --json \
+  > "$artifacts/telemetry-grant-cli.json"
+json_assert "$artifacts/telemetry-grant-cli.json" \
+  'v["active"] and v["private_export"] and v["public_publish"]' \
+  "telemetry CLI grant"
+ctl telemetry revoke --json > "$artifacts/telemetry-revoke-cli.json"
+json_assert "$artifacts/telemetry-revoke-cli.json" 'not v["active"]' \
+  "telemetry CLI revoke"
 ctl workflow telemetry.grant \
   --args "{\"passphrase\":\"$telemetry_passphrase\",\"private_export\":true,\"public_publish\":true,\"public_fields\":[\"protocol_version\",\"platform_family\"],\"duration_secs\":86400}" --json \
   > "$artifacts/telemetry-grant.json"

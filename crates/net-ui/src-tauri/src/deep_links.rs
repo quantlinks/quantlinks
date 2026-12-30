@@ -3,6 +3,11 @@
 //! Holds `p2p://` deep links, including the one that launched the app, until
 //! the renderer has installed `window.quantlinksHandleDeepLink`.
 
+#![allow(
+    clippy::disallowed_methods,
+    reason = "deep-link delivery measures monotonic duplicate suppression and retry pacing in the desktop shell, not layered node configuration"
+)]
+
 use std::collections::VecDeque;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};

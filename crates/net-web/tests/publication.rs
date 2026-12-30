@@ -52,8 +52,10 @@ fn manifest(key: &SignatureKeyPair, body: &[u8]) -> Vec<u8> {
 }
 
 fn record(manifest: &[u8], sequence: u64) -> Publication {
+    let digest = sha384(manifest).unwrap();
+    let nonce: [u8; 16] = digest[..16].try_into().unwrap();
     Publication {
-        nonce: [7; 16],
+        nonce,
         sequence,
         published_at_ms: 1_000,
         withdrawn: false,
