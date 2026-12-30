@@ -91,11 +91,18 @@ pub(super) fn bind(raw: &str, protected: &[PathBuf]) -> WfResult<PathBuf> {
     }
     let first = parts[0].as_str();
     let second = parts[1].as_str();
+    let windows_user_temp = cfg!(windows)
+        && parts.len() >= 5
+        && first == "users"
+        && !second.is_empty()
+        && parts.get(2).is_some_and(|p| p == "appdata")
+        && parts.get(3).is_some_and(|p| p == "local")
+        && parts.get(4).is_some_and(|p| p == "temp");
     let system = if cfg!(windows) {
         matches!(
             first,
             "windows" | "program files" | "program files (x86)" | "programdata" | "$recycle.bin"
-        ) || parts.iter().any(|p| p == "appdata")
+        ) || (parts.iter().any(|p| p == "appdata") && !windows_user_temp)
     } else {
         matches!(
             first,

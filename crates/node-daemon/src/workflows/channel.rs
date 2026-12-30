@@ -205,9 +205,30 @@ impl Driver {
             .into_iter()
             .map(|(peer, (generation, _))| (peer.to_string(), generation))
             .collect();
+        {
+            // The transport publishes sessions before routing inbound frames,
+            // but a frame can arrive in the same worker pass that established
+            // the session. Preserve inbound-provisioned link state and replace
+            // it when the session generation changes.
+            let mut core = locked(&ctx.core);
+            for (peer, link) in &mut core.links {
+                let Some(&generation) = links.get(peer) else {
+                    continue;
+                };
+                if link.generation == 0 {
+                    link.generation = generation;
+                } else if link.generation != generation {
+                    *link = Link {
+                        generation,
+                        since: mono,
+                        ..Link::default()
+                    };
+                }
+            }
+        }
         self.engine.set_links(&links, mono);
         for event in self.engine.take_events() {
-            self.event(ctx, event, mono);
+            self.event(ctx, event, mono, &links);
         }
         let mut host = Host { ctx };
         for (peer, frame) in inbound {
@@ -215,13 +236,26 @@ impl Driver {
                 continue;
             };
             let peer = peer.to_string();
-            if let Some(link) = locked(&ctx.core).links.get_mut(&peer) {
-                link.heard = Some(mono);
+            {
+                let mut core = locked(&ctx.core);
+                if let Some(link) = core.links.get_mut(&peer) {
+                    link.heard = Some(mono);
+                } else {
+                    core.links.insert(
+                        peer.clone(),
+                        Link {
+                            generation: links.get(&peer).copied().unwrap_or(0),
+                            since: mono,
+                            heard: Some(mono),
+                            ..Link::default()
+                        },
+                    );
+                }
             }
             self.engine.receive(&peer, body, &mut host, mono);
         }
         for event in self.engine.take_events() {
-            self.event(ctx, event, mono);
+            self.event(ctx, event, mono, &links);
         }
         self.presence(ctx, mono);
 
@@ -317,7 +351,7 @@ impl Driver {
         }
     }
 
-    fn event(&mut self, ctx: &Ctx, event: DeliveryEvent, mono: u64) {
+    fn event(&mut self, ctx: &Ctx, event: DeliveryEvent, mono: u64, links: &BTreeMap<String, u64>) {
         match event {
             DeliveryEvent::Linked(peer) => {
                 if self.online.remove(&peer) {
@@ -325,13 +359,23 @@ impl Driver {
                         feature.unlinked(ctx, &peer);
                     }
                 }
-                locked(&ctx.core).links.insert(
-                    peer,
-                    Link {
-                        since: mono,
-                        ..Link::default()
-                    },
-                );
+                let generation = links.get(&peer).copied().unwrap_or(0);
+                let mut core = locked(&ctx.core);
+                if core
+                    .links
+                    .get(&peer)
+                    .is_none_or(|link| link.generation != generation)
+                {
+                    core.links.insert(
+                        peer,
+                        Link {
+                            generation,
+                            since: mono,
+                            ..Link::default()
+                        },
+                    );
+                }
+                drop(core);
                 ctx.changed();
             }
             DeliveryEvent::Unlinked(peer) => {

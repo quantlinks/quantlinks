@@ -152,6 +152,7 @@ pub(crate) enum Support {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Link {
+    pub(crate) generation: u64,
     pub(crate) since: u64,
     pub(crate) heard: Option<u64>,
     pub(crate) rtt_ms: Option<u64>,
