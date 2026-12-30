@@ -156,6 +156,8 @@ pub(crate) struct Link {
     pub(crate) heard: Option<u64>,
     pub(crate) rtt_ms: Option<u64>,
     pub(crate) hello: bool,
+    pub(crate) hello_acked: bool,
+    pub(crate) hello_transfer: Option<[u8; 16]>,
     pub(crate) hello_sent: u64,
     pub(crate) window: u64,
     pub(crate) count: u32,

@@ -357,7 +357,19 @@ impl Driver {
                     feature.datagram(ctx, &peer, &rest[len..]);
                 }
             }
-            DeliveryEvent::Finished { .. } => {}
+            DeliveryEvent::Finished { peer, id, failure } => {
+                let mut core = locked(&ctx.core);
+                if let Some(link) = core.links.get_mut(&peer)
+                    && link.hello_transfer == Some(id)
+                {
+                    link.hello_transfer = None;
+                    if failure.is_none() {
+                        link.hello_acked = true;
+                    } else {
+                        link.hello_sent = 0;
+                    }
+                }
+            }
         }
     }
 
@@ -371,7 +383,11 @@ impl Driver {
                     continue;
                 };
                 link.rtt_ms = observed.rtt_ms;
-                if !link.hello
+                // Keep retrying until the peer confirms our hello, even if
+                // their hello reached us first; the two directions are
+                // independent when one arrives before the link state exists.
+                if !link.hello_acked
+                    && link.hello_transfer.is_none()
                     && (link.hello_sent == 0
                         || mono.saturating_sub(link.hello_sent) >= HELLO_RETRY_MS)
                 {
@@ -391,11 +407,13 @@ impl Driver {
                 op: "hello".into(),
                 body: json!({}),
             };
-            if let Ok(bytes) = encode(&header, &[]) {
-                drop(
-                    self.engine
-                        .start(&peer, TransferClass::Control, bytes, mono),
-                );
+            if let Ok(bytes) = encode(&header, &[])
+                && let Ok(id) = self
+                    .engine
+                    .start(&peer, TransferClass::Control, bytes, mono)
+                && let Some(link) = locked(&ctx.core).links.get_mut(&peer)
+            {
+                link.hello_transfer = Some(id);
             }
         }
         now_online.retain(|peer| !ctx.is_blocked(peer));
