@@ -6,14 +6,22 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 run_privileged() {
-  if [[ "$(id -u)" -eq 0 ]]; then
-    "$@"
-  elif command -v sudo >/dev/null 2>&1; then
-    sudo -n -E -- "$@"
-  else
-    echo "error: this TUN lane requires root or passwordless sudo ($*)" >&2
-    exit 1
-  fi
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      # GitHub's Windows runner is already elevated; there is no sudo.
+      "$@"
+      ;;
+    *)
+      if [[ "$(id -u)" -eq 0 ]]; then
+        "$@"
+      elif command -v sudo >/dev/null 2>&1; then
+        sudo -n -- "$@"
+      else
+        echo "error: this TUN lane requires root or passwordless sudo ($*)" >&2
+        exit 1
+      fi
+      ;;
+  esac
 }
 
 case "$(uname -s)" in
