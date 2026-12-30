@@ -616,6 +616,26 @@ impl MessagingRuntime {
         Ok(MarkMessagesReadResponse { marked })
     }
 
+    /// Removes locally stored messages by id.
+    ///
+    /// # Errors
+    ///
+    /// Returns persistence errors.
+    pub fn delete_messages(&mut self, message_ids: &[String]) -> Result<u32, DaemonError> {
+        let before = self.messages.len();
+        self.messages
+            .retain(|record| !message_ids.contains(&record.id));
+        for id in message_ids {
+            let _removed = self.read_receipts.remove(id);
+        }
+        let deleted = u32::try_from(before.saturating_sub(self.messages.len())).unwrap_or(u32::MAX);
+        if deleted > 0 {
+            self.dirty = true;
+        }
+        self.persist_if_dirty()?;
+        Ok(deleted)
+    }
+
     /// Queues one internal delivery (`D`) or read (`R`) receipt message.
     fn enqueue_receipt(
         &mut self,

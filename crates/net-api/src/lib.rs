@@ -74,9 +74,10 @@ pub use messages::{
     TelemetryIngestInfo, TimeToCompleteEvent, TransferProgressEvent, TransmitMessagesRequest,
     TransmitMessagesResponse, UpdateDiffEntry, UpdateDnsBlocklistRequest,
     UpdateDnsBlocklistResponse, UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest,
-    WorkloadStatus, WorkloadTransitionEvent, WorkspaceContact, WorkspaceInstalledPlugin,
-    WorkspaceProfile, WorkspaceServiceDescriptor, WorkspaceShareLink, WorkspaceSyncConflict,
-    WorkspaceSyncFolder, WriteSupportBundleRequest, WriteSupportBundleResponse,
+    WorkloadStatus, WorkloadTransitionEvent, WorkspaceAttachment, WorkspaceContact,
+    WorkspaceInstalledPlugin, WorkspaceProfile, WorkspaceServiceDescriptor, WorkspaceShareLink,
+    WorkspaceSyncConflict, WorkspaceSyncFolder, WriteSupportBundleRequest,
+    WriteSupportBundleResponse,
 };
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,

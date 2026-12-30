@@ -14,6 +14,7 @@ import type {
   LogLine,
   NetApiClient,
   NodeStatus,
+  WorkspaceAttachmentRecord,
   WorkspaceInstalledPluginRecord,
   WorkspaceShareLinkRecord,
   WorkspaceSyncConflictRecord,
@@ -138,7 +139,7 @@ export interface ChatAttachment {
   size: number;
   mime: string;
   progress: number;
-  state: "reading" | "ready" | "sending" | "sent" | "error";
+  state: "reading" | "ready" | "sending" | "sent" | "error" | "queued" | "received" | "deleted";
   shareLink: string;
   resourceId: string;
   contentHex: string;
@@ -146,6 +147,10 @@ export interface ChatAttachment {
   textPreview: string;
   error: string;
   peer: string;
+  conversation: string;
+  direction: "outbound" | "received";
+  messageId: string;
+  persisted: boolean;
 }
 
 export interface ResourcePreview {
@@ -187,6 +192,8 @@ export interface AppState {
   conversationDrafts: Record<string, string>;
   chatLastRead: Record<string, number>;
   chatMarkedIds: string[];
+  chatMessageConversations: Record<string, string>;
+  chatPeerAliases: Record<string, string>;
   messageComposerBusy: boolean;
   messageComposerCaretStart: number;
   messageComposerCaretEnd: number;
@@ -281,6 +288,57 @@ export interface AppState {
   error: string;
 }
 
+function workspaceAttachmentRecords(workspace: {
+  attachments?: WorkspaceAttachmentRecord[];
+}): WorkspaceAttachmentRecord[] {
+  return workspace.attachments ?? [];
+}
+
+function attachmentState(value: string): ChatAttachment["state"] {
+  switch (value) {
+    case "reading":
+    case "ready":
+    case "sending":
+    case "sent":
+    case "error":
+    case "queued":
+    case "received":
+    case "deleted":
+      return value;
+    default:
+      return "error";
+  }
+}
+
+function mergeAttachmentRecords(
+  records: WorkspaceAttachmentRecord[],
+  existing: ChatAttachment[],
+): ChatAttachment[] {
+  const previous = new Map(existing.map((entry) => [entry.id, entry]));
+  return records.map((record) => {
+    const old = previous.get(record.id);
+    return {
+      id: record.id,
+      name: record.name,
+      size: record.size,
+      mime: record.mime,
+      progress: old?.progress ?? (record.state === "queued" ? 100 : 0),
+      state: attachmentState(record.state),
+      shareLink: record.share_link,
+      resourceId: old?.resourceId ?? "",
+      contentHex: old?.contentHex ?? "",
+      previewUrl: old?.previewUrl ?? "",
+      textPreview: old?.textPreview ?? "",
+      error: "",
+      peer: record.conversation,
+      conversation: record.conversation,
+      direction: record.direction === "received" ? "received" : "outbound",
+      messageId: record.message_id,
+      persisted: true,
+    };
+  });
+}
+
 export const DEFAULT_DRAFT_TOML = `[routing]
 default_profile = "direct-multipath"
 `;
@@ -302,6 +360,32 @@ function loadChatLastRead(): Record<string, number> {
     return result;
   } catch {
     return {};
+  }
+}
+
+function loadStringMap(key: string): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const result: Record<string, string> = {};
+    for (const [name, value] of Object.entries(parsed)) {
+      if (typeof value === "string" && name.length > 0 && value.length > 0) {
+        result[name] = value;
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+export function saveStringMap(key: string, values: Record<string, string>): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(values));
+  } catch {
+    // Persistent UI state is best-effort when storage is disabled.
   }
 }
 
@@ -337,6 +421,8 @@ export function createState(): AppState {
     conversationDrafts: {},
     chatLastRead: loadChatLastRead(),
     chatMarkedIds: [],
+    chatMessageConversations: loadStringMap("quantlinks.ui.chat.message-conversations.v1"),
+    chatPeerAliases: loadStringMap("quantlinks.ui.chat.peer-aliases.v1"),
     messageComposerBusy: false,
     messageComposerCaretStart: 0,
     messageComposerCaretEnd: 0,
@@ -645,6 +731,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
     state.syncFolders = workspace.value.sync_folders;
     state.syncConflicts = workspace.value.sync_conflicts;
     state.installedPlugins = workspace.value.installed_plugins;
+    state.attachments = mergeAttachmentRecords(workspaceAttachmentRecords(workspace.value), state.attachments);
     state.connectivityPaused = workspace.value.connectivity?.paused === true;
     state.connectivityReason = workspace.value.connectivity?.reason ?? "";
   } else {
@@ -818,6 +905,14 @@ export async function refreshLiveState(
         if (endpoint.length > 0) {
           state.contactEndpoints = saveContactEndpoint(record.peer, endpoint, state.contactEndpoints);
         }
+      }
+      const nextAttachments = mergeAttachmentRecords(
+        workspace.value.attachments,
+        state.attachments,
+      );
+      if (JSON.stringify(nextAttachments) !== JSON.stringify(state.attachments)) {
+        state.attachments = nextAttachments;
+        changed = true;
       }
     }
     if (

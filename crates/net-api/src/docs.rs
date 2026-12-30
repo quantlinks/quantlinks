@@ -581,6 +581,7 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "DeleteProfileResponse",
     "SetConnectivityPausedRequest",
     "SetConnectivityPausedResponse",
+    "WorkspaceAttachment",
     "WorkspaceShareLink",
     "WorkspaceSyncFolder",
     "WorkspaceSyncConflict",

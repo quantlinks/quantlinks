@@ -20,6 +20,10 @@ import {
   type ViewContext,
 } from "./views";
 import { BUILD_VERSION, SUPPORTED_LOCALES } from "../.generated/content";
+import {
+  createVersionControl,
+  maybeAutoCheckUpdates,
+} from "./updates";
 
 const STORAGE_LOCALE_KEY = "quantlinks.ui.locale";
 const root = document.getElementById("app");
@@ -61,6 +65,7 @@ const NAV_ITEMS: Array<{
   { route: "overview", labelKey: "nav-overview", match: ["overview"], icon: "layout-dashboard" },
   { route: "peers-requests", labelKey: "nav-peers-requests", match: ["peers-requests"], icon: "users" },
   { route: "messages", labelKey: "nav-messages", match: ["messages"], icon: "message-square" },
+  { route: "files", labelKey: "nav-files", match: ["files"], icon: "folder" },
   { route: "connect", labelKey: "nav-connect", match: ["connect"], icon: "plug" },
   { route: "network", labelKey: "nav-network", match: ["network"], icon: "network" },
   { route: "workloads", labelKey: "nav-workloads", match: ["workloads", "transfers", "sites", "media", "plugins"], icon: "layers" },
@@ -363,7 +368,11 @@ function render(): void {
 
   const header = el("header", { class: "app-header" }, [
     connectionBadge,
-    el("div", { class: "header-status" }, [localeWrap, shutdownButton]),
+    el("div", { class: "header-status" }, [
+      createVersionControl(i18n, client, () => render()),
+      localeWrap,
+      shutdownButton,
+    ]),
   ]);
 
   const nav = el("nav", { class: "app-nav", ariaLabel: i18n.t("nav-label") });
@@ -415,6 +424,7 @@ function render(): void {
     main.append(el("p", { class: "loading" }, [i18n.t("loading")]));
   } else {
     main.append(renderSurface(route, docAnchor, context));
+    void maybeAutoCheckUpdates(client, i18n);
   }
 
   const footer = el("footer", { class: "app-footer" }, [

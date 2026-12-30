@@ -144,6 +144,7 @@ test.describe("task-oriented desktop layout", () => {
       ["overview", "layout-dashboard"],
       ["peers-requests", "users"],
       ["messages", "message-square"],
+      ["files", "folder"],
       ["connect", "plug"],
       ["network", "network"],
       ["workloads", "layers"],

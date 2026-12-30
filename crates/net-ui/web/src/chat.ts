@@ -6,7 +6,16 @@ import { friendlyErrorMessage } from "./errors";
 import { pageSection } from "./layout";
 import type { I18n } from "./i18n";
 import type { AppState, ChatAttachment, ResourcePreview } from "./state";
-import { latestPaths, loadState, saveChatLastRead } from "./state";
+import { latestPaths, loadState, saveChatLastRead, saveStringMap } from "./state";
+import {
+  bytesToHexContent,
+  deleteAttachmentRecords,
+  deleteConversation,
+  hexToBytesContent,
+  markAttachmentSent,
+  readAttachmentContent,
+  uploadAttachment,
+} from "./attachments";
 import { contactLabel, shortPeerIdentifier } from "./workspace";
 import type { ViewContext } from "./views";
 
@@ -34,18 +43,38 @@ function contactPresence(
   return online ? "online" : "unknown";
 }
 
+function rememberPeerAlias(state: AppState, alias: string, stableKey: string): void {
+  const normalized = alias.trim().toLowerCase();
+  if (normalized.length === 0 || stableKey.length === 0) return;
+  if (state.chatPeerAliases[normalized] === stableKey) return;
+  state.chatPeerAliases[normalized] = stableKey;
+  saveStringMap("quantlinks.ui.chat.peer-aliases.v1", state.chatPeerAliases);
+}
+
 function canonicalPeer(state: AppState, candidate: string): string {
   const trimmed = candidate.trim();
   if (trimmed.length === 0) return candidate;
-  const lower = trimmed.toLowerCase();
   for (const contact of state.contacts) {
     if (contact.peer === trimmed) return contact.peer;
-    const endpoint = (state.contactEndpoints[contact.peer] || contact.endpoint).trim().toLowerCase();
-    if (endpoint.length > 0 && endpoint === lower) return contact.peer;
-    if (contact.peer.toLowerCase() === lower) return contact.peer;
-    if (contact.claimedName.toLowerCase() === lower) return contact.peer;
   }
-  return candidate;
+  const lower = trimmed.toLowerCase();
+  const remembered = state.chatPeerAliases[lower];
+  if (remembered) return remembered;
+  for (const contact of state.contacts) {
+    const endpoint = (state.contactEndpoints[contact.peer] || contact.endpoint).trim().toLowerCase();
+    if (endpoint.length > 0 && endpoint === lower) {
+      rememberPeerAlias(state, trimmed, contact.peer);
+      return contact.peer;
+    }
+  }
+  for (const contact of state.contacts) {
+    if (contact.peer.toLowerCase() === lower) return contact.peer;
+    if (contact.claimedName.toLowerCase() === lower || contact.petname.toLowerCase() === lower) {
+      rememberPeerAlias(state, trimmed, contact.peer);
+      return contact.peer;
+    }
+  }
+  return trimmed;
 }
 
 function utf8Bytes(value: string): number {
@@ -57,18 +86,34 @@ function localIdentity(state: AppState): string {
 }
 
 function conversationPeerFor(state: AppState, message: MessageRecord, localId: string): string {
-  if (message.direction === "outbound") return canonicalPeer(state, message.destination);
-  if (message.direction === "inbound") return canonicalPeer(state, message.source);
-  if (message.source && message.source !== localId) return canonicalPeer(state, message.source);
-  return canonicalPeer(state, message.destination);
+  const stored = state.chatMessageConversations[message.id];
+  if (stored) return stored;
+  const raw =
+    message.direction === "outbound"
+      ? message.destination
+      : message.direction === "inbound"
+        ? message.source
+        : message.source && message.source !== localId
+          ? message.source
+          : message.destination;
+  const resolved = canonicalPeer(state, raw);
+  const stable =
+    state.contacts.some((contact) => contact.peer === resolved) ||
+    /^[0-9a-f]{32}$/i.test(resolved);
+  if (stable) {
+    state.chatMessageConversations[message.id] = resolved;
+    saveStringMap("quantlinks.ui.chat.message-conversations.v1", state.chatMessageConversations);
+  }
+  return resolved;
 }
 
 function conversationLabel(state: AppState, peer: string): string {
-  return contactLabel(state.contacts, peer) || shortPeerIdentifier(peer) || peer;
+  const stable = canonicalPeer(state, peer);
+  return contactLabel(state.contacts, stable) || shortPeerIdentifier(stable) || stable;
 }
 
 function peerPresence(state: AppState, peer: string): "online" | "offline" | "unknown" {
-  const contact = state.contacts.find((item) => item.peer === peer);
+  const contact = state.contacts.find((item) => item.peer === canonicalPeer(state, peer));
   if (contact) return contactPresence(state, contact);
   return contactPresence(state, { peer, blocked: false });
 }
@@ -96,7 +141,7 @@ function conversationPeers(state: AppState): string[] {
   }
   for (const message of visibleMessages(state)) {
     const peer = conversationPeerFor(state, message, localId);
-    if (peer && peer !== localId) peers.add(canonicalPeer(state, peer));
+    if (peer && peer !== localId) peers.add(peer);
   }
   return Array.from(peers);
 }
@@ -276,7 +321,7 @@ function attachmentCard(
         percent = attachment.resourceId.length > 0 ? Math.max(percent, 0) : 100;
         transferComplete = attachment.resourceId.length > 0;
       }
-    } else if (attachment.state === "ready") {
+    } else if (attachment.state === "ready" || attachment.state === "queued" || attachment.state === "received") {
       percent = 100;
     }
     const progress = el("progress", {
@@ -371,8 +416,16 @@ function attachmentCard(
       [i18n.t("chat-attachment-remove-label")],
     );
     remove.addEventListener("click", () => {
-      state.attachments = state.attachments.filter((item) => item.id !== attachment.id);
-      ctx.rerender();
+      void (async () => {
+        try {
+          if (attachment.persisted) await deleteAttachmentRecords(ctx.client, [attachment.id]);
+          else state.attachments = state.attachments.filter((item) => item.id !== attachment.id);
+          await loadState(ctx.client, state);
+        } catch (error) {
+          ctx.setError(friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n));
+        }
+        ctx.rerender();
+      })();
     });
     card.append(remove);
   }
@@ -408,12 +461,6 @@ function readFileBytesWithProgress(
     });
     reader.readAsArrayBuffer(file);
   });
-}
-
-function bytesToHex(bytes: Uint8Array): string {
-  let out = "";
-  for (const byte of bytes) out += byte.toString(16).padStart(2, "0");
-  return out;
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -495,12 +542,52 @@ function ensureResourcePreview(
   return pending;
 }
 
+function ensureStoredAttachmentPreview(
+  ctx: ViewContext,
+  attachment: ChatAttachment,
+): ResourcePreview {
+  const key = `stored:${attachment.id}`;
+  const existing = ctx.state.resourcePreviews[key];
+  if (existing) return existing;
+  const pending: ResourcePreview = { state: "loading", base64: "", error: "" };
+  ctx.state.resourcePreviews[key] = pending;
+  void (async () => {
+    try {
+      const hex = attachment.contentHex || (await readAttachmentContent(ctx.client, attachment.id));
+      const bytes = hexToBytesContent(hex);
+      ctx.state.resourcePreviews[key] = {
+        state: "ready",
+        base64: bytesToBase64(bytes),
+        error: "",
+      };
+    } catch (error) {
+      ctx.state.resourcePreviews[key] = {
+        state: "error",
+        base64: "",
+        error: friendlyErrorMessage(error instanceof Error ? error.message : String(error), ctx.i18n),
+      };
+    }
+    ctx.rerender();
+  })();
+  return pending;
+}
+
 function renderFileLink(
   ctx: ViewContext,
   meta: { id: string; name: string; mime: string },
+  rawLink: string,
+  conversation: string,
+  messageId: string,
 ): HTMLElement {
   const { i18n, state } = ctx;
-  const preview = state.resourcePreviews[meta.id] ?? ensureResourcePreview(ctx, meta);
+  const record = state.attachments.find((entry) => entry.shareLink === rawLink);
+  if (record?.state === "deleted") {
+    return el("span", { class: "chat-file-deleted" }, [i18n.t("chat-file-deleted")]);
+  }
+  const previewKey = record ? `stored:${record.id}` : meta.id;
+  const preview = record
+    ? (state.resourcePreviews[previewKey] ?? ensureStoredAttachmentPreview(ctx, record))
+    : (state.resourcePreviews[previewKey] ?? ensureResourcePreview(ctx, meta));
   const card = el("span", {
     class: "chat-file-link",
     id: `chat-file-${meta.id}`,
@@ -528,7 +615,7 @@ function renderFileLink(
       [i18n.t("chat-file-preview-retry")],
     );
     retry.addEventListener("click", () => {
-      delete state.resourcePreviews[meta.id];
+      delete state.resourcePreviews[previewKey];
       ctx.rerender();
     });
     card.append(retry);
@@ -557,19 +644,56 @@ function renderFileLink(
   }, [i18n.t("chat-file-download", { name: meta.name })]);
   download.href = `data:application/octet-stream;base64,${preview.base64}`;
   download.download = meta.name;
+  if (!record) {
+    download.addEventListener("click", (event) => {
+      event.preventDefault();
+      void (async () => {
+        try {
+          const bytes = base64ToBytes(preview.base64);
+          await uploadAttachment(ctx.client, {
+            conversation,
+            direction: "received",
+            name: meta.name,
+            mime: meta.mime,
+            size: bytes.length,
+            contentHex: bytesToHexContent(bytes),
+            messageId,
+            shareLink: rawLink,
+          });
+          await loadState(ctx.client, state);
+          const anchor = el("a", { href: download.href });
+          anchor.download = meta.name;
+          anchor.click();
+        } catch (error) {
+          ctx.setError(friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n));
+        }
+        ctx.rerender();
+      })();
+    });
+  }
   card.append(download);
   return card;
 }
 
 async function processFile(ctx: ViewContext, file: File, peer: string): Promise<void> {
   const { i18n, state } = ctx;
-  if (state.attachments.length >= MAX_ATTACHMENTS) {
+  const conversation = canonicalPeer(state, peer);
+  const active = state.attachments.filter(
+    (item) => item.peer === conversation && item.state !== "deleted" && item.state !== "sent" && item.state !== "received",
+  );
+  if (active.length >= MAX_ATTACHMENTS) {
     ctx.setError(i18n.t("chat-attachment-limit"));
     ctx.rerender();
     return;
   }
+  if (file.size > MAX_ATTACHMENT_BYTES) {
+    ctx.setError(i18n.t("chat-file-too-large", { max: i18n.bytes(MAX_ATTACHMENT_BYTES) }));
+    ctx.rerender();
+    return;
+  }
+  const pendingId = `pending-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
   const attachment: ChatAttachment = {
-    id: `att-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`,
+    id: pendingId,
     name: file.name.slice(0, 160) || i18n.t("chat-unnamed-file"),
     size: file.size,
     mime: file.type || "application/octet-stream",
@@ -581,40 +705,39 @@ async function processFile(ctx: ViewContext, file: File, peer: string): Promise<
     previewUrl: "",
     textPreview: "",
     error: "",
-    peer,
+    peer: conversation,
+    conversation,
+    direction: "outbound",
+    messageId: "",
+    persisted: false,
   };
   state.attachments.push(attachment);
-  if (file.size > MAX_ATTACHMENT_BYTES) {
-    attachment.state = "error";
-    attachment.error = i18n.t("chat-file-too-large", { max: i18n.bytes(MAX_ATTACHMENT_BYTES) });
-    ctx.rerender();
-    return;
-  }
   ctx.rerender();
   try {
-    const setProgress = (percent: number): void => {
+    const bytes = await readFileBytesWithProgress(file, (percent) => {
       attachment.progress = percent;
       const progress = document.getElementById(`chat-progress-${attachment.id}`);
       if (progress instanceof HTMLProgressElement) progress.value = percent;
-      const label = document.getElementById(`chat-progress-label-${attachment.id}`);
-      if (label) {
-        label.textContent = i18n.t("chat-uploading", {
-          progress: i18n.richNumber(Math.round(percent)),
-        });
-      }
-    };
-    const bytes = await readFileBytesWithProgress(file, setProgress);
-    attachment.contentHex = bytesToHex(bytes);
+    });
+    attachment.contentHex = bytesToHexContent(bytes);
     const kind = fileKind(attachment.mime, attachment.name);
     if (file.size <= MAX_INLINE_PREVIEW_BYTES && kind === "image") {
       attachment.previewUrl = `data:${attachment.mime};base64,${bytesToBase64(bytes)}`;
     } else if (file.size <= MAX_INLINE_PREVIEW_BYTES && kind === "text") {
-      attachment.textPreview = new TextDecoder()
-        .decode(bytes.slice(0, 4096))
-        .slice(0, 4096);
+      attachment.textPreview = new TextDecoder().decode(bytes.slice(0, 4096)).slice(0, 4096);
     }
+    const saved = await uploadAttachment(ctx.client, {
+      conversation,
+      direction: "outbound",
+      name: attachment.name,
+      mime: attachment.mime,
+      size: attachment.size,
+      contentHex: attachment.contentHex,
+    });
+    attachment.id = saved.id;
+    attachment.state = "queued";
     attachment.progress = 100;
-    attachment.state = "ready";
+    attachment.persisted = true;
     ctx.setNotice(i18n.t("chat-file-shared", { name: attachment.name }));
   } catch (error) {
     attachment.state = "error";
@@ -639,10 +762,8 @@ function renderMessage(
 ): HTMLElement {
   const { i18n, state } = ctx;
   const outbound = message.direction === "outbound";
-  const peerId = canonicalPeer(
-    state,
-    outbound ? message.destination : message.source || message.destination,
-  );
+  const localId = localIdentity(state);
+  const peerId = conversationPeerFor(state, message, localId);
   const peerName = conversationLabel(state, peerId) || i18n.t("chat-your-peer");
   const sender = outbound ? `${i18n.t("chat-you")} → ${peerName}` : peerName;
   const { reply, text } = splitReply(message.body, state.messageReplies[message.id]);
@@ -676,7 +797,7 @@ function renderMessage(
     }
     if (before.length > 0) bodyParagraph.append(document.createTextNode(before));
     if (fileMeta) {
-      bodyParagraph.append(renderFileLink(ctx, fileMeta));
+      bodyParagraph.append(renderFileLink(ctx, fileMeta, match[0], peerId, message.id));
     } else {
       bodyParagraph.append(el("code", { class: "chat-inline-link" }, [match[0]]));
     }
@@ -858,17 +979,6 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     }
     children.push(chatLog);
 
-    const sharedForPeer = state.sharedFiles.filter((attachment) => attachment.peer === peer);
-    if (sharedForPeer.length > 0) {
-      const shared = el("section", { class: "chat-shared-files" }, [
-        el("h3", {}, [i18n.t("chat-shared-files-title")]),
-      ]);
-      const list = el("div", { class: "chat-shared-list" });
-      for (const attachment of sharedForPeer) list.append(attachmentCard(ctx, attachment, false));
-      shared.append(list);
-      children.push(shared);
-    }
-
     const bodyId = `messages-body-${safe}`;
     const expiryId = `messages-expiry-${safe}`;
     const typing = el("p", { class: "chat-typing", id: `chat-typing-${safe}`, ariaLive: "polite" }, [""]);
@@ -950,7 +1060,9 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     });
 
     const readyAttachmentsForPeer = (): ChatAttachment[] =>
-      state.attachments.filter((item) => item.peer === peer && item.state === "ready");
+      state.attachments.filter(
+        (item) => item.peer === peer && (item.state === "ready" || item.state === "queued"),
+      );
     const send = el(
       "button",
       {
@@ -1013,11 +1125,16 @@ export function renderChat(ctx: ViewContext): HTMLElement {
           if (readyAttachments.length > 0 && endpoint.length === 0) {
             throw new Error(i18n.t("chat-file-endpoint-missing"));
           }
-          for (const attachment of readyAttachments) {
-            attachment.state = "sending";
-            attachment.progress = 0;
-            attachment.error = "";
-          }
+          await Promise.all(
+            readyAttachments.map(async (attachment) => {
+              attachment.state = "sending";
+              attachment.progress = 0;
+              attachment.error = "";
+              if (attachment.contentHex.length === 0 && attachment.persisted) {
+                attachment.contentHex = await readAttachmentContent(client, attachment.id);
+              }
+            }),
+          );
           if (readyAttachments.length > 0) ctx.rerender();
           await Promise.all(
             readyAttachments.map(async (attachment) => {
@@ -1074,11 +1191,19 @@ export function renderChat(ctx: ViewContext): HTMLElement {
             throw error;
           }
           if (replyExcerpt.length > 0) state.messageReplies[response.message_id] = replyExcerpt;
-          for (const attachment of readyAttachments) {
-            attachment.state = "sent";
-            state.sharedFiles.push(attachment);
-          }
-          state.attachments = state.attachments.filter((item) => !readyAttachments.includes(item));
+          await Promise.all(
+            readyAttachments.map(async (attachment) => {
+              attachment.state = "sent";
+              attachment.shareLink = `p2p://file/${attachment.resourceId}?name=${encodeURIComponent(attachment.name)}&mime=${encodeURIComponent(attachment.mime)}`;
+              attachment.messageId = response.message_id;
+              await markAttachmentSent(
+                client,
+                attachment.id,
+                response.message_id,
+                attachment.shareLink,
+              );
+            }),
+          );
           state.conversationDrafts[peer] = "";
           state.messageDraftBody = "";
           state.messageReplyToId = "";
@@ -1120,7 +1245,14 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     });
     updateComposerState();
 
-    const trayForPeer = state.attachments.filter((attachment) => attachment.peer === peer);
+    const trayForPeer = state.attachments.filter(
+      (attachment) =>
+        attachment.peer === peer &&
+        attachment.direction === "outbound" &&
+        attachment.state !== "sent" &&
+        attachment.state !== "deleted" &&
+        attachment.state !== "received",
+    );
     const composerChildren: Array<Node | string | null | undefined> = [
       contactOptions,
       typing,
@@ -1163,6 +1295,36 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         ...composerChildren,
       ]),
     );
+
+    const deleteThread = el(
+      "button",
+      {
+        type: "button",
+        class: "secondary-button chat-delete-thread",
+        id: `chat-delete-thread-${safe}`,
+      },
+      [i18n.t("chat-delete-thread")],
+    );
+    deleteThread.addEventListener("click", () => {
+      if (!window.confirm(i18n.t("chat-delete-thread-confirm"))) return;
+      void (async () => {
+        try {
+          const ids = messagesForConversation(state, peer).map((message) => message.id);
+          await deleteConversation(client, peer, ids);
+          delete state.conversationDrafts[peer];
+          delete state.chatLastRead[peer];
+          saveChatLastRead(state.chatLastRead);
+          for (const id of ids) delete state.chatMessageConversations[id];
+          saveStringMap("quantlinks.ui.chat.message-conversations.v1", state.chatMessageConversations);
+          state.selectedConversation = "";
+          await loadState(client, state);
+        } catch (error) {
+          state.error = friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n);
+        }
+        ctx.rerender();
+      })();
+    });
+    children.push(deleteThread);
 
     const sectionEl = pageSection({
       id: `messages-contact-${safe}`,

@@ -805,6 +805,59 @@ mod tests {
     }
 
     #[test]
+    fn attachments_persist_blobs_and_keep_tombstones() {
+        let dir = temp_dir("attachments");
+        let mut store = super::WorkspaceExtrasStore::default();
+        let id = store
+            .create_attachment(
+                "peer-key",
+                "outbound",
+                "photo.png",
+                "image/png",
+                4,
+                "",
+                "",
+                1,
+            )
+            .expect("create");
+        super::write_attachment_blob(&dir, &id, b"data").expect("write blob");
+        store.save(&dir).expect("save");
+        let mut reopened = super::WorkspaceExtrasStore::open(&dir).expect("reopen");
+        assert_eq!(reopened.attachments().len(), 1);
+        assert_eq!(
+            super::read_attachment_blob(&dir, &id).expect("read"),
+            b"data"
+        );
+        reopened
+            .mark_attachment_sent(&id, "message-1", "p2p://file/demo")
+            .expect("sent");
+        reopened.delete_attachment(&id);
+        super::remove_attachment_blob(&dir, &id).expect("remove");
+        assert_eq!(reopened.attachments()[0].state, "deleted");
+        assert!(super::read_attachment_blob(&dir, &id).is_err());
+        let received = reopened
+            .create_attachment(
+                "peer-key",
+                "received",
+                "doc.txt",
+                "text/plain",
+                4,
+                "m",
+                "p2p://file/x",
+                2,
+            )
+            .expect("received");
+        assert_eq!(
+            reopened.attachments().last().expect("record").state,
+            "received"
+        );
+        let removed = reopened.delete_conversation_attachments("peer-key");
+        assert_eq!(removed.len(), 2);
+        assert!(!reopened.has_attachment(&received));
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[test]
     fn profiles_validate_and_persist() {
         let dir = temp_dir("profiles");
         let mut store = ProfileStore::open(&dir).expect("open");
@@ -843,6 +896,10 @@ mod tests {
 pub const EXTRAS_FILE_NAME: &str = "workspace-extras.json";
 /// Maximum stored share-link descriptors.
 pub const MAX_SHARE_LINKS: usize = 256;
+/// Maximum retained attachment records, including deletion tombstones.
+pub const MAX_ATTACHMENTS: usize = 512;
+/// Maximum stored attachment byte size.
+pub const MAX_ATTACHMENT_BYTES: usize = 8 * 1024 * 1024;
 /// Maximum stored sync-folder records.
 pub const MAX_SYNC_FOLDERS: usize = 64;
 /// Maximum recorded sync conflicts.
@@ -863,6 +920,31 @@ pub struct ShareLinkRecord {
     pub created_at_ms: u64,
     /// Expiry timestamp in milliseconds (`0` means no expiry).
     pub expires_at_ms: u64,
+}
+
+/// One durable saved attachment record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AttachmentRecord {
+    /// Stable attachment identifier.
+    pub id: String,
+    /// Stable conversation peer key.
+    pub conversation: String,
+    /// `outbound` or `received`.
+    pub direction: String,
+    /// Original file name.
+    pub name: String,
+    /// MIME type.
+    pub mime: String,
+    /// Content length in bytes.
+    pub size: u64,
+    /// Associated message identifier, when known.
+    pub message_id: String,
+    /// Share link carried in the message.
+    pub share_link: String,
+    /// `queued`, `sent`, `received`, or `deleted`.
+    pub state: String,
+    /// Creation timestamp in milliseconds.
+    pub created_at_ms: u64,
 }
 
 /// One locally stored sync-folder record.
@@ -910,15 +992,18 @@ struct ExtrasDocument {
     share_links: Vec<ShareLinkRecord>,
     sync_folders: Vec<SyncFolderRecord>,
     sync_conflicts: Vec<SyncConflictRecord>,
+    #[serde(default)]
+    attachments: Vec<AttachmentRecord>,
 }
 
-/// Durable share-link and sync-folder metadata store.
+/// Durable share-link, attachment, and sync-folder metadata store.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct WorkspaceExtrasStore {
     next_id: u64,
     share_links: Vec<ShareLinkRecord>,
     sync_folders: Vec<SyncFolderRecord>,
     sync_conflicts: Vec<SyncConflictRecord>,
+    attachments: Vec<AttachmentRecord>,
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -937,6 +1022,16 @@ fn validate_target(value: &str, field: &str, max_len: usize) -> Result<String, D
     Ok(trimmed.to_string())
 }
 
+fn validate_optional_id(value: &str, max_len: usize) -> Result<String, DaemonError> {
+    let trimmed = value.trim();
+    if trimmed.len() > max_len || has_control(trimmed) {
+        return Err(DaemonError::Operation(String::from(
+            "attachment reference is invalid",
+        )));
+    }
+    Ok(trimmed.to_string())
+}
+
 fn valid_conflict_policy(policy: &str) -> bool {
     matches!(policy, "prompt" | "prefer-local" | "prefer-remote")
 }
@@ -946,6 +1041,48 @@ fn invite_code(seed: &str, counter: u64) -> Result<String, DaemonError> {
     let digest = sha512(material.as_bytes())
         .map_err(|_| DaemonError::Operation(String::from("sync invite hash failed")))?;
     Ok(hex_bytes(digest.get(..12).unwrap_or(&[])))
+}
+
+fn attachment_blob_path(state_dir: &Path, id: &str) -> PathBuf {
+    state_dir.join("attachments").join(format!("{id}.bin"))
+}
+
+/// Writes bytes owned by a saved attachment into application storage.
+///
+/// # Errors
+///
+/// Returns I/O errors.
+pub fn write_attachment_blob(state_dir: &Path, id: &str, bytes: &[u8]) -> Result<(), DaemonError> {
+    let dir = state_dir.join("attachments");
+    fs::create_dir_all(&dir)
+        .map_err(|error| DaemonError::Io(format!("cannot create attachment directory: {error}")))?;
+    write_atomic(&attachment_blob_path(state_dir, id), bytes)
+}
+
+/// Reads bytes owned by a saved attachment.
+///
+/// # Errors
+///
+/// Returns I/O errors.
+pub fn read_attachment_blob(state_dir: &Path, id: &str) -> Result<Vec<u8>, DaemonError> {
+    fs::read(attachment_blob_path(state_dir, id))
+        .map_err(|error| DaemonError::Io(format!("cannot read attachment: {error}")))
+}
+
+/// Deletes bytes owned by a saved attachment, ignoring absence.
+///
+/// # Errors
+///
+/// Returns I/O errors.
+pub fn remove_attachment_blob(state_dir: &Path, id: &str) -> Result<(), DaemonError> {
+    let path = attachment_blob_path(state_dir, id);
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(DaemonError::Io(format!(
+            "cannot remove attachment: {error}"
+        ))),
+    }
 }
 
 impl WorkspaceExtrasStore {
@@ -967,6 +1104,7 @@ impl WorkspaceExtrasStore {
         if document.share_links.len() > MAX_SHARE_LINKS
             || document.sync_folders.len() > MAX_SYNC_FOLDERS
             || document.sync_conflicts.len() > MAX_SYNC_CONFLICTS
+            || document.attachments.len() > MAX_ATTACHMENTS
         {
             return Err(DaemonError::Operation(String::from(
                 "workspace extras state exceeds limits",
@@ -977,6 +1115,7 @@ impl WorkspaceExtrasStore {
             share_links: document.share_links,
             sync_folders: document.sync_folders,
             sync_conflicts: document.sync_conflicts,
+            attachments: document.attachments,
         })
     }
 
@@ -996,6 +1135,141 @@ impl WorkspaceExtrasStore {
     #[must_use]
     pub fn sync_conflicts(&self) -> &[SyncConflictRecord] {
         &self.sync_conflicts
+    }
+
+    /// Returns saved attachment records, including deletion tombstones.
+    #[must_use]
+    pub fn attachments(&self) -> &[AttachmentRecord] {
+        &self.attachments
+    }
+
+    /// Creates a saved attachment metadata record and returns its identifier.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or count-limit errors.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "attachment metadata mirrors one upload record"
+    )]
+    pub fn create_attachment(
+        &mut self,
+        conversation: &str,
+        direction: &str,
+        name: &str,
+        mime: &str,
+        size: u64,
+        message_id: &str,
+        share_link: &str,
+        now_ms: u64,
+    ) -> Result<String, DaemonError> {
+        let conversation = validate_target(conversation, "attachment conversation", 256)?;
+        let direction = match direction.trim() {
+            "outbound" => "outbound",
+            "received" => "received",
+            _ => {
+                return Err(DaemonError::Operation(String::from(
+                    "attachment direction must be outbound or received",
+                )));
+            }
+        };
+        let name = validate_display_name(name, true)?;
+        let mime = validate_target(mime, "attachment MIME type", 128)?;
+        if size > u64::try_from(MAX_ATTACHMENT_BYTES).unwrap_or(u64::MAX) {
+            return Err(DaemonError::Operation(String::from(
+                "attachment exceeds size limit",
+            )));
+        }
+        if self.attachments.len() >= MAX_ATTACHMENTS {
+            return Err(DaemonError::Operation(String::from(
+                "attachment record limit reached",
+            )));
+        }
+        let id = format!("attachment-{}", self.next_identifier());
+        self.attachments.push(AttachmentRecord {
+            id: id.clone(),
+            conversation,
+            direction: direction.to_string(),
+            name,
+            mime,
+            size,
+            message_id: validate_optional_id(message_id, 256)?,
+            share_link: validate_optional_id(share_link, 2048)?,
+            state: if direction == "received" {
+                "received"
+            } else {
+                "queued"
+            }
+            .to_string(),
+            created_at_ms: now_ms,
+        });
+        Ok(id)
+    }
+
+    /// Marks an outbound attachment sent and records its message/share link.
+    ///
+    /// # Errors
+    ///
+    /// Returns lookup or validation errors.
+    pub fn mark_attachment_sent(
+        &mut self,
+        id: &str,
+        message_id: &str,
+        share_link: &str,
+    ) -> Result<(), DaemonError> {
+        let entry = self
+            .attachments
+            .iter_mut()
+            .find(|entry| entry.id == id && entry.state != "deleted")
+            .ok_or_else(|| DaemonError::Operation(String::from("attachment not found")))?;
+        entry.message_id = validate_optional_id(message_id, 256)?;
+        entry.share_link = validate_optional_id(share_link, 2048)?;
+        entry.state = "sent".to_string();
+        Ok(())
+    }
+
+    /// Marks one attachment deleted while retaining a message tombstone.
+    pub fn delete_attachment(&mut self, id: &str) -> bool {
+        let Some(entry) = self.attachments.iter_mut().find(|entry| entry.id == id) else {
+            return false;
+        };
+        if entry.state == "deleted" {
+            return false;
+        }
+        entry.state = "deleted".to_string();
+        true
+    }
+
+    /// Marks all active attachments in a direction deleted.
+    pub fn delete_attachments_in_scope(&mut self, direction: &str) -> Vec<String> {
+        let mut removed = Vec::new();
+        for entry in &mut self.attachments {
+            if entry.direction == direction && entry.state != "deleted" {
+                entry.state = "deleted".to_string();
+                removed.push(entry.id.clone());
+            }
+        }
+        removed
+    }
+
+    /// Removes all attachment records for a conversation and returns ids whose blobs may be deleted.
+    pub fn delete_conversation_attachments(&mut self, conversation: &str) -> Vec<String> {
+        let mut removed = Vec::new();
+        self.attachments.retain(|entry| {
+            if entry.conversation == conversation {
+                removed.push(entry.id.clone());
+                false
+            } else {
+                true
+            }
+        });
+        removed
+    }
+
+    /// Returns whether an attachment record exists.
+    #[must_use]
+    pub fn has_attachment(&self, id: &str) -> bool {
+        self.attachments.iter().any(|entry| entry.id == id)
     }
 
     const fn next_identifier(&mut self) -> u64 {
@@ -1191,6 +1465,7 @@ impl WorkspaceExtrasStore {
             share_links: self.share_links.clone(),
             sync_folders: self.sync_folders.clone(),
             sync_conflicts: self.sync_conflicts.clone(),
+            attachments: self.attachments.clone(),
         };
         let bytes = serde_json::to_vec(&document)
             .map_err(|_| DaemonError::Operation(String::from("cannot encode workspace extras")))?;
