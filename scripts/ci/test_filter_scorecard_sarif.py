@@ -44,6 +44,34 @@ class FilterSarifTests(unittest.TestCase):
         self.assertEqual([result["ruleId"] for result in run["results"]], ["Pinned-Dependencies"])
         self.assertEqual(removed, 4)
 
+    def test_removes_scorecard_rule_ids_by_name(self) -> None:
+        document = {
+            "runs": [
+                {
+                    "tool": {
+                        "driver": {
+                            "rules": [
+                                {"id": "MaintainedID", "name": "Maintained"},
+                                {"id": "PinnedDependenciesID", "name": "Pinned-Dependencies"},
+                            ]
+                        }
+                    },
+                    "results": [
+                        {"ruleId": "MaintainedID", "message": {"text": "ignored"}},
+                        {"ruleId": "PinnedDependenciesID", "message": {"text": "kept"}},
+                    ],
+                }
+            ]
+        }
+        removed = module.filter_sarif(document, set(module.IGNORED_RULES))
+        run = document["runs"][0]
+        self.assertEqual(
+            [rule["id"] for rule in run["tool"]["driver"]["rules"]],
+            ["PinnedDependenciesID"],
+        )
+        self.assertEqual([result["ruleId"] for result in run["results"]], ["PinnedDependenciesID"])
+        self.assertEqual(removed, 2)
+
     def test_extra_ignore_rule(self) -> None:
         document = {
             "runs": [

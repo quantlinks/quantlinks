@@ -26,6 +26,17 @@ IGNORED_RULES = (
 )
 
 
+def _ignored_rule(rule: object, ignored: set[str]) -> bool:
+    """Return whether a SARIF rule matches an ignored Scorecard check.
+
+    Scorecard SARIF uses ids such as ``MaintainedID`` and names such as
+    ``Maintained``. Either form is enough to drop the check.
+    """
+    if not isinstance(rule, dict):
+        return False
+    return rule.get("id") in ignored or rule.get("name") in ignored
+
+
 def filter_sarif(document: dict, ignored: set[str]) -> int:
     """Remove ignored rules and their results from a SARIF document."""
     removed = 0
@@ -37,12 +48,15 @@ def filter_sarif(document: dict, ignored: set[str]) -> int:
             continue
         tool = run.get("tool")
         driver = tool.get("driver") if isinstance(tool, dict) else None
+        rules_by_id: dict[object, dict] = {}
         if isinstance(driver, dict):
             rules = driver.get("rules")
             if isinstance(rules, list):
                 kept = []
                 for rule in rules:
-                    if isinstance(rule, dict) and rule.get("id") in ignored:
+                    if isinstance(rule, dict) and rule.get("id") is not None:
+                        rules_by_id[rule.get("id")] = rule
+                    if _ignored_rule(rule, ignored):
                         removed += 1
                         continue
                     kept.append(rule)
@@ -51,7 +65,11 @@ def filter_sarif(document: dict, ignored: set[str]) -> int:
         if isinstance(results, list):
             kept_results = []
             for result in results:
-                if isinstance(result, dict) and result.get("ruleId") in ignored:
+                if not isinstance(result, dict):
+                    kept_results.append(result)
+                    continue
+                rule_id = result.get("ruleId")
+                if rule_id in ignored or _ignored_rule(rules_by_id.get(rule_id), ignored):
                     removed += 1
                     continue
                 kept_results.append(result)
