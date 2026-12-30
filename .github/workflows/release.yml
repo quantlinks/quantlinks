@@ -150,7 +150,7 @@ jobs:
       - name: Install Linux desktop and native package dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm dpkg-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm dpkg-dev cmake pkg-config libasound2-dev libv4l-dev
       - name: Build frontend bundle
         working-directory: crates/net-ui/web
         run: |
@@ -178,6 +178,8 @@ jobs:
             /usr/bin/quantlinks-update-server --help >/dev/null
             /usr/bin/quantlinks-policy-sign --help >/dev/null
             /usr/bin/quantlinks-telemetry-collector --help >/dev/null
+            /usr/bin/quantlinks-media --help >/dev/null
+            /usr/bin/quantlinks-media --self-test >/dev/null
             test -x /usr/bin/quantlinks-desktop
             test -f /usr/share/applications/quantlinks.desktop
             test -f /usr/share/mime/packages/quantlinks-p2p.xml
@@ -186,8 +188,10 @@ jobs:
             dpkg -r quantlinks
             test ! -e /usr/bin/netd
           '
-      - name: Package smoke and embedded audit metadata check
-        run: ./scripts/release/smoke-package.sh dist/linux
+      - name: Package smoke, capture smoke, and embedded audit metadata check
+        run: |
+          ./scripts/release/smoke-package.sh dist/linux
+          dist/linux/bin/quantlinks-media --self-test >/dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux
@@ -238,6 +242,7 @@ jobs:
       - name: Smoke package and validate app bundle plist/entitlements
         run: |
           ./scripts/release/smoke-package.sh dist/macos
+          dist/macos/bin/quantlinks-media --self-test >/dev/null
           plutil -lint dist/macos/Quantlinks.app/Contents/Info.plist
           plutil -lint packaging/macos/quantlinks.entitlements
           codesign --verify --deep --strict dist/macos/Quantlinks.app
@@ -245,6 +250,7 @@ jobs:
             hdiutil attach dist/macos/quantlinks-macos-universal.dmg -nobrowse -readonly -mountpoint dist/macos/mount
             test -x dist/macos/mount/Quantlinks.app/Contents/MacOS/quantlinks-desktop
             test -x dist/macos/mount/Quantlinks.app/Contents/MacOS/netd
+            test -x dist/macos/mount/Quantlinks.app/Contents/MacOS/quantlinks-media
             test -f dist/macos/mount/Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist
             test "$(/usr/libexec/PlistBuddy -c 'Print :BundleProgram' dist/macos/mount/Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist)" = "Contents/MacOS/netd"
             hdiutil detach dist/macos/mount
@@ -279,6 +285,7 @@ jobs:
     name: build (Windows MSVC)
     needs: guard
     runs-on: windows-latest
+    environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned Rust toolchain
@@ -333,6 +340,13 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $extract "wintun\bin\$arch\wintun.dll") -Destination (Join-Path $env:RUNNER_TEMP "wintun.dll")
           Copy-Item -LiteralPath (Join-Path $extract "wintun\LICENSE.txt") -Destination (Join-Path $env:RUNNER_TEMP "WINTUN-LICENSE.txt")
           Write-Output "WINTUN_DLL=$env:RUNNER_TEMP\wintun.dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Stage optional Windows Authenticode credentials
+        shell: bash
+        env:
+          WINDOWS_CERTIFICATE_PFX_BASE64: ${{ startsWith(github.ref, 'refs/tags/') && secrets.WINDOWS_CERTIFICATE_PFX_BASE64 || '' }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ startsWith(github.ref, 'refs/tags/') && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+          WINDOWS_TIMESTAMP_URL: ${{ secrets.WINDOWS_TIMESTAMP_URL }}
+        run: python3 scripts/release/windows-signing.py setup --optional
       - name: Reproducible Windows build with NSIS installer
         shell: pwsh
         env:
@@ -354,12 +368,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "quantlinks-desktop smoke failed" }
           & "dist\windows\bin\quantlinks-relay.exe" --smoke | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "quantlinks-relay smoke failed" }
+          & "dist\windows\bin\quantlinks-tun-helper.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "quantlinks-tun-helper smoke failed" }
+          & "dist\windows\bin\quantlinks-media.exe" --self-test | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "quantlinks-media capture smoke failed" }
           $installer = (Get-ChildItem "dist\windows\*installer.exe" | Select-Object -First 1).FullName
           if (-not $installer) { throw "missing NSIS installer" }
           $installed = Join-Path $env:ProgramFiles "quantlinks"
           $install = Start-Process -FilePath $installer -ArgumentList "/S" -Wait -PassThru
           if ($install.ExitCode -ne 0) { throw "installer failed with exit code $($install.ExitCode)" }
-          foreach ($name in @("netd.exe", "netctl.exe", "quantlinks-access.exe", "quantlinks-desktop.exe", "wintun.dll", "quantlinks-relay.exe", "quantlinks-update-server.exe", "quantlinks-policy-sign.exe", "quantlinks-telemetry-collector.exe")) {
+          foreach ($name in @("netd.exe", "netctl.exe", "quantlinks-access.exe", "quantlinks-media.exe", "quantlinks-tun-helper.exe", "quantlinks-desktop.exe", "wintun.dll", "quantlinks-relay.exe", "quantlinks-update-server.exe", "quantlinks-policy-sign.exe", "quantlinks-telemetry-collector.exe")) {
             if (-not (Test-Path (Join-Path $installed $name))) { throw "installer missing $name" }
           }
           $svc = Get-Service -Name "quantlinks-netd" -ErrorAction Stop
@@ -373,6 +391,11 @@ jobs:
           if ($uninstall.ExitCode -ne 0) { throw "uninstaller failed with exit code $($uninstall.ExitCode)" }
           Start-Sleep -Seconds 2
           if (Get-Service -Name "quantlinks-netd" -ErrorAction SilentlyContinue) { throw "service remained after uninstall" }
+          if (Test-Path "Registry::HKEY_LOCAL_MACHINE\Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks") { throw "uninstall registry entry remained" }
+      - name: Remove staged Windows signing certificate
+        if: always()
+        shell: bash
+        run: python3 scripts/release/windows-signing.py cleanup
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows

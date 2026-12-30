@@ -73,6 +73,7 @@ def main() -> int:
     root = pathlib.Path(__file__).resolve().parents[2]
     errors: list[str] = []
     markdown_files = [
+        root / "AGENTS.md",
         root / "README.md",
         root / "CONTRIBUTING.md",
         root / "SECURITY.md",

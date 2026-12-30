@@ -764,6 +764,32 @@
         }
       ]
     },
+    "WorkflowCall": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workflow system.status"
+        },
+        {
+          "path": "crates/net-api/tests/workflow_call.rs",
+          "contains": "workflow_mutations_require_and_replay_idempotency_keys"
+        },
+        {
+          "path": "crates/net-ui/tests/phase22_ui.rs",
+          "contains": "workflow_call_bridge_transcodes_args_and_payload"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/net-api/tests/workflow_call.rs",
+          "contains": "workflow_calls_validate_operation_and_sizes"
+        }
+      ]
+    },
     "BeginFastPathRendezvous": {
       "tiers": [
         "system-integration",
@@ -2359,6 +2385,28 @@
         {
           "path": "scripts/verify/system-integration.sh",
           "contains": "resource transfer api"
+        }
+      ]
+    },
+    "workflow": {
+      "tiers": [
+        "system-integration",
+        "rust-integration"
+      ],
+      "evidence": [
+        {
+          "path": "scripts/verify/system-integration.sh",
+          "contains": "ctl workflow system.status"
+        },
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "workflow_command_parses_executes_and_writes_payload"
+        }
+      ],
+      "negative": [
+        {
+          "path": "crates/netctl/tests/phase21_netctl.rs",
+          "contains": "denied_workflow"
         }
       ]
     },

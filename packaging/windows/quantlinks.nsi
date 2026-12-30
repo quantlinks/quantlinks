@@ -46,6 +46,13 @@ Section "quantlinks (required)" SecMain
   CreateShortcut "$SMPROGRAMS\quantlinks\uninstall.lnk" "$INSTDIR\uninstall.exe"
   CreateShortcut "$DESKTOP\quantlinks.lnk" "$INSTDIR\quantlinks-desktop.exe"
   WriteRegStr HKLM "Software\quantlinks" "InstallDir" "$INSTDIR"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks" "DisplayName" "quantlinks"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks" "DisplayVersion" "1.4.1"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks" "Publisher" "quantlinks contributors"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks" "NoModify" 1
+  WriteRegDWORD HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks" "NoRepair" 1
   ; Register p2p:// desktop protocol handler for the signed desktop binary.
   WriteRegStr HKCR "p2p" "" "URL:quantlinks p2p Protocol"
   WriteRegStr HKCR "p2p" "URL Protocol" ""
@@ -67,5 +74,6 @@ Section "Uninstall"
   RMDir /r "$SMPROGRAMS\quantlinks"
   DeleteRegKey HKCR "p2p"
   DeleteRegKey HKLM "Software\quantlinks"
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\quantlinks"
   RMDir /r "$INSTDIR"
 SectionEnd

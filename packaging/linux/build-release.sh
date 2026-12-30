@@ -26,7 +26,12 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release --target "$target")
 fi
 
-cargo "${cargo_args[@]}" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-accessctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
+cargo "${cargo_args[@]}" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-accessctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy -p quantlinks-net-vpn --features quantlinks-node-daemon/hardware
+media_args=(build --locked --release --target "$target")
+if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
+  media_args=(auditable build --locked --release --target "$target")
+fi
+CARGO_TARGET_DIR="$root/target/media-${target}" cargo "${media_args[@]}" --manifest-path crates/quantlinks-media/Cargo.toml
 if [[ "$with_compio" == "1" ]]; then
   cargo "${cargo_args[@]}" -p quantlinks-net-transport-io --features compio
 fi
@@ -39,13 +44,19 @@ mkdir -p "$dist/bin" "$dist/share/applications" "$dist/share/mime/packages" \
 bin_dir="target/${target}/release"
 for binary in netd netctl quantlinks-access net-release quantlinks-transport quantlinks-relay quantlinks-gateway \
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity quantlinks-update-server \
-  quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign; do
+  quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign quantlinks-tun-helper; do
   if [[ ! -x "$bin_dir/$binary" ]]; then
     echo "error: missing built binary $bin_dir/$binary" >&2
     exit 1
   fi
   install -m 0755 "$bin_dir/$binary" "$dist/bin/$binary"
 done
+media_bin="$root/target/media-${target}/${target}/release/quantlinks-media"
+if [[ ! -x "$media_bin" ]]; then
+  echo "error: missing built media binary $media_bin" >&2
+  exit 1
+fi
+install -m 0755 "$media_bin" "$dist/bin/quantlinks-media"
 if [[ -n "$desktop_bin" && -x "$desktop_bin" ]]; then
   install -m 0755 "$desktop_bin" "$dist/bin/quantlinks-desktop"
 elif [[ "${SKIP_DESKTOP:-0}" != "1" ]]; then
@@ -95,7 +106,7 @@ Priority: optional
 Architecture: ${arch}
 Maintainer: quantlinks maintainers <maintainers@quantlinks.invalid>
 License: AGPL-3.0-only
-Depends: libgtk-3-0 | libgtk-3-0t64, libwebkit2gtk-4.1-0
+Depends: libgtk-3-0 | libgtk-3-0t64, libwebkit2gtk-4.1-0, libasound2 | libasound2t64
 Description: post-quantum peer-to-peer network node, role tools, and desktop control plane
 CONTROL
 cat > "$pkgroot/DEBIAN/postinst" <<'POSTINST'
@@ -116,11 +127,18 @@ if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
   chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true
 fi
 systemctl daemon-reload >/dev/null 2>&1 || true
+if [ -f /run/quantlinks-netd-was-active ]; then
+  rm -f /run/quantlinks-netd-was-active
+  systemctl start quantlinks-netd.service >/dev/null 2>&1 || true
+fi
 exit 0
 POSTINST
 cat > "$pkgroot/DEBIAN/prerm" <<'PRERM'
 #!/bin/sh
 set -e
+if [ "$1" = "upgrade" ] && systemctl is-active --quiet quantlinks-netd.service 2>/dev/null; then
+  touch /run/quantlinks-netd-was-active
+fi
 systemctl stop quantlinks-netd.service >/dev/null 2>&1 || true
 exit 0
 PRERM
@@ -151,6 +169,7 @@ License: AGPL-3.0-only
 BuildArch: $(case "$target" in aarch64-*) echo aarch64;; *) echo x86_64;; esac)
 Requires: gtk3
 Requires: webkit2gtk4.1
+Requires: alsa-lib
 AutoReqProv: no
 
 %description
@@ -177,10 +196,13 @@ fi
 systemctl daemon-reload >/dev/null 2>&1 || :
 
 %preun
-systemctl stop quantlinks-netd.service >/dev/null 2>&1 || :
+if [ "$1" = "0" ]; then
+  systemctl stop quantlinks-netd.service >/dev/null 2>&1 || :
+fi
 
 %postun
 systemctl daemon-reload >/dev/null 2>&1 || :
+systemctl try-restart quantlinks-netd.service >/dev/null 2>&1 || :
 
 %files
 /usr/bin/*

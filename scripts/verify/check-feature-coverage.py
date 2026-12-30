@@ -100,10 +100,13 @@ def web_contract(root: pathlib.Path) -> tuple[set[str], set[str], set[str]]:
         "\n}\n", 1
     )[0]
     mock_text = (root / "crates/net-ui/web/tests/server.mjs").read_text(encoding="utf-8")
+    mock_api = mock_text.split("function handleApi", 1)[1].split(
+        "function serveStatic", 1
+    )[0]
     return (
         set(re.findall(r'call\("([^"]+)"', api_text)),
         set(re.findall(r'"([a-z_]+)"\s*=>', dispatch_block)),
-        set(re.findall(r'case "([^"]+)"', mock_text)),
+        set(re.findall(r'case "([^"]+)"', mock_api)),
     )
 
 

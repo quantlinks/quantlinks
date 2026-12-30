@@ -18,6 +18,7 @@ param(
     [string]$NetctlExePath = "$PSScriptRoot\netctl.exe",
     [string]$AccessExePath = "$PSScriptRoot\quantlinks-access.exe",
     [string]$DesktopExePath = "$PSScriptRoot\quantlinks-desktop.exe",
+    [string]$MediaExePath = "$PSScriptRoot\quantlinks-media.exe",
     [string]$ServiceName = "quantlinks-netd",
     [switch]$NoShortcuts
 )
@@ -71,6 +72,9 @@ if (Test-Path -LiteralPath $AccessExePath -PathType Leaf) {
 }
 if (Test-Path -LiteralPath $DesktopExePath -PathType Leaf) {
     Copy-ProvisionedFile $DesktopExePath (Join-Path $InstallDir "quantlinks-desktop.exe")
+}
+if (Test-Path -LiteralPath $MediaExePath -PathType Leaf) {
+    Copy-ProvisionedFile $MediaExePath (Join-Path $InstallDir "quantlinks-media.exe")
 }
 Copy-ProvisionedFile $WintunDllPath (Join-Path $InstallDir "wintun.dll")
 if (-not $NoShortcuts) {

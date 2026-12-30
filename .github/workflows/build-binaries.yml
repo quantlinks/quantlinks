@@ -46,7 +46,7 @@ jobs:
       - name: Install Linux desktop and native package dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm dpkg-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm dpkg-dev cmake pkg-config libasound2-dev libv4l-dev
       - name: Build frontend bundle
         working-directory: crates/net-ui/web
         run: |
@@ -74,6 +74,8 @@ jobs:
             /usr/bin/quantlinks-update-server --help >/dev/null
             /usr/bin/quantlinks-policy-sign --help >/dev/null
             /usr/bin/quantlinks-telemetry-collector --help >/dev/null
+            /usr/bin/quantlinks-media --help >/dev/null
+            /usr/bin/quantlinks-media --self-test >/dev/null
             test -x /usr/bin/quantlinks-desktop
             test -f /usr/share/applications/quantlinks.desktop
             test -f /usr/share/mime/packages/quantlinks-p2p.xml
@@ -82,8 +84,10 @@ jobs:
             dpkg -r quantlinks
             test ! -e /usr/bin/netd
           '
-      - name: Package smoke and embedded audit metadata check
-        run: ./scripts/release/smoke-package.sh dist/linux
+      - name: Package smoke, capture smoke, and embedded audit metadata check
+        run: |
+          ./scripts/release/smoke-package.sh dist/linux
+          dist/linux/bin/quantlinks-media --self-test >/dev/null
       - name: Stage test-build notice
         shell: bash
         run: |

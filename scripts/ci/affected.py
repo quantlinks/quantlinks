@@ -105,6 +105,7 @@ VERIFICATION_CRATES = {"quantlinks-access-conformance", "quantlinks-net-access",
 SYSTEM_INTEGRATION_CRATES = {"quantlinks-node-daemon", "quantlinks-net-supervisor", "quantlinks-net-api", "quantlinks-netctl", "quantlinks-net-release", "quantlinks-net-verification", "quantlinks-net-ui"}
 DOCS_PREFIXES = ("docs/",)
 DOCS_FILES = {
+    "AGENTS.md",
     "README.md",
     "SECURITY.md",
     "CONTRIBUTING.md",

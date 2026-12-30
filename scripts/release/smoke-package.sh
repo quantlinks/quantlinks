@@ -16,6 +16,7 @@ binaries=(
   quantlinks-transport quantlinks-relay quantlinks-gateway quantlinks-bootstrap
   quantlinks-propagation quantlinks-identity quantlinks-update-server
   quantlinks-telemetry-collector quantlinks-telemetry-ingest quantlinks-policy-sign
+  quantlinks-media quantlinks-tun-helper
 )
 for binary in "${binaries[@]}"; do
   if [[ ! -x "$binary_dir/$binary" ]]; then
@@ -56,6 +57,7 @@ if [[ -d "$dist/Quantlinks.app" ]]; then
     Quantlinks.app/Contents/Info.plist \
     Quantlinks.app/Contents/MacOS/quantlinks-desktop \
     Quantlinks.app/Contents/MacOS/quantlinks-access \
+    Quantlinks.app/Contents/MacOS/quantlinks-media \
     Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist \
     Quantlinks.app/Contents/Helpers/quantlinks-daemon-registrar \
     Quantlinks.app/Contents/Helpers/register-daemon.sh \

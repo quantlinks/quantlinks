@@ -1,0 +1,18 @@
+[Unit]
+Description=quantlinks privileged TUN helper
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/quantlinks-tun-helper --endpoint /run/quantlinks/tun-helper.sock --allow-file /etc/quantlinks/tun-helper.users
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+SystemCallFilter=@system-service
+Restart=on-failure
+RuntimeDirectory=quantlinks
+RuntimeDirectoryMode=0755
+User=quantlinks
