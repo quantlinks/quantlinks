@@ -122,6 +122,7 @@ pub trait ApiStateSource: Send + Sync {
         _peer: &str,
         _petname: &str,
         _claimed_name: &str,
+        _endpoint: &str,
     ) -> Result<MutateContactResponse, ApiError> {
         Err(ApiError::InvalidRequest(String::from(
             "workspace is not supported by this state source",
@@ -824,8 +825,8 @@ impl<S: ApiStateSource> NodeApi<S> {
             )));
         }
         let fingerprint = format!(
-            "contact|{}|{}|{}|{}",
-            request.action, request.peer, request.petname, request.claimed_name
+            "contact|{}|{}|{}|{}|{}",
+            request.action, request.peer, request.petname, request.claimed_name, request.endpoint
         );
         self.with_idempotency_json(request.idempotency_key, fingerprint, || {
             self.state.mutate_contact(
@@ -833,6 +834,7 @@ impl<S: ApiStateSource> NodeApi<S> {
                 &request.peer,
                 &request.petname,
                 &request.claimed_name,
+                &request.endpoint,
             )
         })
     }

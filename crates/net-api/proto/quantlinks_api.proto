@@ -908,6 +908,7 @@ message WorkspaceContact {
   bool blocked = 6;
   uint64 created_at_ms = 7;
   repeated WorkspaceServiceDescriptor services = 8;
+  string endpoint = 9;
 }
 
 message WorkspaceProfile {
@@ -945,6 +946,7 @@ message MutateContactRequest {
   string petname = 4;
   string claimed_name = 5;
   string idempotency_key = 6;
+  string endpoint = 7;
 }
 
 message MutateContactResponse {

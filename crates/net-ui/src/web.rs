@@ -462,6 +462,7 @@ pub trait WebApiBackend: Send + Sync {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        endpoint: &str,
         idempotency_key: &str,
     ) -> Result<MutateContactResponse, String>;
     /// Saves or replaces one connection profile.
@@ -905,8 +906,16 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let peer = required_str(params, "peer")?;
             let petname = optional_str(params, "petname")?;
             let claimed_name = optional_str(params, "claimed_name")?;
+            let endpoint = optional_str(params, "endpoint")?;
             let key = required_str(params, "idempotency_key")?;
-            to_value(&backend.mutate_contact(&action, &peer, &petname, &claimed_name, &key)?)?
+            to_value(&backend.mutate_contact(
+                &action,
+                &peer,
+                &petname,
+                &claimed_name,
+                &endpoint,
+                &key,
+            )?)?
         }
         "save_profile" => {
             let name = required_str(params, "name")?;

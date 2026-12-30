@@ -488,8 +488,8 @@ fn transport_worker(
                         let broadcast =
                             SocketAddr::from(([255_u8, 255_u8, 255_u8, 255_u8], DISCOVERY_PORT));
                         let multicast = SocketAddr::from((DISCOVERY_GROUP, DISCOVERY_PORT));
-                        let _broadcast_sent = discovery.send_to(&packet, broadcast);
-                        let _multicast_sent = discovery.send_to(&packet, multicast);
+                        let _broadcast = discovery.send_to(&packet, broadcast);
+                        let _multicast = discovery.send_to(&packet, multicast);
                     }
                 }
                 last_discovery = Instant::now();
@@ -519,6 +519,28 @@ fn transport_worker(
                         upsert_discovered_peer(&mut peers, candidate);
                         let _first_seen =
                             discovered_at.entry(endpoint).or_insert_with(Instant::now);
+                        // Limited broadcast and multicast can leave through the
+                        // default interface only, so a peer on another subnet
+                        // may hear us only if we answer the announcement we
+                        // already received. The reply is unicast to the
+                        // discovery source that just reached us.
+                        if let Some(local) = local_endpoint
+                            && let Some(messaging_port) = socket
+                                .as_ref()
+                                .and_then(|bound| bound.local_addr().ok())
+                                .map(|addr| addr.port())
+                            && messaging_port != 0
+                        {
+                            let local_id = services
+                                .lock()
+                                .unwrap_or_else(|poison| poison.into_inner())
+                                .messaging_local_id();
+                            if let Ok(packet) =
+                                encode_discovery_announce(local, messaging_port, &local_id)
+                            {
+                                let _replied = discovery.send_to(&packet, from);
+                            }
+                        }
                     }
                     Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
                     Err(_error) => break,
@@ -743,7 +765,7 @@ fn transport_worker(
         let mut rejected_delta = 0_u64;
         let mut mesh_received_delta = 0_u64;
         let mut mesh_sent_delta = 0_u64;
-        if radio_enabled {
+        if socket.is_some() || radio_enabled {
             let resource_outbound = resources
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner())
@@ -759,22 +781,55 @@ fn transport_worker(
                         .unwrap_or_else(|poison| poison.into_inner())
                         .seal(resource_frame.destination, &payload);
                     let Ok(sealed) = sealed else {
+                        resources
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner())
+                            .requeue_outbound(resource_frame);
                         tx_error_delta = tx_error_delta.saturating_add(1);
                         continue;
                     };
-                    let sent = mesh
-                        .lock()
-                        .unwrap_or_else(|poison| poison.into_inner())
-                        .originate_link(resource_frame.destination, sealed, now_ms);
-                    if sent.is_err() {
-                        let mut mesh_guard =
-                            mesh.lock().unwrap_or_else(|poison| poison.into_inner());
-                        let _ignored =
-                            mesh_guard.originate_path_request(resource_frame.destination);
+                    let mut delivered = false;
+                    if let Some(socket) = &socket
+                        && let Some(peer) = peers
+                            .iter()
+                            .find(|peer| peer.endpoint == resource_frame.destination)
+                    {
+                        let session_ready = mesh_links
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner())
+                            .has_session(peer.endpoint);
+                        if session_ready && socket.send_to(&sealed, peer.addr).is_ok() {
+                            delivered = true;
+                            tx_delta = tx_delta.saturating_add(1);
+                            tx_bytes = tx_bytes
+                                .saturating_add(u64::try_from(sealed.len()).unwrap_or(u64::MAX));
+                        }
+                    }
+                    if !delivered && radio_enabled {
+                        let sent = mesh
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner())
+                            .originate_link(resource_frame.destination, sealed, now_ms);
+                        if sent.is_ok() {
+                            delivered = true;
+                        } else {
+                            let mut mesh_guard =
+                                mesh.lock().unwrap_or_else(|poison| poison.into_inner());
+                            let _ignored =
+                                mesh_guard.originate_path_request(resource_frame.destination);
+                        }
+                    }
+                    if !delivered {
+                        resources
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner())
+                            .requeue_outbound(resource_frame);
                         tx_error_delta = tx_error_delta.saturating_add(1);
                     }
                 }
             }
+        }
+        if radio_enabled {
             let outbound_frames = mesh
                 .lock()
                 .unwrap_or_else(|poison| poison.into_inner())
@@ -858,10 +913,31 @@ fn transport_worker(
                                 match decode_frame_wire(&payload) {
                                     Ok(frame) => {
                                         rx_delta = rx_delta.saturating_add(1);
+                                        let endpoint_hex = peer.endpoint.to_string();
+                                        if !frame.source.eq_ignore_ascii_case(&endpoint_hex) {
+                                            let _ignored = contacts
+                                                .lock()
+                                                .unwrap_or_else(|poison| poison.into_inner())
+                                                .observe_claimed_name(&endpoint_hex, &frame.source);
+                                        }
                                         inbound_frames.push(frame);
                                     }
                                     Err(_error) => {
-                                        rx_error_delta = rx_error_delta.saturating_add(1);
+                                        if let Ok(resource_frame) = ResourceFrame::decode(&payload)
+                                        {
+                                            if resources
+                                                .lock()
+                                                .unwrap_or_else(|poison| poison.into_inner())
+                                                .handle_frame(peer.endpoint, resource_frame)
+                                                .is_err()
+                                            {
+                                                rx_error_delta = rx_error_delta.saturating_add(1);
+                                            } else {
+                                                rx_delta = rx_delta.saturating_add(1);
+                                            }
+                                        } else {
+                                            rx_error_delta = rx_error_delta.saturating_add(1);
+                                        }
                                     }
                                 }
                             }
@@ -1187,8 +1263,16 @@ fn contact_matches_peer(
             return false;
         }
         let peer_tag = discovery_peer_tag(&contact.peer).ok();
-        let endpoint_tag = discovery_peer_tag(&endpoint_hex).ok();
-        peer_tag.as_ref() == Some(tag) || endpoint_tag.as_ref() == Some(tag)
+        let claimed_tag = if contact.claimed_name.is_empty() {
+            None
+        } else {
+            discovery_peer_tag(&contact.claimed_name).ok()
+        };
+        let peer_matches = peer_tag.as_ref() == Some(tag) || claimed_tag.as_ref() == Some(tag);
+        let endpoint_matches = contact.peer.eq_ignore_ascii_case(&endpoint_hex)
+            || (!contact.endpoint.is_empty()
+                && contact.endpoint.eq_ignore_ascii_case(&endpoint_hex));
+        peer_matches || endpoint_matches
     })
 }
 
@@ -1470,7 +1554,16 @@ mod tests {
         ));
         {
             let mut guard = contacts.lock().unwrap();
+            let _added = guard.upsert("wrong-name", "B", "", 2).unwrap();
+            guard
+                .set_endpoint("wrong-name", &endpoint.to_string())
+                .unwrap();
+        }
+        assert!(contact_matches_peer(&contacts, &tag, &endpoint));
+        {
+            let mut guard = contacts.lock().unwrap();
             guard.set_blocked("peer-b", true).unwrap();
+            guard.set_blocked("wrong-name", true).unwrap();
         }
         assert!(!contact_matches_peer(&contacts, &tag, &endpoint));
 

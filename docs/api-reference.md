@@ -442,7 +442,7 @@ Fields: `id`: `string`, `direction`: `string`, `source`: `string`, `destination`
 
 ### `MutateContactRequest`
 
-Fields: `session_chain`: `bytes`, `action`: `string`, `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `idempotency_key`: `string`.
+Fields: `session_chain`: `bytes`, `action`: `string`, `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `idempotency_key`: `string`, `endpoint`: `string`.
 
 ### `MutateContactResponse`
 
@@ -678,7 +678,7 @@ Fields: `workload_id`: `string`, `kind`: `string`, `from_state`: `string`, `to_s
 
 ### `WorkspaceContact`
 
-Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`, `services`: `repeated WorkspaceServiceDescriptor`.
+Fields: `peer`: `string`, `petname`: `string`, `claimed_name`: `string`, `note`: `string`, `verified`: `bool`, `blocked`: `bool`, `created_at_ms`: `uint64`, `services`: `repeated WorkspaceServiceDescriptor`, `endpoint`: `string`.
 
 ### `WorkspaceInstalledPlugin`
 

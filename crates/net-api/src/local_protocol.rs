@@ -262,6 +262,9 @@ pub enum LocalCall {
         petname: String,
         /// Claimed name from a contact link.
         claimed_name: String,
+        /// Optional mesh endpoint identifier from a pairing link.
+        #[serde(default)]
+        endpoint: String,
         /// Idempotency key.
         idempotency_key: String,
     },

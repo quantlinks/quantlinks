@@ -664,6 +664,7 @@ impl WebApiBackend for NodeWebBackend {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        endpoint: &str,
         idempotency_key: &str,
     ) -> Result<net_api::MutateContactResponse, String> {
         self.api
@@ -674,6 +675,7 @@ impl WebApiBackend for NodeWebBackend {
                 petname: String::from(petname),
                 claimed_name: String::from(claimed_name),
                 idempotency_key: String::from(idempotency_key),
+                endpoint: String::from(endpoint),
             })
             .map_err(|error| error.to_string())
     }

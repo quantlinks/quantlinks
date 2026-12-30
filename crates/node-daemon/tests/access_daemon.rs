@@ -1040,7 +1040,7 @@ fn resource_adapter_covers_radio_contacts_services_and_mailboxes() {
     let now = now_secs();
     daemon
         .state()
-        .upsert_contact("peer-alice", "Alice", "claimed", now * 1000)
+        .upsert_contact("peer-alice", "Alice", "claimed", "", now * 1000)
         .unwrap();
     let encryption = net_access::EncryptionKeyPair::generate().unwrap();
     let public = encryption.public_key().unwrap();

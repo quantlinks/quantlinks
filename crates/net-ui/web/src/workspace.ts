@@ -22,6 +22,7 @@ export interface Contact {
   blocked: boolean;
   createdAtMs: number;
   services: ContactServiceDescriptor[];
+  endpoint: string;
 }
 
 export interface SavedProfile {
@@ -449,6 +450,10 @@ export function contactFromRecord(record: WorkspaceContactRecord): Contact | nul
         ? record.created_at_ms
         : Date.now(),
     services: servicesFromValue(record.services),
+    endpoint:
+      typeof record.endpoint === "string" && /^[0-9a-f]{32}$/i.test(record.endpoint.trim())
+        ? record.endpoint.trim().toLowerCase()
+        : "",
   };
 }
 
@@ -556,6 +561,10 @@ export function loadContacts(): Contact[] {
             ? record["createdAtMs"]
             : Date.now(),
         services: servicesFromValue(record["services"]),
+        endpoint:
+          typeof record["endpoint"] === "string" && /^[0-9a-f]{32}$/i.test(record["endpoint"].trim())
+            ? record["endpoint"].trim().toLowerCase()
+            : "",
       });
     }
     return contacts;

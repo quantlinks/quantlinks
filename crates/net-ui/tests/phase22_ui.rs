@@ -723,6 +723,7 @@ impl WebApiBackend for MockBackend {
                 blocked: false,
                 created_at_ms: 1,
                 services: Vec::new(),
+                endpoint: String::new(),
             }],
             profiles: vec![WorkspaceProfile {
                 name: String::from("home"),
@@ -748,6 +749,7 @@ impl WebApiBackend for MockBackend {
         peer: &str,
         petname: &str,
         claimed_name: &str,
+        _endpoint: &str,
         _idempotency_key: &str,
     ) -> Result<MutateContactResponse, String> {
         Ok(MutateContactResponse {
@@ -761,6 +763,7 @@ impl WebApiBackend for MockBackend {
                 blocked: false,
                 created_at_ms: 1,
                 services: Vec::new(),
+                endpoint: String::new(),
             }],
         })
     }

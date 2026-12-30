@@ -520,6 +520,7 @@ export interface WorkspaceContactRecord {
   blocked: boolean;
   created_at_ms: number;
   services?: WorkspaceServiceDescriptorRecord[];
+  endpoint?: string;
 }
 
 export interface WorkspaceProfileRecord {
@@ -684,6 +685,7 @@ export interface NetApiClient {
     petname: string,
     claimedName: string,
     idempotencyKey: string,
+    endpoint?: string,
   ): Promise<MutateContactResponse>;
   saveProfile(
     name: string,
@@ -918,12 +920,13 @@ function clientFromCall(call: ApiCall): NetApiClient {
         idempotency_key: idempotencyKey,
       }),
     getWorkspace: () => call("get_workspace"),
-    mutateContact: (action, peer, petname, claimedName, idempotencyKey) =>
+    mutateContact: (action, peer, petname, claimedName, idempotencyKey, endpoint = "") =>
       call("mutate_contact", {
         action,
         peer,
         petname,
         claimed_name: claimedName,
+        endpoint,
         idempotency_key: idempotencyKey,
       }),
     saveProfile: (name, description, toml, idempotencyKey) =>

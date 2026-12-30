@@ -156,6 +156,18 @@ impl ResourceRuntime {
                 .incoming
                 .insert(transfer.receiver.offer().id.to_string(), transfer);
         }
+        for persisted in stored.outgoing.into_iter().take(MAX_RESOURCE_TRANSFERS) {
+            let Some((id, transfer)) = restore_outgoing(&persisted) else {
+                continue;
+            };
+            if let Ok(frame) = transfer.sender.offer_frame() {
+                runtime.outbound.push_back(ResourceOutbound {
+                    destination: transfer.remote,
+                    frame,
+                });
+            }
+            runtime.outgoing.insert(id, transfer);
+        }
         Ok(runtime)
     }
 
@@ -198,6 +210,7 @@ impl ResourceRuntime {
         );
         self.outbound
             .push_back(ResourceOutbound { destination, frame });
+        self.persist()?;
         Ok(id)
     }
 
@@ -390,7 +403,9 @@ impl ResourceRuntime {
             let _new = transfer.sender.acknowledge(index)?;
             if transfer.sender.is_complete() && !awaits {
                 let offer = transfer.sender.offer().clone();
+                let content = transfer.sender.content().to_vec();
                 let _removed = self.outgoing.remove(&key);
+                self.store_completed_payload(key.clone(), content);
                 self.push_completed(
                     &key,
                     "outgoing",
@@ -400,6 +415,7 @@ impl ResourceRuntime {
                     offer.total_size,
                     offer.total_size,
                 );
+                let _ignored = self.persist();
             }
         }
         Ok(())
@@ -440,6 +456,7 @@ impl ResourceRuntime {
         if let Some(transfer) = self.outgoing.remove(&key) {
             self.receipt(&key);
             let offer = transfer.sender.offer().clone();
+            self.store_completed_payload(key.clone(), transfer.sender.content().to_vec());
             self.push_completed(
                 &key,
                 "outgoing",
@@ -449,6 +466,7 @@ impl ResourceRuntime {
                 offer.total_size,
                 offer.total_size,
             );
+            let _ignored = self.persist();
         }
         Ok(())
     }
@@ -483,10 +501,26 @@ impl ResourceRuntime {
         self.outbound.drain(..).collect()
     }
 
+    /// Returns one undelivered resource frame to the front of the outbound queue.
+    pub fn requeue_outbound(&mut self, frame: ResourceOutbound) {
+        self.outbound.push_front(frame);
+    }
+
     /// Returns a completed incoming payload by resource id.
     #[must_use]
     pub fn completed_payload(&self, id: &str) -> Option<&[u8]> {
         self.completed_payloads.get(id).map(Vec::as_slice)
+    }
+
+    /// Returns a local payload for preview: completed bytes, or an in-flight send.
+    #[must_use]
+    pub fn local_payload(&self, id: &str) -> Option<&[u8]> {
+        if let Some(content) = self.completed_payload(id) {
+            return Some(content);
+        }
+        self.outgoing
+            .get(id)
+            .map(|transfer| transfer.sender.content())
     }
 
     /// Consumes a completed incoming payload by resource id.
@@ -606,6 +640,14 @@ impl ResourceRuntime {
         let Some(path) = self.path.clone() else {
             return Ok(());
         };
+        let outgoing = self
+            .outgoing
+            .values()
+            .map(|transfer| PersistedOutgoing {
+                remote_hex: encode_hex(transfer.remote.as_bytes()),
+                content_hex: encode_hex(transfer.sender.content()),
+            })
+            .collect();
         let incoming = self
             .incoming
             .values()
@@ -630,6 +672,7 @@ impl ResourceRuntime {
         let stored = PersistedState {
             version: RESOURCE_STATE_VERSION,
             incoming,
+            outgoing,
         };
         let bytes = serde_json::to_vec_pretty(&stored)
             .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
@@ -681,6 +724,22 @@ fn replace_state_file(temp: &Path, dest: &Path) -> Result<(), std::io::Error> {
         }
         Err(error) => Err(error),
     }
+}
+
+/// Restores one persisted outgoing transfer, dropping invalid entries.
+fn restore_outgoing(persisted: &PersistedOutgoing) -> Option<(String, OutgoingTransfer)> {
+    let content = decode_hex(&persisted.content_hex).ok()?;
+    let remote_bytes = decode_hex(&persisted.remote_hex).ok()?;
+    let remote_array: [u8; 16] = remote_bytes.try_into().ok()?;
+    let sender = ResourceSender::new(content, DEFAULT_RESOURCE_CHUNK_SIZE).ok()?;
+    let id = sender.offer().id.to_string();
+    Some((
+        id,
+        OutgoingTransfer {
+            remote: EndpointId::from_bytes(remote_array),
+            sender,
+        },
+    ))
 }
 
 /// Restores one persisted incoming transfer, dropping invalid entries.
@@ -742,6 +801,14 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, ()> {
 struct PersistedState {
     version: u32,
     incoming: Vec<PersistedIncoming>,
+    #[serde(default)]
+    outgoing: Vec<PersistedOutgoing>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct PersistedOutgoing {
+    remote_hex: String,
+    content_hex: String,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -975,5 +1042,28 @@ mod tests {
             .expect_err("per-peer incoming cap");
         assert!(matches!(error, ResourceError::LimitExceeded(_)));
         assert_eq!(receiver.incoming.len(), MAX_INCOMING_PER_PEER);
+    }
+
+    #[test]
+    fn outgoing_payload_survives_reopen_and_is_readable() {
+        static NEXT_DIR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+        let sequence = NEXT_DIR.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "quantlinks-resource-out-{}-{sequence}",
+            std::process::id()
+        ));
+        let remote = EndpointId::from_bytes([2; 16]);
+        let content = vec![9_u8; 300];
+        let mut sender = ResourceRuntime::open(Some(&dir)).unwrap();
+        let id = sender.start_outgoing(remote, content.clone()).unwrap();
+        assert_eq!(sender.local_payload(&id).unwrap(), content.as_slice());
+        drop(sender);
+
+        let mut reopened = ResourceRuntime::open(Some(&dir)).unwrap();
+        assert_eq!(reopened.local_payload(&id).unwrap(), content.as_slice());
+        let offer = reopened.drain_outbound();
+        assert_eq!(offer.len(), 1);
+        assert_eq!(offer[0].destination, remote);
+        let _removed = fs::remove_dir_all(&dir);
     }
 }

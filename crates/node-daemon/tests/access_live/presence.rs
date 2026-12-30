@@ -46,6 +46,7 @@ fn with_session(node: &Node, action: &str) -> String {
             peer: "peer-1".into(),
             petname: "Alice".into(),
             claimed_name: "alice".into(),
+            endpoint: String::new(),
             idempotency_key: unique(),
         },
     );

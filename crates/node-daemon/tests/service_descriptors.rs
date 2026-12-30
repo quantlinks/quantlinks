@@ -67,6 +67,7 @@ fn mutate_contact(
             peer: String::from(peer),
             petname: String::from(petname),
             claimed_name: String::new(),
+            endpoint: String::new(),
             idempotency_key: String::from(key),
         })
         .unwrap()
@@ -323,6 +324,7 @@ fn remote_signed_catalogs_ingest_filter_expiry_and_persist_with_rollback_rejecti
                 peer: String::from("unknown-peer"),
                 petname: String::new(),
                 claimed_name: String::new(),
+                endpoint: String::new(),
                 idempotency_key: String::from("refresh-unknown"),
             })
             .is_err()

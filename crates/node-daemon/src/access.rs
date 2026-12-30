@@ -560,6 +560,7 @@ impl ResourceProvider for DaemonResourceProvider {
                         peer,
                         petname,
                         claimed_name,
+                        "",
                         now_secs().saturating_mul(1_000),
                     )
                     .map_err(access_error)?;

@@ -363,7 +363,7 @@ pub fn execute<C: DaemonClient>(
             idempotency_key,
         } => {
             let response =
-                client.mutate_contact(action, peer, petname, claimed_name, idempotency_key)?;
+                client.mutate_contact(action, peer, petname, claimed_name, "", idempotency_key)?;
             output(
                 &response,
                 format!(

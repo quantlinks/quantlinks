@@ -46,6 +46,7 @@ import {
   loadSetupDismissed,
   loadSetupGuideHidden,
   profilesFromRecords,
+  saveContactEndpoint,
   saveSetupDismissed,
 } from "./workspace";
 
@@ -613,6 +614,32 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
   if (workspace.status === "fulfilled") {
     state.contacts = contactsFromRecords(workspace.value.contacts);
+    for (const record of workspace.value.contacts) {
+      const endpoint = (record.endpoint ?? "").trim().toLowerCase();
+      if (endpoint.length > 0) {
+        state.contactEndpoints = saveContactEndpoint(record.peer, endpoint, state.contactEndpoints);
+      }
+    }
+    const endpointUpdates = state.contacts.flatMap((contact) => {
+      const endpoint = (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase();
+      const stored = (workspace.value.contacts.find((record) => record.peer === contact.peer)?.endpoint ?? "")
+        .trim()
+        .toLowerCase();
+      if (endpoint.length === 0 || endpoint === stored) return [];
+      return [
+        client
+          .mutateContact(
+            "upsert",
+            contact.peer,
+            contact.petname,
+            contact.claimedName,
+            `contact-endpoint-${contact.peer}-${endpoint}`,
+            endpoint,
+          )
+          .catch(() => undefined),
+      ];
+    });
+    await Promise.all(endpointUpdates);
     state.profiles = profilesFromRecords(workspace.value.profiles);
     state.shareLinks = workspace.value.share_links;
     state.syncFolders = workspace.value.sync_folders;
@@ -756,11 +783,12 @@ export async function refreshLiveState(
   liveRefreshInFlight = true;
   try {
     const after = lastEventSequence(state.events);
-    const [status, messages, diagnostics, events] = await Promise.allSettled([
+    const [status, messages, diagnostics, events, workspace] = await Promise.allSettled([
       client.getNodeStatus(),
       client.listMessages(),
       client.diagnostics(),
       client.subscribe(after),
+      client.getWorkspace(),
     ]);
     let changed = false;
     let epochChanged = false;
@@ -778,6 +806,19 @@ export async function refreshLiveState(
     if (messages.status === "fulfilled" && JSON.stringify(messages.value) !== JSON.stringify(state.messages)) {
       state.messages = messages.value;
       changed = true;
+    }
+    if (workspace.status === "fulfilled") {
+      const nextContacts = contactsFromRecords(workspace.value.contacts);
+      if (JSON.stringify(nextContacts) !== JSON.stringify(state.contacts)) {
+        state.contacts = nextContacts;
+        changed = true;
+      }
+      for (const record of workspace.value.contacts) {
+        const endpoint = (record.endpoint ?? "").trim().toLowerCase();
+        if (endpoint.length > 0) {
+          state.contactEndpoints = saveContactEndpoint(record.peer, endpoint, state.contactEndpoints);
+        }
+      }
     }
     if (
       diagnostics.status === "fulfilled" &&
@@ -799,7 +840,7 @@ export async function refreshLiveState(
         changed = true;
       }
     }
-    const failures = [status, messages, diagnostics, events].filter(
+    const failures = [status, messages, diagnostics, events, workspace].filter(
       (result): result is PromiseRejectedResult => result.status === "rejected",
     );
     const error =
