@@ -313,18 +313,24 @@ impl Driver {
             self.engine.sync_outbox(&entries, &mut host, mono);
         }
         for (index, (peer, bytes)) in once.iter().enumerate() {
-            match self
+            let retry = match self
                 .engine
                 .start(peer, TransferClass::Control, bytes.clone(), mono)
             {
-                Err(AccessError::Conflict) => {
-                    let mut core = locked(&ctx.core);
-                    let later = std::mem::take(&mut core.once);
-                    core.once = once[index..].to_vec();
-                    core.once.extend(later);
-                    break;
-                }
-                _ => {}
+                Ok(_) => false,
+                Err(AccessError::Conflict) => true,
+                // The peer may be visible to the core link map from inbound
+                // traffic before the next transport publish reaches the
+                // delivery engine. Keep the frame until that link exists.
+                Err(AccessError::Transport(_)) => ctx.online(peer),
+                Err(_) => false,
+            };
+            if retry {
+                let mut core = locked(&ctx.core);
+                let later = std::mem::take(&mut core.once);
+                core.once = once[index..].to_vec();
+                core.once.extend(later);
+                break;
             }
         }
         if fast {
