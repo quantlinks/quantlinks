@@ -382,6 +382,13 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
       } · ${i18n.t("workflow-vpn-epoch", { epoch: network.epoch })}`,
     ]),
   );
+  if (network.deviceError.length > 0) {
+    card.append(
+      el("p", { class: "explainer", id: `vpn-device-error-${network.id}`, role: "status" }, [
+        i18n.t("workflow-vpn-device-error", { error: network.deviceError }),
+      ]),
+    );
+  }
   const actions = el("div", { class: "inline-actions" });
   if (isVpnAdmin(network)) {
     actions.append(
@@ -652,6 +659,16 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
     const addPeer = el("select", { ariaLabel: i18n.t("workflow-vpn-add-member"), id: `vpn-add-peer-${network.id}` });
     for (const entry of state.contacts) {
       if (entry.blocked || network.members.some((member) => member.peer === entry.peer)) continue;
+      if (
+        workflow.vpnInvites.some(
+          (invite) =>
+            invite.networkId === network.id &&
+            invite.to === entry.peer &&
+            invite.state === "pending",
+        )
+      ) {
+        continue;
+      }
       addPeer.append(el("option", { value: entry.peer }, [peerLabel(ctx, entry.peer)]));
     }
     if (addPeer.children.length === 0) continue;
@@ -694,10 +711,14 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
   const mediaAvailable = workflow.mediaAvailable;
   const someUnavailable = MEDIA_MODES.some((mode) => !mediaAvailable[mode]);
   if (workflow.gates.media.open && someUnavailable) {
+    const details = MEDIA_MODES.filter((mode) => !mediaAvailable[mode])
+      .map((mode) => {
+        const reason = workflow.mediaReasons[mode] || i18n.t("media-control-desc");
+        return `${i18n.t(`workflow-media-mode-${mode}`)}: ${reason}`;
+      })
+      .join(" ");
     card.append(
-      el("p", { class: "explainer", id: "media-modes-unavailable", role: "status" }, [
-        i18n.t("media-control-desc"),
-      ]),
+      el("p", { class: "explainer", id: "media-modes-unavailable", role: "status" }, [details]),
     );
   }
   const peer = el("select", { id: "media-session-peer", ariaLabel: i18n.t("workflow-media-peer") });

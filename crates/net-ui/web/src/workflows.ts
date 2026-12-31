@@ -56,6 +56,7 @@ export interface VpnNetwork {
   acceptedPolicy: boolean;
   mayConnect: boolean;
   addresses: Record<string, string>;
+  deviceError: string;
 }
 
 export interface VpnInvite {
@@ -212,6 +213,7 @@ export function emptyWorkflowState(): WorkflowState {
 let snapshot: WorkflowState = emptyWorkflowState();
 let daemonClient: NetApiClient | null = null;
 let refreshPromise: Promise<void> | null = null;
+let refreshChain: Promise<void> = Promise.resolve();
 
 export function configureWorkflowSync(client: NetApiClient): void {
   daemonClient = client;
@@ -342,6 +344,7 @@ function mapNetwork(raw: Record<string, unknown>): VpnNetwork {
     acceptedPolicy: raw["accepted_policy"] === true,
     mayConnect: raw["may_connect"] === true,
     addresses,
+    deviceError: asString(raw["device_error"]),
   };
 }
 
@@ -533,40 +536,49 @@ function rebuildWorkflowState(
   return state;
 }
 
-export async function refreshWorkflowState(): Promise<void> {
+async function fetchWorkflowState(client: NetApiClient): Promise<void> {
+  try {
+    const [snap, requests, policy, vpn, media, mediaStatus, sites, transfers] =
+      await Promise.all([
+        client.workflowCall<Record<string, unknown>>("system.snapshot", {}),
+        client.workflowCall<Record<string, unknown>>("requests.list", {}),
+        client.workflowCall<Record<string, unknown>>("policy.list", {}),
+        client.workflowCall<Record<string, unknown>>("vpn.list", {}),
+        client.workflowCall<Record<string, unknown>>("media.list", { include_ended: true }),
+        client.workflowCall<Record<string, unknown>>("media.status", {}),
+        client.workflowCall<Record<string, unknown>>("sites.list", {}),
+        client.workflowCall<Record<string, unknown>>("transfers.list", {}),
+      ]);
+    snapshot = rebuildWorkflowState(
+      snap.result,
+      requests.result,
+      policy.result,
+      vpn.result,
+      media.result,
+      mediaStatus.result,
+      sites.result,
+      transfers.result,
+    );
+  } catch {
+    // Keep the last daemon snapshot when a feature is unavailable on this role.
+  }
+}
+
+export async function refreshWorkflowState(force = false): Promise<void> {
   if (!daemonClient) return;
-  if (refreshPromise) return refreshPromise;
+  if (!force && refreshPromise) return refreshPromise;
   const client = daemonClient;
-  refreshPromise = (async () => {
-    try {
-      const [snap, requests, policy, vpn, media, mediaStatus, sites, transfers] =
-        await Promise.all([
-          client.workflowCall<Record<string, unknown>>("system.snapshot", {}),
-          client.workflowCall<Record<string, unknown>>("requests.list", {}),
-          client.workflowCall<Record<string, unknown>>("policy.list", {}),
-          client.workflowCall<Record<string, unknown>>("vpn.list", {}),
-          client.workflowCall<Record<string, unknown>>("media.list", { include_ended: true }),
-          client.workflowCall<Record<string, unknown>>("media.status", {}),
-          client.workflowCall<Record<string, unknown>>("sites.list", {}),
-          client.workflowCall<Record<string, unknown>>("transfers.list", {}),
-        ]);
-      snapshot = rebuildWorkflowState(
-        snap.result,
-        requests.result,
-        policy.result,
-        vpn.result,
-        media.result,
-        mediaStatus.result,
-        sites.result,
-        transfers.result,
-      );
-    } catch {
-      // Keep the last daemon snapshot when a feature is unavailable on this role.
-    }
-  })().finally(() => {
-    refreshPromise = null;
-  });
-  return refreshPromise;
+  const run = (): Promise<void> => {
+    const promise = fetchWorkflowState(client).finally(() => {
+      if (refreshPromise === promise) refreshPromise = null;
+    });
+    refreshPromise = promise;
+    refreshChain = promise.catch(() => undefined);
+    return promise;
+  };
+  if (!force) return run();
+  await refreshChain.catch(() => undefined);
+  return run();
 }
 
 export async function workflowCall<T = unknown>(
@@ -576,7 +588,7 @@ export async function workflowCall<T = unknown>(
 ): Promise<T> {
   if (!daemonClient) throw new Error("daemon client is not configured");
   const reply = await daemonClient.workflowCall<T>(operation, args, payloadHex);
-  await refreshWorkflowState();
+  await refreshWorkflowState(true);
   return reply.result;
 }
 

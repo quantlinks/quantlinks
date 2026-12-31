@@ -844,21 +844,21 @@ impl Feature for Media {
                         "video-note": if !gate.open {
                             gate_reason
                         } else if !config.media.video_enabled {
-                            "Video is off; enable media.video_enabled in Settings."
+                            "Video is off; enable it under Media and call controls."
                         } else {
                             ""
                         },
                         "ptt": if !gate.open {
                             gate_reason
                         } else if !config.media.ptt_enabled {
-                            "Push-to-talk is off; enable media.ptt_enabled in Settings."
+                            "Push-to-talk is off; enable it under Media and call controls."
                         } else {
                             ""
                         },
                         "live-video": if !gate.open {
                             gate_reason
                         } else if !config.media.video_enabled {
-                            "Video is off; enable media.video_enabled in Settings."
+                            "Video is off; enable it under Media and call controls."
                         } else {
                             ""
                         },

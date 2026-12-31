@@ -95,6 +95,11 @@ build_workspace() {
     args+=(--release)
   fi
   CARGO_TARGET_DIR="$(workspace_target_dir)" cargo "${args[@]}"
+  local media_args=(build --locked --manifest-path "$root/crates/quantlinks-media/Cargo.toml")
+  if [[ "$release" == "1" ]]; then
+    media_args+=(--release)
+  fi
+  CARGO_TARGET_DIR="$(workspace_target_dir)" cargo "${media_args[@]}"
 }
 
 build_desktop() {

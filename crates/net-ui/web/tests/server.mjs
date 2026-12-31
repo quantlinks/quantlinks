@@ -937,17 +937,17 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
           "video-note": !gate
             ? reason
             : flags.video_enabled === false
-              ? "Video is off; enable media.video_enabled in Settings."
+              ? "Video is off; enable it under Media and call controls."
               : "",
           ptt: !gate
             ? reason
             : flags.ptt_enabled === false
-              ? "Push-to-talk is off; enable media.ptt_enabled in Settings."
+              ? "Push-to-talk is off; enable it under Media and call controls."
               : "",
           "live-video": !gate
             ? reason
             : flags.video_enabled === false
-              ? "Video is off; enable media.video_enabled in Settings."
+              ? "Video is off; enable it under Media and call controls."
               : "",
         },
       };
