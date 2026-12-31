@@ -686,19 +686,53 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
     i18n.t("workflow-media-boundary"),
   ]);
   card.append(mediaStatus);
+  const mediaAvailable = workflow.mediaAvailable;
+  const someUnavailable = MEDIA_MODES.some((mode) => !mediaAvailable[mode]);
+  if (workflow.gates.media.open && someUnavailable) {
+    card.append(
+      el("p", { class: "explainer", id: "media-modes-unavailable", role: "status" }, [
+        i18n.t("media-control-desc"),
+      ]),
+    );
+  }
   const peer = el("select", { id: "media-session-peer", ariaLabel: i18n.t("workflow-media-peer") });
   for (const entry of state.contacts) {
     if (!entry.blocked) peer.append(el("option", { value: entry.peer }, [peerLabel(ctx, entry.peer)]));
   }
-  const modes = el("select", { id: "media-session-mode", ariaLabel: i18n.t("workflow-media-mode") });
-  for (const mode of MEDIA_MODES) {
-    modes.append(el("option", { value: mode }, [i18n.t(`workflow-media-mode-${mode}`)]));
+  const peerValues = Array.from(peer.options).map((option) => option.value);
+  if (peerValues.includes(state.formDrafts.mediaSessionPeer)) {
+    peer.value = state.formDrafts.mediaSessionPeer;
+  } else if (peerValues.length > 0) {
+    peer.value = peerValues[0] ?? "";
   }
+  peer.addEventListener("change", () => {
+    state.formDrafts.mediaSessionPeer = peer.value;
+  });
+  const modes = el("select", { id: "media-session-mode", ariaLabel: i18n.t("workflow-media-mode") });
+  const selectedMode: MediaMode =
+    MEDIA_MODES.find(
+      (mode) => mode === state.formDrafts.mediaSessionMode && mediaAvailable[mode],
+    ) ??
+    MEDIA_MODES.find((mode) => mediaAvailable[mode]) ??
+    "voice-note";
+  for (const mode of MEDIA_MODES) {
+    const option = el("option", { value: mode }, [i18n.t(`workflow-media-mode-${mode}`)]);
+    option.disabled = !mediaAvailable[mode];
+    if (mode === selectedMode) option.selected = true;
+    modes.append(option);
+  }
+  modes.value = selectedMode;
+  modes.addEventListener("change", () => {
+    state.formDrafts.mediaSessionMode = modes.value;
+  });
   const request = el("button", { type: "button", id: "media-session-request" }, [i18n.t("workflow-media-request")]);
+  request.disabled = !mediaAvailable[selectedMode];
   request.addEventListener("click", () => {
     void runWorkflow(ctx, async () => {
       if (!peer.value) throw new Error("media-peer-required");
       const mode = MEDIA_MODES.find((entry) => entry === modes.value) ?? "voice-note";
+      state.formDrafts.mediaSessionPeer = peer.value;
+      state.formDrafts.mediaSessionMode = mode;
       await requestMediaSession(peer.value, [mode]);
     }, "workflow-media-requested");
   });

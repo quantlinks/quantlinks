@@ -2415,6 +2415,26 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
   bindTextDraft(expiry, state.formDrafts.siteHostExpiry, (value) => {
     state.formDrafts.siteHostExpiry = value;
   });
+  const chooseButton = el(
+    "button",
+    {
+      type: "button",
+      id: "site-host-choose",
+      class: "secondary-button",
+      ariaLabel: i18n.t("site-host-choose"),
+    },
+    [i18n.t("site-host-choose")],
+  );
+  chooseButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const picked = await workflowCall<{ path?: string | null }>("sites.pick_directory", {});
+      const path = typeof picked.path === "string" ? picked.path.trim() : "";
+      if (path.length > 0) {
+        state.formDrafts.siteHostTarget = path;
+        target.value = path;
+      }
+    });
+  });
   const hostButton = el(
     "button",
     {
@@ -2454,6 +2474,7 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
     el("div", { class: "form-row" }, [
       el("label", { class: "field-label", for: targetId }, [i18n.t("site-host-target-label")]),
       target,
+      chooseButton,
     ]),
     el("div", { class: "form-row" }, [
       el("label", { class: "field-label", for: labelId }, [i18n.t("site-host-label-label")]),

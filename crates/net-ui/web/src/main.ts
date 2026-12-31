@@ -517,7 +517,10 @@ function render(): void {
   }
 }
 
-window.addEventListener("hashchange", () => render());
+window.addEventListener("hashchange", () => {
+  state.error = "";
+  render();
+});
 
 function handleDeepLink(raw: string): void {
   const trimmed = raw.trim();

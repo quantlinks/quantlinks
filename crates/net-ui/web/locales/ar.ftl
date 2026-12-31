@@ -1159,6 +1159,7 @@ site-host-title = استضافة موقع ومشاركته
 site-host-desc = انشر واصف موقع p2p:// وشاركه عبر البوابة المحلية على /p2p/<site>/.
 site-host-target-label = مسار الموقع أو اسمه المستعار
 site-host-target-placeholder = مثل notes أو /srv/site
+site-host-choose = اختر مجلداً…
 site-host-label-label = تسمية العرض (اختياري)
 site-host-expiry-label = انتهاء المشاركة بالثواني (0 = أبداً)
 site-host-button = استضافة وإنشاء رابط مشاركة

@@ -1147,6 +1147,7 @@ site-host-title = Alojar y compartir un sitio
 site-host-desc = Publica un descriptor de sitio p2p:// y compártelo mediante la puerta de enlace local en /p2p/<site>/.
 site-host-target-label = Ruta o alias del sitio
 site-host-target-placeholder = p. ej. notes o /srv/site
+site-host-choose = Elegir carpeta…
 site-host-label-label = Etiqueta visible (opcional)
 site-host-expiry-label = Caducidad de uso compartido en segundos (0 = nunca)
 site-host-button = Alojar y crear enlace para compartir

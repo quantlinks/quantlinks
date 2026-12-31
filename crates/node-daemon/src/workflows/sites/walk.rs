@@ -72,10 +72,29 @@ fn looks_like_state(dir: &Path) -> bool {
         .any(|name| fs::symlink_metadata(dir.join(name)).is_ok())
 }
 
-/// Resolves a user-chosen absolute path.
+/// Expands a leading `~` or `~/` against the user's home directory.
+fn expand_home(text: &str, home: Option<&Path>) -> Option<PathBuf> {
+    if text == "~" {
+        return home.map(Path::to_path_buf);
+    }
+    #[cfg(windows)]
+    let rest = text.strip_prefix("~/").or_else(|| text.strip_prefix("~\\"));
+    #[cfg(not(windows))]
+    let rest = text.strip_prefix("~/");
+    if let Some(rest) = rest {
+        return home.map(|home| home.join(rest));
+    }
+    Some(PathBuf::from(text))
+}
+
+/// Resolves a user-chosen absolute or home-relative path.
 fn resolve(ctx: &Ctx, text: &str) -> Res<(PathBuf, Metadata)> {
-    let path = Path::new(text);
-    if text.is_empty() || text.len() > 4_096 || !path.is_absolute() {
+    if text.is_empty() || text.len() > 4_096 {
+        return Err(bad("an absolute path is required"));
+    }
+    let path = expand_home(text, std::env::home_dir().as_deref())
+        .ok_or_else(|| bad("the user's home directory is unknown"))?;
+    if !path.is_absolute() {
         return Err(bad("an absolute path is required"));
     }
     if path.components().any(|part| part == Component::ParentDir) {
@@ -273,5 +292,32 @@ pub(crate) fn mime(path: &str) -> &'static str {
         "zip" => "application/zip",
         "wasm" => "application/wasm",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expands_home_relative_paths() {
+        let home = Path::new("/home/tester");
+        assert_eq!(
+            expand_home("~/site", Some(home)),
+            Some(PathBuf::from("/home/tester/site"))
+        );
+        assert_eq!(
+            expand_home("~", Some(home)),
+            Some(PathBuf::from("/home/tester"))
+        );
+        assert_eq!(
+            expand_home("/srv/site", Some(home)),
+            Some(PathBuf::from("/srv/site"))
+        );
+        assert_eq!(
+            expand_home("notes", Some(home)),
+            Some(PathBuf::from("notes"))
+        );
+        assert_eq!(expand_home("~/site", None), None);
     }
 }

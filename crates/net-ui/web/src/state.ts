@@ -109,6 +109,8 @@ export interface FormDrafts {
   siteHostTarget: string;
   siteHostLabel: string;
   siteHostExpiry: string;
+  mediaSessionPeer: string;
+  mediaSessionMode: string;
   transportMaxFrames: string;
   transportFramesJson: string;
 }
@@ -539,6 +541,8 @@ export function createState(): AppState {
       siteHostTarget: "",
       siteHostLabel: "",
       siteHostExpiry: "0",
+      mediaSessionPeer: "",
+      mediaSessionMode: "voice-note",
       transportMaxFrames: "16",
       transportFramesJson: "[]",
     },

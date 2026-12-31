@@ -906,8 +906,21 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
       return { ptt_state: "press" };
     case "media.ptt_release":
       return { ptt_state: "idle" };
-    case "media.status":
-      return { state: "inactive", process: { available: true, alive: false, error: "" }, flags: {} };
+    case "media.status": {
+      const gate = wf.gates?.media?.open !== false;
+      const flags = wf.media?.flags ?? { ptt_enabled: true, video_enabled: true };
+      return {
+        state: "inactive",
+        process: { available: true, alive: false, error: "" },
+        flags,
+        capabilities: {
+          voice_notes: gate,
+          video_notes: gate && flags.video_enabled !== false,
+          ptt: gate && flags.ptt_enabled !== false,
+          live_video: gate && flags.video_enabled !== false,
+        },
+      };
+    }
     case "links.open": {
       const link = String(args.link ?? "");
       if (!link.startsWith("p2p://share/")) {
@@ -932,6 +945,8 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
     }
     case "sites.list":
       return { sites: structuredClone(wf.sites) };
+    case "sites.pick_directory":
+      return { path: wf.pickPath === null ? null : String(wf.pickPath ?? "/srv/site") };
     case "sites.publish": {
       const title = String(args.title ?? "site");
       const id = `site-${String(wf.next_media++).padStart(3, "0")}`;

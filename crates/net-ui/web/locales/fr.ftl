@@ -1147,6 +1147,7 @@ site-host-title = Héberger et partager un site
 site-host-desc = Publiez un descripteur de site p2p:// et partagez-le via la passerelle locale à /p2p/<site>/.
 site-host-target-label = Chemin ou alias du site
 site-host-target-placeholder = ex. notes ou /srv/site
+site-host-choose = Choisir un dossier…
 site-host-label-label = Étiquette d’affichage (facultatif)
 site-host-expiry-label = Expiration du partage en secondes (0 = jamais)
 site-host-button = Héberger et créer le lien de partage
