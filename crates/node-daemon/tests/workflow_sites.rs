@@ -84,6 +84,17 @@ fn http(preview: &Value, host: Option<&str>, target: &str) -> Option<(String, Ve
     let origin = preview["origin"].as_str().unwrap();
     let authority = origin.strip_prefix("http://").unwrap();
     let port: u16 = authority.rsplit(':').next().unwrap().parse().unwrap();
+    let url = preview["url"].as_str().unwrap();
+    let path = url.split_once("://").unwrap().1;
+    let token = path
+        .split_once('/')
+        .and_then(|(_, rest)| rest.split('/').next())
+        .unwrap_or("");
+    let target = if token.is_empty() || target.starts_with(&format!("/{token}")) {
+        target.to_owned()
+    } else {
+        format!("/{token}{target}")
+    };
     let mut stream = TcpStream::connect(("127.0.0.1", port)).ok()?;
     write!(
         stream,
@@ -169,7 +180,7 @@ fn visibility_fetch_rollback_and_revocation() {
     let preview = opened["preview"].clone();
     let (head, body) = http(&preview, None, "/css/a.css").unwrap();
     assert!(head.starts_with("HTTP/1.1 200"));
-    assert!(head.contains("Content-Security-Policy: sandbox; default-src 'none'"));
+    assert!(head.contains("Content-Security-Policy: sandbox allow-scripts; default-src 'none'"));
     assert_eq!(body, b"h1{color:red}");
 
     // Withdrawing access hides the site and closes the viewer's preview.
@@ -297,7 +308,7 @@ fn local_publication_preview_and_links() {
     assert_eq!(site["skipped_hidden"], 1);
 
     let preview = node.call("sites.preview_open", json!({ "id": site["id"] }));
-    assert!(preview["origin"].as_str().unwrap().contains(".localhost:"));
+    assert!(preview["origin"].as_str().unwrap().contains("127.0.0.1:"));
     let (head, _) = http(&preview, None, "/").unwrap();
     assert!(head.contains("text/html"));
     assert!(head.contains("connect-src 'none'"));

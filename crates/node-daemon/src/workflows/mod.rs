@@ -51,6 +51,7 @@
 )]
 
 mod authz;
+mod browser;
 mod channel;
 mod chat;
 mod contacts;
@@ -431,9 +432,31 @@ impl Ctx {
             .collect()
     }
 
+    /// Resolves a contact, DID, or mesh endpoint to the destination endpoint.
+    pub(crate) fn resolve_peer(&self, peer: &str) -> WfResult<String> {
+        let raw = peer.trim();
+        if let Ok(value) = endpoint(raw) {
+            return Ok(value);
+        }
+        if let Some(value) = did_endpoint(raw) {
+            return Ok(value);
+        }
+        let contacts = locked(&self.daemon.contacts);
+        if let Some(contact) = contacts.find(raw) {
+            return contact.identity().ok_or_else(|| {
+                invalid(
+                    "this contact has no mesh endpoint yet; add its pairing link again to bind one",
+                )
+            });
+        }
+        Err(invalid(
+            "choose a contact with a bound mesh endpoint or enter a 32-character peer endpoint",
+        ))
+    }
+
     /// Validates a destination for outbound traffic.
     pub(crate) fn target(&self, peer: &str) -> WfResult<String> {
-        let peer = endpoint(peer)?;
+        let peer = self.resolve_peer(peer)?;
         if peer == self.me() {
             return Err(invalid("that endpoint is this node"));
         }

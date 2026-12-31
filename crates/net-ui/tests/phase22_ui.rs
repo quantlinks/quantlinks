@@ -248,14 +248,14 @@ fn embedded_bundle_assets_are_present_and_csp_is_strict() {
     assert!(!WEB_CSP.contains("https://"));
     let confined = net_ui::bundle::csp_origins_confined;
     assert!(confined(WEB_CSP, &[]));
-    let frame = "frame-src http://*.preview.localhost:*";
+    let frame = "frame-src http://127.0.0.1:*";
     assert!(WEB_CSP.contains(frame));
     assert!(!WEB_CSP.replace(frame, "").contains("http://"));
     for widened in [
         "frame-src *",
         "frame-src http://*.localhost:*",
-        "frame-src http://*.preview.localhost:* 'self'",
-        "frame-src http://127.0.0.1:*",
+        "frame-src http://*.preview.localhost:*",
+        "frame-src http://127.0.0.1:* 'self'",
     ] {
         assert!(!confined(&WEB_CSP.replace(frame, widened), &[]));
     }

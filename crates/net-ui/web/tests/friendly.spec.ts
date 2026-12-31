@@ -188,7 +188,7 @@ test.describe("friendly control-plane workspace", () => {
     await openApp(page, { route: "peers-requests" });
     await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
     await page.locator("#contact-add-button").click();
-    await expect.poll(() => regionText(page, "#error-region")).toContain("not a p2p contact link");
+    await expect.poll(() => regionText(page, '[data-action-error="contact-add-button"]')).toContain("not a p2p contact link");
 
     await page.locator("#contact-add-input").fill("p2p://contact?peer=blocked-peer&name=Blocked");
     await page.locator("#contact-add-button").click();
@@ -220,17 +220,17 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#network-draft-toml").fill("[secrets]\nkey = \"nope\"\n");
     await page.locator("#profile-name").fill("Bad profile");
     await page.locator("#profile-save-button").click();
-    await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
+    await expect.poll(() => regionText(page, '[data-action-error="profile-save-button"]')).toContain("cannot contain secrets");
 
     await page.locator("#network-draft-toml").fill("[\"secrets\"]\nkey = \"nope\"\n");
     await page.locator("#profile-name").fill("Bad quoted profile");
     await page.locator("#profile-save-button").click();
-    await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
+    await expect.poll(() => regionText(page, '[data-action-error="profile-save-button"]')).toContain("cannot contain secrets");
 
     await page.locator("#network-draft-toml").fill("[\"\\u0073ecrets\"]\nkey = \"nope\"\n");
     await page.locator("#profile-name").fill("Bad escaped profile");
     await page.locator("#profile-save-button").click();
-    await expect.poll(() => regionText(page, "#error-region")).toContain("cannot contain secrets");
+    await expect.poll(() => regionText(page, '[data-action-error="profile-save-button"]')).toContain("cannot contain secrets");
 
     await page.locator("#network-draft-toml").fill('default_profile = "direct-multipath"\n');
     await page.locator("#profile-delete-0").click();
@@ -333,7 +333,7 @@ test("dns card saves blocklists and shows stub status", async ({ page }) => {
 
   await page.locator("#dns-blocklist").fill("not a domain!!\n");
   await page.locator("#dns-update-button").click();
-  await expect.poll(() => regionText(page, "#error-region")).toContain("invalid DNS blocklist");
+  await expect.poll(() => regionText(page, '[data-action-error="dns-update-button"]')).toContain("invalid DNS blocklist");
 });
 
 test("plugin install flow installs directly and lists installed plugins", async ({ page }) => {
@@ -343,7 +343,7 @@ test("plugin install flow installs directly and lists installed plugins", async 
   await expect(card).toBeVisible();
   await expect(card).toContainText("No plugins installed yet");
   await page.locator("#plugin-install-button").click();
-  await expect(page.locator("#error-region")).toContainText(/Fill in the manifest path/i);
+  await expect(page.locator('[data-action-error="plugin-install-button"]')).toContainText(/Fill in the manifest path/i);
   await page.locator("#plugin-manifest-path").fill("/tmp/plugin/manifest.json");
   await page.locator("#plugin-wasm-path").fill("/tmp/plugin/plugin.wasm");
   await page.locator("#plugin-token-chain").fill("00");
@@ -382,5 +382,5 @@ test("validation errors follow the selected locale", async ({ page }) => {
   await openApp(page, { locale: "fr", route: "peers-requests" });
   await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
   await page.locator("#contact-add-button").click();
-  await expect.poll(() => regionText(page, "#error-region")).toContain("n'est pas un lien de contact p2p");
+  await expect.poll(() => regionText(page, '[data-action-error="contact-add-button"]')).toContain("n'est pas un lien de contact p2p");
 });

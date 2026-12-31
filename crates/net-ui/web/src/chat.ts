@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { MessageRecord, SendMessageResponse } from "./api";
+import { actionAnchorId, clearActionError, setActionError } from "./actionFeedback";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
 import { pageSection } from "./layout";
@@ -837,17 +838,23 @@ function renderMessage(
         id: `message-add-contact-${message.id}`,
       }, [i18n.t("workflow-add-contact")]);
       addContact.addEventListener("click", () => {
+        const anchor = actionAnchorId();
+        clearActionError(anchor);
         void (async () => {
           try {
-            await workflowAction("contacts.add", {
-              endpoint: message.source,
+            await workflowAction("chat.add_contact", {
+              message_id: message.id,
               petname: shortPeerIdentifier(message.source),
-              claimed_name: "",
             });
             await loadState(client, state);
             ctx.setNotice(i18n.t("contact-added"));
           } catch (error) {
-            state.error = friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n);
+            const messageText = friendlyErrorMessage(
+              error instanceof Error ? error.message : String(error),
+              i18n,
+            );
+            if (anchor) setActionError(anchor, messageText);
+            else state.error = messageText;
           }
           ctx.rerender();
         })();
@@ -862,6 +869,8 @@ function renderMessage(
         id: `message-block-${message.id}`,
       }, [i18n.t("workflow-block-sender")]);
       block.addEventListener("click", () => {
+        const anchor = actionAnchorId();
+        clearActionError(anchor);
         void (async () => {
           try {
             const peer = existing
@@ -871,7 +880,12 @@ function renderMessage(
             await loadState(client, state);
             ctx.setNotice(i18n.t("workflow-sender-blocked"));
           } catch (error) {
-            state.error = friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n);
+            const messageText = friendlyErrorMessage(
+              error instanceof Error ? error.message : String(error),
+              i18n,
+            );
+            if (anchor) setActionError(anchor, messageText);
+            else state.error = messageText;
           }
           ctx.rerender();
         })();

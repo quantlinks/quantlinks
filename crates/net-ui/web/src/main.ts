@@ -7,6 +7,7 @@ import {
   persistLaunchToken,
 } from "./api";
 import { clear, el } from "./dom";
+import { applyActionFeedback, clearActionErrors } from "./actionFeedback";
 import { I18n, isSupportedLocale } from "./i18n";
 import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
@@ -259,6 +260,7 @@ function render(): void {
   const hadFocus = activeElement !== null && activeElement !== document.body;
   const { route, docAnchor: requestedDocAnchor } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
+  if (routeChanged) clearActionErrors();
   const chatLog = document.getElementById("chat-log");
   if (chatLog) {
     state.chatStickToBottom = chatLog.scrollTop + chatLog.clientHeight >= chatLog.scrollHeight - 32;
@@ -464,6 +466,7 @@ function render(): void {
   ]);
   clear(rootNode);
   rootNode.append(skip, rail, workspace);
+  applyActionFeedback();
   for (const node of rootNode.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
     const key = node.dataset["scrollKey"];
     const previous = key ? scrollState.get(key) : null;
@@ -519,6 +522,7 @@ function render(): void {
 
 window.addEventListener("hashchange", () => {
   state.error = "";
+  clearActionErrors();
   render();
 });
 

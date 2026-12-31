@@ -96,6 +96,15 @@ pub(crate) fn endpoint(text: &str) -> WfResult<String> {
     }
 }
 
+/// Derives the mesh endpoint from a `did:key` identifier.
+pub(crate) fn did_endpoint(value: &str) -> Option<String> {
+    if !value.starts_with("did:key:") {
+        return None;
+    }
+    let did = net_auth::DidKey::parse(value).ok()?;
+    endpoint_of(did.verifying_key().as_bytes()).ok()
+}
+
 pub(crate) fn endpoint_of(public_key: &[u8]) -> WfResult<String> {
     net_mesh::EndpointId::from_public_key(public_key)
         .map(|id| id.to_string())

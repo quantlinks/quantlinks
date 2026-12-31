@@ -124,14 +124,63 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#media-session-mode")).toHaveValue("ptt");
   });
 
-  test("navigation clears a stale action error", async ({ page }) => {
+  test("action errors appear next to the action and clear on navigation", async ({ page }) => {
     await openApp(page, { route: "peers-requests" });
     await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#error-region")).toContainText("not a p2p contact link");
+    const feedback = page.locator('[data-action-error="contact-add-button"]');
+    await expect(feedback).toContainText("not a p2p contact link");
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
     await page.locator('.app-nav a[data-route="network"]').click();
     await expect(page.locator("#main-content .surface")).toBeVisible();
-    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+    await expect(page.locator('[data-action-error="contact-add-button"]')).toHaveCount(0);
+  });
+
+  test("disabled media modes state the setting that turns them on", async ({ page }) => {
+    await openApp(page, { route: "media" });
+    await page.evaluate(async (token) => {
+      const response = await fetch("/api/workflow_call", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          operation: "_test_seed",
+          args: { state: { media: { flags: { ptt_enabled: false, video_enabled: false } } } },
+        }),
+      });
+      if (!response.ok) throw new Error("seed failed");
+    }, E2E_TOKEN);
+    await page.reload();
+    await openSection(page, "workloads-media");
+    const mode = page.locator("#media-session-mode");
+    await expect(mode.locator('option[value="ptt"]')).toContainText("media.ptt_enabled");
+    await expect(mode.locator('option[value="video-note"]')).toContainText("media.video_enabled");
+    await expect(mode.locator('option[value="ptt"]')).toBeDisabled();
+    await expect(mode.locator('option[value="voice-note"]')).toBeEnabled();
+  });
+
+  test("the site browser opens p2p and local file addresses inline", async ({ page }) => {
+    await openApp(page, { route: "sites" });
+    await openSection(page, "workloads-sites");
+    const address = page.locator("#site-browser-address");
+    await address.fill("p2p://site/abc/index.html");
+    await page.locator("#site-browser-go").click();
+    await expect(page.locator("#site-browser-frame")).toHaveAttribute(
+      "src",
+      "http://127.0.0.1:9443/browser-preview/index.html",
+    );
+    await address.fill("file:///Users/joey/repos/quantlinks-page/index.html");
+    await page.locator("#site-browser-go").click();
+    await expect(page.locator("#site-browser-current")).toContainText(
+      "file:///Users/joey/repos/quantlinks-page/index.html",
+    );
+    await address.fill("https://example.invalid/");
+    await page.locator("#site-browser-go").click();
+    await expect(page.locator('[data-action-error="site-browser-go"]')).toContainText(
+      "p2p://site links and local file:// paths",
+    );
   });
 
   test("an inbound sender can be added as a contact and blocked directly from the message", async ({ page }) => {
@@ -268,7 +317,7 @@ test.describe("incoming workflows", () => {
     expect(sandbox).not.toContain("allow-same-origin");
     await expect(page.locator("#site-preview-frame")).toHaveAttribute(
       "src",
-      "http://abc123.preview.localhost:51234/",
+      "http://127.0.0.1:51234/view-token/",
     );
   });
 });

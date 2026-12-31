@@ -1337,6 +1337,16 @@ body {
   color: var(--danger);
 }
 
+.action-error {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
 .notice,
 .error-banner {
   display: flex;
@@ -3756,5 +3766,6 @@ a.inline-link:hover {
 .site-preview-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 1rem; background: rgb(15 23 42 / 55%); }
 .site-preview-card { width: min(64rem, 100%); max-height: 90vh; overflow: auto; padding: 1rem; border-radius: 0.75rem; background: var(--surface, #fff); }
 .site-preview-frame { display: block; width: 100%; min-height: 24rem; border: 1px solid var(--border, #cbd5e1); border-radius: 0.5rem; background: #fff; }
+.site-browser-frame { min-height: 32rem; }
 .shared-file-acceptance { margin-top: 1rem; }
 .media-capture-preview { display: block; width: min(24rem, 100%); max-height: 14rem; margin: 0.5rem 0; border-radius: 0.5rem; background: #111; }
