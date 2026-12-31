@@ -342,6 +342,11 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(() => regionText(page, "#error-region")).toContain("transfer rejected");
     await expect(section.locator(".chat-attachment.error")).toContainText("retry.txt");
     await expect(page.locator("[id^=chat-attachment-retry-]")).toBeVisible();
+    // A live refresh must not overwrite the local retryable failure state
+    // with the persisted queued record.
+    await page.waitForTimeout(5_500);
+    await expect(section.locator(".chat-attachment.error")).toContainText("retry.txt");
+    await expect(page.locator("[id^=chat-attachment-retry-]")).toBeVisible();
     await page.locator("[id^=chat-attachment-retry-]").click();
     await expect(section.locator(".chat-attachment")).toContainText("Ready to send");
     failTransfer = false;

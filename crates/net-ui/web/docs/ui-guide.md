@@ -1381,7 +1381,7 @@ The **Start a transfer** panel on **Workloads → Transfers** initiates an outbo
 
 ## Host and share a site {#control-host-site}
 
-The **Host and share a site** panel on **Workloads → Sites** creates a local `p2p://share/<id>` descriptor for a site target path or alias and lists hosted site links with copy, preview, and delete actions. Site content must be published as signed manifests and assets for the site gateway; the panel starts/stops the supervised site workload through its lifecycle controls. Serve hosted sites through the local HTTP/3 gateway at `/p2p/<site>/`. Site hosting is unavailable on E0/field-relay roles.
+The **Host and share a site** panel on **Workloads → Sites** publishes a local `p2p://site/<id>/` descriptor from a site directory and lists hosted site links with copy, preview, delete, and visibility controls. **Choose folder…** opens the daemon host's native directory chooser on macOS, Windows, and Linux with zenity or kdialog; you can also enter an absolute or `~/` path manually. Site content is published as signed manifests and assets for the site gateway; serve hosted sites through the local HTTP/3 gateway at `/p2p/<site>/`. Site hosting is unavailable on E0/field-relay roles.
 
 ## Media and call controls {#control-media-controls}
 

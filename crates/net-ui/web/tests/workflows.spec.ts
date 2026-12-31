@@ -107,6 +107,33 @@ test.describe("incoming workflows", () => {
     await expect(session).toContainText("ended");
   });
 
+  test("media requests keep the selected mode after sending", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-member&name=Member");
+    await page.locator("#contact-add-petname").fill("Member");
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#notice-region")).toContainText("Contact added");
+    await page.evaluate(() => {
+      window.location.hash = "#/media";
+    });
+    await openSection(page, "workloads-media");
+    await page.locator("#media-session-mode").selectOption("ptt");
+    await page.locator("#media-session-request").click();
+    await expect(page.locator("#media-session-list [data-media-session-id]")).toHaveCount(2);
+    await expect(page.locator("#media-session-list")).toContainText("Push-to-talk");
+    await expect(page.locator("#media-session-mode")).toHaveValue("ptt");
+  });
+
+  test("navigation clears a stale action error", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
+    await page.locator("#contact-add-button").click();
+    await expect(page.locator("#error-region")).toContainText("not a p2p contact link");
+    await page.locator('.app-nav a[data-route="network"]').click();
+    await expect(page.locator("#main-content .surface")).toBeVisible();
+    await expect(page.locator("#error-region")).not.toHaveText(/\S/);
+  });
+
   test("an inbound sender can be added as a contact and blocked directly from the message", async ({ page }) => {
     await openApp(page, { route: "messages" });
     await expect(page.locator("#message-add-contact-msg-001")).toBeVisible();
@@ -188,6 +215,42 @@ test.describe("incoming workflows", () => {
     expect(prompts[1]).toContain("attached file(s) from Shared Files");
     await page.locator('.app-nav a[data-route="files"]').click();
     await expect(page.locator(".shared-file-row")).toHaveCount(0);
+  });
+
+  test("site hosting can choose a directory through the daemon picker", async ({ page }) => {
+    await openApp(page, { route: "workloads" });
+    await openSection(page, "workloads-sites");
+    await page.locator("#site-host-target").fill("");
+    await page.locator("#site-host-choose").click();
+    await expect(page.locator("#site-host-target")).toHaveValue("/srv/site");
+    const publish = page.waitForRequest(
+      (request) =>
+        request.url().includes("/api/workflow_call") &&
+        request.postData()?.includes("sites.publish") === true &&
+        request.postData()?.includes("/srv/site") === true,
+    );
+    await page.locator("#site-host-button").click();
+    await expect(page.locator("#site-share-link-list")).toContainText("p2p://site/");
+    await publish;
+    await page.locator("#site-host-target").fill("");
+    await page.locator("#site-host-choose").click();
+    await expect(page.locator("#site-host-target")).toHaveValue("/srv/site");
+    await page.evaluate(async (token) => {
+      const response = await fetch("/api/workflow_call", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          operation: "_test_seed",
+          args: { state: { pickPath: null } },
+        }),
+      });
+      if (!response.ok) throw new Error("seed failed");
+    }, E2E_TOKEN);
+    await page.locator("#site-host-choose").click();
+    await expect(page.locator("#site-host-target")).toHaveValue("/srv/site");
   });
 
   test("site hosting produces a site address and an isolated preview", async ({ page }) => {

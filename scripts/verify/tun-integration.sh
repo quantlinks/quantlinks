@@ -45,14 +45,16 @@ case "$(uname -s)" in
 esac
 
 binary="$("${build[@]}" | python3 -c 'import json,sys
+binary = ""
 for line in sys.stdin:
     try:
         m = json.loads(line)
     except json.JSONDecodeError:
         continue
-    if m.get("executable") and m.get("target", {}).get("name") == "real_tun":
-        print(m["executable"])
-        break')"
+    if not binary and m.get("executable") and m.get("target", {}).get("name") == "real_tun":
+        binary = m["executable"]
+if binary:
+    print(binary)')"
 [[ -x "$binary" ]] || { echo "error: real_tun test binary was not produced" >&2; exit 1; }
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)

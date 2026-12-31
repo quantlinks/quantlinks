@@ -1142,6 +1142,7 @@ site-host-title = 托管并共享站点
 site-host-desc = 发布 p2p:// 站点描述符并通过本地网关 /p2p/<site>/ 共享。
 site-host-target-label = 站点路径或别名
 site-host-target-placeholder = 例如 notes 或 /srv/site
+site-host-choose = 选择文件夹…
 site-host-label-label = 显示标签（可选）
 site-host-expiry-label = 共享过期秒数（0 = 永不过期）
 site-host-button = 托管并创建共享链接

@@ -255,6 +255,20 @@ fn visibility_fetch_rollback_and_revocation() {
 }
 
 #[test]
+fn publish_accepts_home_relative_paths() {
+    let net = Net::start("sites-home", 1);
+    let missing = format!("~/__quantlinks_missing_site_{}__", std::process::id());
+    let error = net[0]
+        .try_call("sites.publish", json!({ "path": missing }))
+        .unwrap_err()
+        .to_string();
+    assert!(
+        error.contains("cannot read the selected path"),
+        "home-relative path was not expanded: {error}"
+    );
+}
+
+#[test]
 fn local_publication_preview_and_links() {
     let mut net = Net::start("sites-local", 1);
     let dir = content_dir(&net, "www");

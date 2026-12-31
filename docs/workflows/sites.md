@@ -110,6 +110,7 @@ is `contacts`. Only `public` sites appear in the shared service catalog.
 | --- | --- | --- |
 | `sites.list` | `{}` | `{sites: [Site], limits: {max_sites, max_files, max_file_bytes, max_site_bytes, max_selected}}` |
 | `sites.get` | `{id}` | `Site`, with `assets` when known. No network access. |
+| `sites.pick_directory` | `{}` | `{path: string \| null}` from the daemon host's native directory chooser |
 | `sites.publish` | `{path, title?, description?, entry?, visibility?, selected?}` | `Site` + `skipped_hidden` |
 | `sites.republish` | `{id, path?, title?, description?, entry?, visibility?, selected?}` | `Site` + `skipped_hidden` |
 | `sites.set_visibility` | `{id, visibility, selected?}` | `Site` |
@@ -123,7 +124,11 @@ is `contacts`. Only `public` sites appear in the shared service catalog.
 | `sites.preview_extend` | `{preview_id}` | `Preview` without `url` and `path` |
 | `sites.preview_close` | `{preview_id}` | `{closed}` |
 
-- `path` for publishing is an absolute local directory. `title` (128 bytes)
+- `sites.pick_directory` opens the native folder chooser on the daemon host
+  (macOS, Windows, or Linux with zenity/kdialog/yad) and returns `null` when
+  cancelled. Headless hosts report `unavailable`; callers can still supply a
+  path directly.
+- `path` for publishing is an absolute or `~/` home-relative local directory. `title` (128 bytes)
   defaults to the directory name. `description` holds 512 bytes. `entry`
   defaults to `/index.html`, `/index.htm`, the first HTML file, or the first
   file.

@@ -365,6 +365,9 @@ def main() -> int:
     fuzz_smoke = (root / "scripts/verify/fuzz-smoke.sh").read_text(encoding="utf-8")
     if "cargo check --locked --release --manifest-path fuzz/Cargo.toml --bins" not in fuzz_smoke:
         errors.append("fuzz-smoke.sh must include release-profile fuzz bin compilation check")
+    dev_script = (root / "scripts/dev.sh").read_text(encoding="utf-8")
+    if "--dev-gates" not in dev_script:
+        errors.append("scripts/dev.sh debug runs must open development gates with --dev-gates")
     ci_jobs = job_blocks(ci.read_text(encoding="utf-8"))
     if "rust-lint" not in ci_jobs.get("ci-required", ""):
         errors.append("ci-required must depend on the rust-lint job")

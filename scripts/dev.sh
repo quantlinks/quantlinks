@@ -210,6 +210,9 @@ cmd_run() {
   fi
   mkdir -p "$state_dir"
   local -a args=(--role "$role")
+  if [[ "$release" == "0" ]]; then
+    args+=(--dev-gates)
+  fi
   if [[ "${QUANTLINKS_DEV_HOST_NETWORK:-0}" != "1" ]]; then
     args+=(--no-host-network)
   fi

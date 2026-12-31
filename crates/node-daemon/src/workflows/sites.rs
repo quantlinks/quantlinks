@@ -7,6 +7,8 @@
 mod fetch;
 #[path = "sites/links.rs"]
 mod links;
+#[path = "sites/picker.rs"]
+mod picker;
 #[path = "sites/preview.rs"]
 mod preview;
 #[path = "sites/rpc.rs"]
@@ -846,6 +848,10 @@ impl Sites {
             "get" => self.get(ctx, &args)?,
             "audience.list" => self.audience(ctx, &args)?,
             "publish" => self.publish(ctx, args)?,
+            "pick_directory" => {
+                let path = picker::pick()?;
+                json!({ "path": path })
+            }
             "republish" => self.republish(ctx, args)?,
             "set_visibility" => self.set_visibility(ctx, args)?,
             "unpublish" => self.unpublish(ctx, args)?,

@@ -166,6 +166,7 @@ export interface WorkflowState {
     vpn: WorkflowGate;
     media: WorkflowGate;
   };
+  mediaAvailable: Record<MediaMode, boolean>;
 }
 
 export function emptyWorkflowState(): WorkflowState {
@@ -189,6 +190,12 @@ export function emptyWorkflowState(): WorkflowState {
     gates: {
       vpn: { open: true, platform: "", reason: "", development: false },
       media: { open: true, platform: "", reason: "", development: false },
+    },
+    mediaAvailable: {
+      "voice-note": true,
+      "video-note": true,
+      ptt: true,
+      "live-video": true,
     },
   };
 }
@@ -329,12 +336,37 @@ function mapNetwork(raw: Record<string, unknown>): VpnNetwork {
   };
 }
 
+function mediaAvailability(
+  mediaStatusRaw: Record<string, unknown>,
+): Record<MediaMode, boolean> {
+  const capabilities = asRecord(mediaStatusRaw["capabilities"]);
+  const known = ["voice_notes", "video_notes", "ptt", "live_video"].some(
+    (key) => typeof capabilities[key] === "boolean",
+  );
+  if (!known) {
+    return {
+      "voice-note": true,
+      "video-note": true,
+      ptt: true,
+      "live-video": true,
+    };
+  }
+  return {
+    "voice-note": capabilities["voice_notes"] !== false,
+    "video-note": capabilities["video_notes"] === true,
+    ptt: capabilities["ptt"] === true || capabilities["push_to_talk"] === true,
+    "live-video":
+      capabilities["live_video"] === true || capabilities["one_way_video"] === true,
+  };
+}
+
 function rebuildWorkflowState(
   snapshotRaw: Record<string, unknown>,
   requestsRaw: Record<string, unknown>,
   policyRaw: Record<string, unknown>,
   vpnRaw: Record<string, unknown>,
   mediaRaw: Record<string, unknown>,
+  mediaStatusRaw: Record<string, unknown>,
   sitesRaw: Record<string, unknown>,
   transfersRaw: Record<string, unknown>,
 ): WorkflowState {
@@ -375,6 +407,7 @@ function rebuildWorkflowState(
       };
     }
   }
+  state.mediaAvailable = mediaAvailability(mediaStatusRaw);
   state.notifications = requests.map((request) => ({
     id: request.id,
     kind: requestKind(request),
@@ -488,21 +521,24 @@ export async function refreshWorkflowState(): Promise<void> {
   const client = daemonClient;
   refreshPromise = (async () => {
     try {
-      const [snap, requests, policy, vpn, media, sites, transfers] = await Promise.all([
-        client.workflowCall<Record<string, unknown>>("system.snapshot", {}),
-        client.workflowCall<Record<string, unknown>>("requests.list", {}),
-        client.workflowCall<Record<string, unknown>>("policy.list", {}),
-        client.workflowCall<Record<string, unknown>>("vpn.list", {}),
-        client.workflowCall<Record<string, unknown>>("media.list", { include_ended: true }),
-        client.workflowCall<Record<string, unknown>>("sites.list", {}),
-        client.workflowCall<Record<string, unknown>>("transfers.list", {}),
-      ]);
+      const [snap, requests, policy, vpn, media, mediaStatus, sites, transfers] =
+        await Promise.all([
+          client.workflowCall<Record<string, unknown>>("system.snapshot", {}),
+          client.workflowCall<Record<string, unknown>>("requests.list", {}),
+          client.workflowCall<Record<string, unknown>>("policy.list", {}),
+          client.workflowCall<Record<string, unknown>>("vpn.list", {}),
+          client.workflowCall<Record<string, unknown>>("media.list", { include_ended: true }),
+          client.workflowCall<Record<string, unknown>>("media.status", {}),
+          client.workflowCall<Record<string, unknown>>("sites.list", {}),
+          client.workflowCall<Record<string, unknown>>("transfers.list", {}),
+        ]);
       snapshot = rebuildWorkflowState(
         snap.result,
         requests.result,
         policy.result,
         vpn.result,
         media.result,
+        mediaStatus.result,
         sites.result,
         transfers.result,
       );
