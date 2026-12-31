@@ -12,11 +12,11 @@ const LOCALE_EXPECTATIONS: Array<{
   cjk: string;
   machineGenerated: boolean;
 }> = [
-  { locale: "en", navText: /^Overview$/, overviewTitle: "Overview", setupTitle: "Set up this node", dir: "ltr", cjk: "false", machineGenerated: false },
-  { locale: "fr", navText: /^Vue d’ensemble$/, overviewTitle: "Vue d’ensemble", setupTitle: "Configurer ce nœud", dir: "ltr", cjk: "false", machineGenerated: true },
-  { locale: "zh-CN", navText: /^概览$/, overviewTitle: "概览", setupTitle: "设置此节点", dir: "ltr", cjk: "true", machineGenerated: true },
-  { locale: "ar", navText: /^نظرة عامة$/, overviewTitle: "نظرة عامة", setupTitle: "إعداد هذا العقدة", dir: "rtl", cjk: "false", machineGenerated: true },
-  { locale: "es", navText: /^Resumen$/, overviewTitle: "Resumen", setupTitle: "Configura este nodo", dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "en", navText: /^Home$/, overviewTitle: "Overview", setupTitle: "Set up this node", dir: "ltr", cjk: "false", machineGenerated: false },
+  { locale: "fr", navText: /^Accueil$/, overviewTitle: "Vue d’ensemble", setupTitle: "Configurer ce nœud", dir: "ltr", cjk: "false", machineGenerated: true },
+  { locale: "zh-CN", navText: /^主页$/, overviewTitle: "概览", setupTitle: "设置此节点", dir: "ltr", cjk: "true", machineGenerated: true },
+  { locale: "ar", navText: /^الرئيسية$/, overviewTitle: "نظرة عامة", setupTitle: "إعداد هذا العقدة", dir: "rtl", cjk: "false", machineGenerated: true },
+  { locale: "es", navText: /^Inicio$/, overviewTitle: "Resumen", setupTitle: "Configura este nodo", dir: "ltr", cjk: "false", machineGenerated: true },
   { locale: "pseudo", navText: /^⟦.*⟧$/, overviewTitle: "⟦Öṽëŕṽïëŵ⟧", setupTitle: "⟦", dir: "ltr", cjk: "false", machineGenerated: true },
 ];
 

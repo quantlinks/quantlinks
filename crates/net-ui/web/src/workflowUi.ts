@@ -690,7 +690,7 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
 
 const MEDIA_MODES: MediaMode[] = ["voice-note", "video-note", "ptt", "live-video"];
 
-export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
+export function renderMediaSessionsCard(ctx: ViewContext, peerFilter = ""): HTMLElement {
   const { i18n, state } = ctx;
   const workflow = loadWorkflowState();
   const card = el("section", { class: "card media-sessions-card", id: "media-sessions-console" }, [
@@ -726,7 +726,10 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
     if (!entry.blocked) peer.append(el("option", { value: entry.peer }, [peerLabel(ctx, entry.peer)]));
   }
   const peerValues = Array.from(peer.options).map((option) => option.value);
-  if (peerValues.includes(state.formDrafts.mediaSessionPeer)) {
+  if (peerFilter && peerValues.includes(peerFilter)) {
+    peer.value = peerFilter;
+    state.formDrafts.mediaSessionPeer = peerFilter;
+  } else if (peerValues.includes(state.formDrafts.mediaSessionPeer)) {
     peer.value = state.formDrafts.mediaSessionPeer;
   } else if (peerValues.length > 0) {
     peer.value = peerValues[0] ?? "";

@@ -1,5 +1,11 @@
+
 # Machine-generated translation; pending human review.
 # quantlinks control plane UI catalog (fr)
+nav-home = Accueil
+nav-peers = Pairs
+nav-services = Services du nœud
+nav-activity = Activité
+nav-help = Aide
 app-title = Quantlinks
 skip-content = Aller au contenu principal
 nav-label = Navigation principale
@@ -1500,3 +1506,181 @@ media-fps-invalid = La cadence vidéo doit être un entier de 1 à 5.
 media-bitrate-invalid = Le débit vidéo doit être compris entre 100000 et 2000000 bps.
 site-browser-maximize = Agrandir
 site-browser-restore = Restaurer
+
+menu-file = Fichier
+
+menu-edit = Modifier
+
+menu-view = Affichage
+
+menu-window = Fenêtre
+
+menu-help = Aide
+
+menu-undo = Annuler
+
+menu-redo = Rétablir
+
+menu-cut = Couper
+
+menu-copy = Copier
+
+menu-paste = Coller
+
+menu-select-all = Tout sélectionner
+
+menu-minimize = Réduire
+
+menu-zoom = Agrandir
+
+menu-close-window = Fermer la fenêtre
+
+menu-quit = Quitter quantlinks
+
+menu-github = quantlinks sur GitHub
+
+
+nav-shortcuts = Raccourcis clavier
+
+peers-all-title = Tous les pairs
+
+peers-all-intro = Toutes les personnes que vous pouvez joindre, contacter ou avec qui partager. Sélectionnez un pair pour agir.
+
+peers-empty = Aucun pair pour l’instant. Ajoutez un contact ou démarrez une conversation.
+
+peers-tab-all = Tous les pairs
+
+peers-tab-requests = Demandes
+
+peers-tab-activity = Activité
+
+peers-column-peer = Pair
+
+peers-column-state = État
+
+peers-column-actions = Opérations
+
+peers-open = Ouvrir
+
+peers-message = Écrire
+
+peers-transfer = Envoyer un transfert
+
+peers-state-connected = Chemin actif
+
+peers-state-saved = Pair enregistré
+
+peers-state-blocked = Bloqué
+
+peers-state-known = Vu dans l’activité
+
+activity-title = Activité des pairs
+
+activity-intro = Transferts, médias et fichiers partagés entre tous les pairs.
+
+activity-filter-label = Afficher
+
+activity-filter-all = Tout
+
+activity-filter-transfers = Transferts
+
+activity-filter-media = Médias
+
+activity-filter-files = Fichiers partagés
+
+activity-peer-context = Activité affichée pour { $peer }.
+
+peer-detail-title = Pair
+
+peer-detail-back = Tous les pairs
+
+peer-detail-actions = Actions pour ce pair
+
+peer-detail-transfer-title = Transferts
+
+peer-detail-shared-title = Fichiers partagés
+
+peer-detail-media-title = Médias
+
+peer-detail-unknown = Ce pair ne figure pas dans vos contacts, mais apparaît dans l’activité récente.
+
+peer-detail-missing = Aucun pair sélectionné.
+
+services-title = Services du nœud
+
+services-tab-running = Services en cours
+
+services-tab-sites = Sites hébergés
+
+services-tab-plugins = Extensions
+
+services-running-title = Services en cours
+
+services-running-desc = Services locaux supervisés par ce nœud.
+
+network-tab-connection = Connexion
+
+network-tab-routing = Routage
+
+network-tab-policy = Règles d’accès
+
+network-tab-recovery = Récupération
+
+docs-help = Aide
+
+palette-title = Palette de commandes
+
+palette-placeholder = Rechercher commandes, vues, paramètres et pairs
+
+palette-empty = Aucune commande correspondante
+
+palette-group-commands = Commandes
+
+palette-group-views = Vues
+
+palette-group-settings = Paramètres
+
+palette-group-recent = Récents
+
+palette-hint = Tapez pour rechercher · Flèches pour naviguer · Entrée pour exécuter · Échap pour fermer
+
+shortcuts-title = Raccourcis clavier
+
+shortcuts-intro = Ces raccourcis ouvrent les mêmes actions que les menus et la palette de commandes.
+
+shortcuts-close = Fermer
+
+shortcut-open-palette = Ouvrir la palette de commandes
+
+shortcut-help = Afficher cette feuille de raccourcis
+
+shortcut-close = Fermer la boîte de dialogue
+
+palette-command-check-updates = Rechercher des mises à jour
+
+palette-command-refresh = Actualiser l’état
+
+palette-command-connection-check = Lancer un diagnostic de connexion
+
+palette-command-shortcuts = Afficher les raccourcis clavier
+
+palette-command-theme = Basculer le thème de couleur
+
+settings-filter-label = Filtrer les paramètres
+
+settings-filter-placeholder = Filtrer par nom ou clé
+
+settings-filter-empty = Aucun paramètre ne correspond à « { $query } ».
+
+settings-filter-count = { $count ->
+    [one] { $count } paramètre affiché
+   *[other] { $count } paramètres affichés
+}
+
+overview-summary-title = Aperçu
+
+overview-summary-desc = Ce que fait ce nœud en ce moment.
+
+
+
+activity-empty = Aucune activité avec des pairs pour le moment.

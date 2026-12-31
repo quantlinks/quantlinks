@@ -64,10 +64,13 @@ test.describe("task-oriented desktop layout", () => {
     await expect(page.locator("#section-diagnostics-connectivity")).not.toHaveAttribute("open", "");
     await expect(page.locator("#section-diagnostics-advanced")).not.toHaveAttribute("open", "");
     await navigate(page, "workloads", { openSections: false });
-    await expect(page.locator("#section-workloads-transfers")).not.toHaveAttribute("open", "");
-    await expect(page.locator("#section-workloads-plugins")).not.toHaveAttribute("open", "");
-    await openSection(page, "workloads-plugins");
-    await expect(page.locator("#main-content .surface")).toBeVisible();
+    await expect(page.locator("#section-workloads-other")).toHaveAttribute("open", "");
+    await navigate(page, "plugins", { openSections: false });
+    await expect(page.locator("#section-workloads-plugins")).toHaveAttribute("open", "");
+    await navigate(page, "transfers", { openSections: false });
+    await expect(page.locator("#section-activity-transfers")).toHaveAttribute("open", "");
+    await navigate(page, "network", { openSections: false });
+    await expect(page.locator("#section-network-advanced-danger")).not.toHaveAttribute("open", "");
   });
 
   test("relay mode has a plain-language reason and working routing controls", async ({ page }) => {
@@ -145,17 +148,12 @@ test.describe("task-oriented desktop layout", () => {
     await expect(rail).toBeVisible();
     const expectedIcons: Array<[string, string]> = [
       ["overview", "layout-dashboard"],
-      ["peers-requests", "users"],
       ["messages", "message-square"],
-      ["files", "folder"],
-      ["connect", "plug"],
+      ["peers", "users"],
       ["network", "network"],
       ["workloads", "layers"],
-      ["policy-resilience", "shield-check"],
       ["diagnostics", "activity"],
       ["settings", "settings"],
-      ["setup", "rocket"],
-      ["docs", "book-open"],
     ];
     const links = rail.locator(".app-nav a[data-route]");
     await expect(links).toHaveCount(expectedIcons.length);
@@ -196,8 +194,8 @@ test.describe("task-oriented desktop layout", () => {
   });
 
   test("feature panels expose transfer, site hosting, media, and workload controls", async ({ page }) => {
-    await openApp(page, { route: "workloads" });
-    await openSection(page, "workloads-transfers");
+    await openApp(page, { route: "transfers" });
+    await openSection(page, "activity-transfers");
     await expect(page.locator("#transfer-start-panel")).toBeVisible();
     await page.locator("#transfer-destination").fill("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
     await page.locator("#transfer-payload").fill("hello transfer");
@@ -210,6 +208,7 @@ test.describe("task-oriented desktop layout", () => {
     await transferStop.click();
     await expect(page.locator("#notice-region")).toContainText(/Workload .*transfer-001.*: .*Stop.* requested/);
 
+    await navigate(page, "sites");
     await openSection(page, "workloads-sites");
     await expect(page.locator("#site-host-panel")).toBeVisible();
     await page.locator("#site-host-target").fill("notes");
@@ -218,13 +217,14 @@ test.describe("task-oriented desktop layout", () => {
     await expect(page.locator("#site-share-link-list")).toContainText("p2p://site/");
     await expect(page.locator("#site-gateway-url")).toContainText("/p2p/<site>/");
 
-    await openSection(page, "workloads-media");
+    await navigate(page, "media");
+    await openSection(page, "activity-media");
     await expect(page.locator("#media-control-panel")).toBeVisible();
     await page.locator("#media-ptt-enabled").check();
     await page.locator("#media-video-enabled").check();
     await page.locator("#media-stage-button").click();
     await expect(page.locator("#notice-region")).toContainText(/Media settings applied/i);
-    await expect(page).toHaveURL(/#\/workloads$/);
+    await expect(page).toHaveURL(/#\/media$/);
   });
 
   test("manual message transport and GitHub link are available", async ({ page }) => {

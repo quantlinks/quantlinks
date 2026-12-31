@@ -16,7 +16,10 @@ export type NavIconName =
   | "rocket"
   | "book-open"
   | "waypoints"
-  | "github";
+  | "github"
+  | "command"
+  | "refresh-cw"
+  | "keyboard";
 
 type IconChild =
   | { tag: "path"; d: string }
@@ -85,6 +88,19 @@ const ICONS: Record<NavIconName, IconChild[]> = {
   github: [
     { tag: "path", d: "M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 2 5 2 5 2c-.3 1.15-.3 2.35 0 3.5A5.403 5.403 0 0 0 4 9c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" },
     { tag: "path", d: "M9 18c-4.51 2-5-2-7-2" },
+  ],
+  command: [
+    { tag: "path", d: "M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3" },
+  ],
+  "refresh-cw": [
+    { tag: "path", d: "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" },
+    { tag: "path", d: "M21 3v5h-5" },
+    { tag: "path", d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" },
+    { tag: "path", d: "M8 16H3v5" },
+  ],
+  keyboard: [
+    { tag: "rect", x: "2", y: "5", width: "20", height: "14", rx: "2" },
+    { tag: "path", d: "M6 9h.01M10 9h.01M14 9h.01M18 9h.01M8 13h.01M12 13h.01M16 13h.01M7 17h10" },
   ],
   waypoints: [
     { tag: "circle", cx: "12", cy: "4.5", r: "2.5" },

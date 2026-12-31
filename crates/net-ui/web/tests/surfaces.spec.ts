@@ -32,8 +32,12 @@ test.describe("control-plane surfaces", () => {
       await expect(page.locator("#main-content .surface")).toContainText(surface.marker);
       await expect(page.locator("h1")).toBeVisible();
       const active = page.locator('.app-nav a[aria-current="page"]');
-      await expect(active).toHaveCount(1);
-      await expect(active).toHaveAttribute("data-route", canonicalNavRoute(surface.route));
+      if (surface.route === "docs") {
+        await expect(active).toHaveCount(0);
+      } else {
+        await expect(active).toHaveCount(1);
+        await expect(active).toHaveAttribute("data-route", canonicalNavRoute(surface.route));
+      }
       await expect(page.locator("#error-region")).not.toHaveText(/\S/);
     });
   }
@@ -52,7 +56,7 @@ test.describe("control-plane surfaces", () => {
     expect(shutdownBox.x + shutdownBox.width).toBeLessThanOrEqual(1280);
     await expect(page.locator(".nav-tabs-primary")).toBeVisible();
     await expect(page.locator(".nav-tabs-secondary")).toHaveCount(0);
-    for (const route of ["overview", "peers-requests", "messages", "connect", "network", "workloads", "policy-resilience", "diagnostics", "settings", "setup", "docs"]) {
+    for (const route of ["overview", "messages", "peers", "network", "workloads", "diagnostics", "settings"]) {
       await expect(page.locator(`.app-nav a[data-route="${route}"]`)).toBeVisible();
     }
   });
@@ -62,10 +66,12 @@ test.describe("control-plane surfaces", () => {
     for (const surface of SURFACES) {
       await clickNav(page, surface.route);
       await expect(page.locator("#main-content .surface")).toContainText(surface.marker);
-      await expect(page.locator(`.app-nav a[data-route="${canonicalNavRoute(surface.route)}"]`)).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
+      if (surface.route !== "docs") {
+        await expect(page.locator(`.app-nav a[data-route="${canonicalNavRoute(surface.route)}"]`)).toHaveAttribute(
+          "aria-current",
+          "page",
+        );
+      }
     }
 
     await clickNav(page, "network");
@@ -290,7 +296,7 @@ test.describe("control-plane surfaces", () => {
     page.on("pageerror", (error) => errors.push(error.message));
     await navigate(page, "docs/not-a-real-anchor");
     await expect(page.locator("#main-content .surface")).toContainText(/Versioned in-app documentation/i);
-    await expect(page.locator('.app-nav a[data-route="docs"]')).toHaveAttribute("aria-current", "page");
+    await expect(page.locator('.app-nav a[aria-current="page"]')).toHaveCount(0);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
     expect(errors, `page errors: ${errors.join("\n")}`).toEqual([]);
   });

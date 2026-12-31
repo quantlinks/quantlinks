@@ -37,7 +37,7 @@ use net_ui::{DiagnosticProbe, ShutdownResponse, WebApiBackend, dispatch_backend_
 use netctl::client::DaemonClient;
 use netctl::{CliErrorKind, LocalApiClient, SessionCredentials};
 use tauri::Manager;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri_plugin_notification::NotificationExt;
 
@@ -1592,8 +1592,20 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             net_api_call,
             shell_diagnostics,
-            owner_access_call
+            owner_access_call,
+            install_app_menu
         ])
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if let Some(command) = id.strip_prefix("cmd:")
+                && let Some(window) = app.get_webview_window("main")
+                && let Ok(payload) = serde_json::to_string(command)
+                && let Err(error) =
+                    window.eval(format!("window.quantlinksMenuCommand?.({payload})"))
+            {
+                eprintln!("native menu command could not reach the renderer: {error}");
+            }
+        })
         .setup(|app| {
             let show = MenuItem::with_id(app, "show", "Show quantlinks", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -1630,6 +1642,89 @@ fn main() {
             node.terminate();
         }
     });
+}
+
+/// Installs a native menu bar from the renderer command-registry model.
+///
+/// The renderer owns command labels, placement, and accelerators. Native
+/// predefined items (editing, window, and quit) remain OS-provided. Application
+/// commands are forwarded back to the renderer by their registry id so there
+/// is a single command implementation.
+#[tauri::command]
+fn install_app_menu(app: tauri::AppHandle, model: serde_json::Value) -> Result<(), String> {
+    let specs = model
+        .get("menus")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| "menu model is missing menus".to_owned())?;
+    let menu = Menu::new(&app).map_err(|error| error.to_string())?;
+    for spec in specs {
+        let label = spec
+            .get("label")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "menu is missing a label".to_owned())?;
+        let submenu = Submenu::new(&app, label, true).map_err(|error| error.to_string())?;
+        let items = spec
+            .get("items")
+            .and_then(serde_json::Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]);
+        for item in items {
+            let kind = item
+                .get("kind")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            let item_label = item
+                .get("label")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            match kind {
+                "separator" => {
+                    let native =
+                        PredefinedMenuItem::separator(&app).map_err(|error| error.to_string())?;
+                    submenu.append(&native).map_err(|error| error.to_string())?;
+                }
+                "native" => {
+                    let id = item
+                        .get("id")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    let native = match id {
+                        "undo" => PredefinedMenuItem::undo(&app, Some(item_label)),
+                        "redo" => PredefinedMenuItem::redo(&app, Some(item_label)),
+                        "cut" => PredefinedMenuItem::cut(&app, Some(item_label)),
+                        "copy" => PredefinedMenuItem::copy(&app, Some(item_label)),
+                        "paste" => PredefinedMenuItem::paste(&app, Some(item_label)),
+                        "select_all" => PredefinedMenuItem::select_all(&app, Some(item_label)),
+                        "minimize" => PredefinedMenuItem::minimize(&app, Some(item_label)),
+                        "zoom" => PredefinedMenuItem::maximize(&app, Some(item_label)),
+                        "close_window" => PredefinedMenuItem::close_window(&app, Some(item_label)),
+                        "quit" => PredefinedMenuItem::quit(&app, Some(item_label)),
+                        _ => continue,
+                    }
+                    .map_err(|error| error.to_string())?;
+                    submenu.append(&native).map_err(|error| error.to_string())?;
+                }
+                "command" => {
+                    let id = item
+                        .get("id")
+                        .and_then(serde_json::Value::as_str)
+                        .unwrap_or("");
+                    if id.is_empty() {
+                        continue;
+                    }
+                    let accelerator = item.get("accelerator").and_then(serde_json::Value::as_str);
+                    let native =
+                        MenuItem::with_id(&app, format!("cmd:{id}"), item_label, true, accelerator)
+                            .map_err(|error| error.to_string())?;
+                    submenu.append(&native).map_err(|error| error.to_string())?;
+                }
+                _ => {}
+            }
+        }
+        menu.append(&submenu).map_err(|error| error.to_string())?;
+    }
+    app.set_menu(menu).map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 #[cfg(test)]

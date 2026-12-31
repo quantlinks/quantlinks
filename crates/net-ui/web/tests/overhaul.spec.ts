@@ -1,0 +1,118 @@
+// SPDX-FileCopyrightText: 2026 quantlinks contributors
+// SPDX-License-Identifier: AGPL-3.0-only
+import { expect, test } from "@playwright/test";
+import { navigate, openApp, openSection } from "./helpers";
+
+test.describe("discoverability overhaul", () => {
+  test("sidebar exposes seven task destinations and Home opens its overview first", async ({ page }) => {
+    await openApp(page, { route: "overview", openSections: false });
+    const nav = page.locator(".app-nav a[data-route]");
+    await expect(nav).toHaveCount(7);
+    const destinations: Array<[string, string]> = [
+      ["overview", "Home"],
+      ["messages", "Messages"],
+      ["peers", "Peers"],
+      ["network", "Network"],
+      ["workloads", "Services"],
+      ["diagnostics", "Diagnostics"],
+      ["settings", "Settings"],
+    ];
+    for (const [route, label] of destinations) {
+      const link = page.locator(`.app-nav a[data-route="${route}"]`);
+      await expect(link).toContainText(label);
+      await expect(link).toHaveAttribute("title", label);
+    }
+    await expect(page.locator("#section-overview-summary")).toHaveAttribute("open", "");
+    await expect(page.locator("#section-overview-setup-check")).not.toHaveAttribute("open", "");
+  });
+
+  test("peers lists known peers and opens peer actions from a message link", async ({ page }) => {
+    await openApp(page, { route: "peers" });
+    const rows = page.locator("#main-content tbody tr");
+    await expect(rows.first()).toBeVisible();
+    const peer = await rows.first().getAttribute("data-peer");
+    expect(peer).toBeTruthy();
+    await rows.first().locator("a", { hasText: "Open" }).click();
+    await expect(page.locator("#surface-heading")).toContainText(/\S/);
+    await expect(page.locator("#transfer-destination")).toHaveValue(peer ?? "");
+    await openSection(page, "peer-transfers");
+    await expect(page.locator("#transfer-start-panel")).toBeVisible();
+    await page.locator("#peer-open-message").click();
+    await expect(page).toHaveURL(/#\/messages$/);
+    await expect(page.locator('.app-nav a[data-route="messages"]')).toHaveAttribute("aria-current", "page");
+  });
+
+  test("peers rows expose a keyboard context menu with the same actions", async ({ page }) => {
+    await openApp(page, { route: "peers" });
+    await page.locator("#main-content tbody tr").first().click({ button: "right" });
+    const menu = page.locator(".context-menu");
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole("menuitem")).toHaveCount(3);
+    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+  });
+
+  test("command palette supports search, keyboard selection, escape, and focus return", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    const opener = page.locator("#command-palette-open");
+    await page.locator("#main-content").click();
+    await page.keyboard.press("Control+K");
+    await expect(page.locator("#palette-input")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await opener.click();
+    const input = page.locator("#palette-input");
+    await expect(input).toBeFocused();
+    await input.fill("settings");
+    await expect(page.locator(".palette-option").first()).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/#\/settings$/);
+
+    await opener.click();
+    await expect(page.locator("#palette-input")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#command-palette")).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+
+  test("question mark opens the generated shortcut sheet and escape closes it", async ({ page }) => {
+    await openApp(page, { route: "overview" });
+    await page.locator("#main-content").click();
+    await page.keyboard.press("?");
+    await expect(page.locator("#shortcut-sheet")).toBeVisible();
+    await expect(page.locator("#shortcut-sheet")).toContainText(/Open command palette/i);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#shortcut-sheet")).toHaveCount(0);
+  });
+
+  test("settings filter hides non-matching fields and keeps staged changes available", async ({ page }) => {
+    await openApp(page, { route: "settings" });
+    await page.locator("#settings-filter").fill("network.max_peers");
+    await expect(page.locator("#setting-field-network-max_peers")).toBeVisible();
+    await expect(page.locator("#setting-field-node-display_name")).toBeHidden();
+    await expect(page.locator("#settings-filter-status")).toContainText(/1\D+setting shown/i);
+    await page.locator("#setting-network-max_peers").fill("32");
+    await expect(page.locator("#settings-review-apply")).toBeVisible();
+    await expect(page.locator("#settings-staged-changes")).toContainText(/network\.max_peers/);
+    await page.locator("#settings-filter").fill("no-such-setting");
+    await expect(page.locator("#settings-filter-status")).toContainText(/No settings match/i);
+    await page.locator("#settings-filter").fill("");
+    await expect(page.locator("#setting-field-node-display_name")).toBeVisible();
+  });
+
+  test("services and network use humanized in-destination tabs", async ({ page }) => {
+    await openApp(page, { route: "workloads" });
+    for (const label of ["Running services", "Sites", "Plugins"]) {
+      await expect(page.locator(".surface-tabs")).toContainText(label);
+    }
+    await page.locator('.surface-tab[data-surface-tab="plugins"]').click();
+    await expect(page).toHaveURL(/#\/plugins$/);
+    await expect(page.locator("#section-workloads-plugins")).toBeVisible();
+    await navigate(page, "network");
+    for (const label of ["Connection", "Routing", "Access rules", "Recovery"]) {
+      await expect(page.locator(".surface-tabs")).toContainText(label);
+    }
+    await page.locator('.surface-tab[data-surface-tab="resilience"]').click();
+    await expect(page).toHaveURL(/#\/resilience$/);
+  });
+});

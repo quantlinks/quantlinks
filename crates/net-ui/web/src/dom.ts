@@ -25,6 +25,8 @@ export interface ElementOptions {
   ariaLive?: "off" | "polite" | "assertive";
   ariaCurrent?: "page" | "step" | "location" | "date" | "time" | "true" | "false";
   ariaExpanded?: boolean;
+  ariaModal?: boolean;
+  ariaSelected?: boolean;
   ariaControls?: string;
   ariaRequired?: boolean;
   ariaInvalid?: boolean;
@@ -86,6 +88,12 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   if (options.ariaCurrent) node.setAttribute("aria-current", options.ariaCurrent);
   if (options.ariaExpanded !== undefined) {
     node.setAttribute("aria-expanded", String(options.ariaExpanded));
+  }
+  if (options.ariaModal !== undefined) {
+    node.setAttribute("aria-modal", String(options.ariaModal));
+  }
+  if (options.ariaSelected !== undefined) {
+    node.setAttribute("aria-selected", String(options.ariaSelected));
   }
   if (options.ariaControls) node.setAttribute("aria-controls", options.ariaControls);
   if (options.ariaRequired !== undefined) {

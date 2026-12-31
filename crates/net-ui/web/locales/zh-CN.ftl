@@ -1,5 +1,11 @@
+
 # Machine-generated translation; pending human review.
 # quantlinks control plane UI catalog (zh-CN)
+nav-home = 主页
+nav-peers = 对等节点
+nav-services = 节点服务
+nav-activity = 活动
+nav-help = 帮助
 app-title = Quantlinks
 skip-content = 跳到主要内容
 nav-label = 主导航
@@ -1495,3 +1501,180 @@ media-fps-invalid = 视频帧率必须是 1 到 5 的整数。
 media-bitrate-invalid = 视频码率必须在 100000 到 2000000 bps 之间。
 site-browser-maximize = 最大化
 site-browser-restore = 还原
+
+menu-file = 文件
+
+menu-edit = 编辑
+
+menu-view = 视图
+
+menu-window = 窗口
+
+menu-help = 帮助
+
+menu-undo = 撤销
+
+menu-redo = 重做
+
+menu-cut = 剪切
+
+menu-copy = 复制
+
+menu-paste = 粘贴
+
+menu-select-all = 全选
+
+menu-minimize = 最小化
+
+menu-zoom = 缩放
+
+menu-close-window = 关闭窗口
+
+menu-quit = 退出 quantlinks
+
+menu-github = GitHub 上的 quantlinks
+
+
+nav-shortcuts = 键盘快捷键
+
+peers-all-title = 所有对等节点
+
+peers-all-intro = 你可以联系、发消息或共享的每个人。选择一个对等节点开始操作。
+
+peers-empty = 暂无对等节点。添加联系人或开始对话后会显示在这里。
+
+peers-tab-all = 所有对等节点
+
+peers-tab-requests = 请求
+
+peers-tab-activity = 活动
+
+peers-column-peer = 对等节点
+
+peers-column-state = 状态
+
+peers-column-actions = 操作
+
+peers-open = 打开
+
+peers-message = 发消息
+
+peers-transfer = 发送传输
+
+peers-state-connected = 活动路径
+
+peers-state-saved = 已保存的对等节点
+
+peers-state-blocked = 已屏蔽
+
+peers-state-known = 最近活动中出现
+
+activity-title = 对等节点活动
+
+activity-intro = 所有对等节点之间的传输、媒体和共享文件。
+
+activity-filter-label = 显示
+
+activity-filter-all = 全部
+
+activity-filter-transfers = 传输
+
+activity-filter-media = 媒体
+
+activity-filter-files = 共享文件
+
+activity-peer-context = 显示 { $peer } 的活动。
+
+peer-detail-title = 对等节点
+
+peer-detail-back = 所有对等节点
+
+peer-detail-actions = 此对等节点的操作
+
+peer-detail-transfer-title = 传输
+
+peer-detail-shared-title = 共享文件
+
+peer-detail-media-title = 媒体
+
+peer-detail-unknown = 此对等节点不在联系人中，但出现在最近活动中。
+
+peer-detail-missing = 未选择对等节点。
+
+services-title = 节点服务
+
+services-tab-running = 运行中的服务
+
+services-tab-sites = 站点
+
+services-tab-plugins = 插件
+
+services-running-title = 运行中的服务
+
+services-running-desc = 由此节点管理的本地服务。
+
+network-tab-connection = 连接
+
+network-tab-routing = 路由
+
+network-tab-policy = 访问规则
+
+network-tab-recovery = 恢复
+
+docs-help = 帮助
+
+palette-title = 命令面板
+
+palette-placeholder = 搜索命令、视图、设置和对等节点
+
+palette-empty = 没有匹配的命令
+
+palette-group-commands = 命令
+
+palette-group-views = 视图
+
+palette-group-settings = 设置
+
+palette-group-recent = 最近
+
+palette-hint = 输入以搜索 · 方向键移动 · 回车运行 · Esc 关闭
+
+shortcuts-title = 键盘快捷键
+
+shortcuts-intro = 这些快捷键执行与菜单和命令面板相同的操作。
+
+shortcuts-close = 关闭
+
+shortcut-open-palette = 打开命令面板
+
+shortcut-help = 显示快捷键列表
+
+shortcut-close = 关闭当前对话框
+
+palette-command-check-updates = 检查更新
+
+palette-command-refresh = 刷新状态
+
+palette-command-connection-check = 运行连接检查
+
+palette-command-shortcuts = 显示键盘快捷键
+
+palette-command-theme = 切换配色主题
+
+settings-filter-label = 筛选设置
+
+settings-filter-placeholder = 按名称或键筛选
+
+settings-filter-empty = 没有与“{ $query }”匹配的设置。
+
+settings-filter-count = { $count ->
+   *[other] 已显示 { $count } 项设置
+}
+
+overview-summary-title = 概览
+
+overview-summary-desc = 此节点当前的活动。
+
+
+
+activity-empty = 暂无对等节点活动。

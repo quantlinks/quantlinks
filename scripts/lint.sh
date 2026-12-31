@@ -357,6 +357,12 @@ run_rust_affected_lint() {
   RUSTDOCFLAGS="-D warnings" cargo doc --locked "${package_args[@]}" --no-deps
 }
 
+run_desktop_affected_lint() {
+  require cargo
+  cargo fmt --manifest-path crates/net-ui/src-tauri/Cargo.toml -- --check
+  cargo clippy --locked --manifest-path crates/net-ui/src-tauri/Cargo.toml --all-targets -- -D warnings
+}
+
 run_rust_affected_tests() {
   require cargo
   if [[ "$#" -eq 0 ]]; then
@@ -999,6 +1005,12 @@ run_changed() {
     fi
     IFS=',' read -r -a packages <<<"$rust_packages"
     run_rust_affected "${packages[@]}"
+  fi
+  # The Tauri shell is its own Cargo workspace outside the root workspace
+  # metadata used by affected.py. Lint it whenever its files are staged so
+  # clippy failures are caught before the Linux desktop CI job.
+  if ! git diff --cached --quiet -- crates/net-ui/src-tauri; then
+    run_desktop_affected_lint
   fi
   if [[ "$(value docs)" == "true" ]]; then
     run_docs

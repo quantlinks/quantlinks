@@ -230,6 +230,7 @@ export interface AppState {
   killSwitch: boolean;
   draftToml: string;
   settingsDraft: Record<string, string>;
+  settingsFocusKey: string;
   delegations: DelegationRequest[];
   revokedIds: string[];
   leakTest: "not-run" | "clean" | "leaking";
@@ -463,6 +464,7 @@ export function createState(): AppState {
     killSwitch: true,
     draftToml: DEFAULT_DRAFT_TOML,
     settingsDraft: {},
+    settingsFocusKey: "",
     delegations: [],
     revokedIds: [],
     leakTest: "not-run",

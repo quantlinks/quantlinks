@@ -299,7 +299,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
       "href",
       /^data:application\/octet-stream;base64,/,
     );
-    await page.locator('.app-nav a[data-route="files"]').click();
+    await navigate(page, "files");
     await expect(page.locator(".shared-file-row")).toContainText("notes.txt");
   });
 
@@ -354,7 +354,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(() => regionText(page, "#notice-region")).toContain("Message queued. It will send when you are connected.");
     await expect(section.locator(".chat-shared-files")).toHaveCount(0);
     await expect(page.locator("#chat-attachment-tray-peer-retry")).toHaveCount(0);
-    await page.locator('.app-nav a[data-route="files"]').click();
+    await navigate(page, "files");
     await expect(page.locator(".shared-file-row")).toContainText("retry.txt");
   });
 
