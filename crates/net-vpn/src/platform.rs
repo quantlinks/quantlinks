@@ -204,14 +204,15 @@ pub trait TunDevice {
     /// Platform kind.
     fn platform(&self) -> TunPlatform;
 
-    /// Reads one IP packet into `buf`, returning bytes read.
+    /// Reads one IP packet into `buf`, returning bytes read. Reads never
+    /// block: zero means no packet is waiting.
     ///
     /// # Errors
     ///
     /// Returns platform/encoding errors.
     fn read_packet(&mut self, buf: &mut [u8]) -> Result<usize, VpnError>;
 
-    /// Writes one IP packet.
+    /// Writes one IP packet. Zero means the device was busy and dropped it.
     ///
     /// # Errors
     ///
@@ -462,7 +463,12 @@ mod linux_tun {
         let path = b"/dev/net/tun\0";
         // SAFETY: `path` is a valid NUL-terminated C string for the duration
         // of the `open` call, and `open` does not retain the pointer.
-        let raw_fd = unsafe { libc::open(path.as_ptr().cast::<c_char>(), libc::O_RDWR) };
+        let raw_fd = unsafe {
+            libc::open(
+                path.as_ptr().cast::<c_char>(),
+                libc::O_RDWR | libc::O_NONBLOCK | libc::O_CLOEXEC,
+            )
+        };
         if raw_fd < 0 {
             return Err(map_errno());
         }
@@ -591,7 +597,13 @@ mod macos_tun {
             let _closed = unsafe { libc::close(fd) };
             return Err(error);
         }
-        let sc_unit = match crate::platform::macos_utun_sc_unit(name) {
+        // The bare name `utun` lets the kernel pick a free unit.
+        let requested_unit = if name == "utun" {
+            Ok(0)
+        } else {
+            crate::platform::macos_utun_sc_unit(name)
+        };
+        let sc_unit = match requested_unit {
             Ok(unit) => unit,
             Err(error) => {
                 // SAFETY: `fd` was created above and is not used after close.
@@ -652,6 +664,19 @@ mod macos_tun {
             let _closed = unsafe { libc::close(fd) };
             return Err(VpnError::PlatformUnavailable(
                 "macOS utun interface name unavailable",
+            ));
+        }
+        // SAFETY: `fd` is a connected utun socket owned by this function.
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        // SAFETY: `fd` is still owned here and the flags are valid.
+        let nonblocking = unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) };
+        // SAFETY: `fd` is still owned here and the flag is valid.
+        let cloexec = unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+        if flags < 0 || nonblocking < 0 || cloexec < 0 {
+            // SAFETY: `fd` was created above and is not used after close.
+            let _closed = unsafe { libc::close(fd) };
+            return Err(VpnError::PlatformUnavailable(
+                "macOS utun cannot be made non-blocking",
             ));
         }
         Ok(PlatformTun {
@@ -722,6 +747,15 @@ impl PlatformTun {
     }
 }
 
+/// Whether the last I/O call on a non-blocking descriptor should be retried.
+#[cfg(unix)]
+fn would_block() -> bool {
+    matches!(
+        std::io::Error::last_os_error().kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted
+    )
+}
+
 #[cfg(unix)]
 impl TunDevice for PlatformTun {
     fn name(&self) -> &str {
@@ -744,12 +778,19 @@ impl TunDevice for PlatformTun {
         // writable buffer for its full length.
         let read = unsafe { libc::read(self.fd, buf.as_mut_ptr().cast(), buf.len()) };
         if read < 0 {
-            return Err(VpnError::PlatformUnavailable("TUN read failed"));
+            return if would_block() {
+                Ok(0)
+            } else {
+                Err(VpnError::PlatformUnavailable("TUN read failed"))
+            };
         }
         let read_len = usize::try_from(read)
             .map_err(|_| VpnError::PlatformUnavailable("TUN read length overflow"))?;
         #[cfg(target_os = "macos")]
         {
+            if read_len == 0 {
+                return Ok(0);
+            }
             let _payload_check = MacOsUtunCodec::strip_header(&buf[..read_len])?;
             let payload_len = read_len.saturating_sub(4);
             buf.copy_within(4..read_len, 0);
@@ -791,7 +832,11 @@ impl TunDevice for PlatformTun {
                 )
             };
             if written < 0 {
-                return Err(VpnError::PlatformUnavailable("TUN write failed"));
+                return if would_block() {
+                    Ok(0)
+                } else {
+                    Err(VpnError::PlatformUnavailable("TUN write failed"))
+                };
             }
             Ok(packet.len())
         }
@@ -801,7 +846,11 @@ impl TunDevice for PlatformTun {
             // valid readable buffer for its full length.
             let written = unsafe { libc::write(self.fd, packet.as_ptr().cast(), packet.len()) };
             if written < 0 {
-                return Err(VpnError::PlatformUnavailable("TUN write failed"));
+                return if would_block() {
+                    Ok(0)
+                } else {
+                    Err(VpnError::PlatformUnavailable("TUN write failed"))
+                };
             }
             Ok(packet.len())
         }

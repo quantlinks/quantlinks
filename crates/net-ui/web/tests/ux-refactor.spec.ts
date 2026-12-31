@@ -8,6 +8,9 @@ test.describe("task-oriented desktop layout", () => {
     await openApp(page, { route: "diagnostics" });
     await page.locator("#telemetry-public-publish").check();
     await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
+    await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
+    await page.locator("#telemetry-step-up-enroll").click();
+    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
     await page.locator("#telemetry-consent-grant").click();
     await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
@@ -212,8 +215,7 @@ test.describe("task-oriented desktop layout", () => {
     await page.locator("#site-host-target").fill("notes");
     await page.locator("#site-host-label").fill("Notes site");
     await page.locator("#site-host-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Site share link created: p2p:\/\/share\/.*share-/);
-    await expect(page.locator("#site-share-link-list")).toContainText("p2p://share/share-");
+    await expect(page.locator("#site-share-link-list")).toContainText("p2p://site/");
     await expect(page.locator("#site-gateway-url")).toContainText("/p2p/<site>/");
 
     await openSection(page, "workloads-media");

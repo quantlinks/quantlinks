@@ -32,12 +32,12 @@ use net_api::{
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportInboxInfo,
     SupportRedactionCount, SupportRedactionSummary, SupportShareInfo, SupportSubmissionInfo,
     TelemetryConsentInfo, TransmitMessagesResponse, UpdatePlanResponse, WorkloadStatus,
-    WorkloadTransitionEvent, WriteSupportBundleResponse,
+    WriteSupportBundleResponse,
 };
 use net_auth::{RevocationBundle, RevocationState, TimeConfidence};
 use net_config::{
-    ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPatch,
-    ConfigPlan, ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
+    ChangeClass, ChangeKind, ConfigChange as ConfigDiffChange, ConfigDocument, ConfigPlan,
+    ConfigPlanner, ConfigResolver, DnsConfig, MessagingConfig, StoreForwardConfig,
 };
 use net_obs::{Redactor, SupportArtifact, SupportBundleDraft, collect_host_metrics};
 use net_overlay::{MAX_SERVICE_DESCRIPTORS, ServiceDescriptor, ServiceKind, SignedServiceCatalog};
@@ -45,7 +45,7 @@ use net_supervisor::{
     BudgetGovernor, EmergencyStopHooks, HealthConfig, ResourceGovernor, RestartPolicy,
     WorkloadKind, WorkloadState, WorkloadSupervisor,
 };
-use net_telemetry::{OWNER_TELEMETRY_SCOPE, OwnerAuthorization, TelemetryScope};
+use net_telemetry::{OwnerAuthorization, TelemetryScope};
 
 use crate::audit::{ControlAuditEntry, ControlAuditLog};
 use crate::connectivity::{ConnectivityMode, ConnectivityStore};
@@ -71,13 +71,14 @@ use crate::telemetry_ingest::TelemetryIngestRuntime;
 use crate::update::{
     apply_outcome_to_api, plan_to_api, resolve_signed_manifest, resolve_update_artifact,
 };
-use crate::workloads::{
-    WorkloadServiceSnapshot, WorkloadServices, ensure_workload_allowed, workload_ids_for_role,
-};
+use crate::workloads::{WorkloadServiceSnapshot, WorkloadServices, workload_ids_for_role};
 use crate::workspace::{
     AttachmentRecord, ContactRecord, ContactStore, ProfileRecord, ProfileStore,
-    WorkspaceExtrasStore, read_attachment_blob, remove_attachment_blob, write_attachment_blob,
+    WorkspaceExtrasStore,
 };
+
+#[path = "workflows/mod.rs"]
+mod workflows;
 
 /// Maximum retained log lines in daemon memory.
 pub const MAX_RETAINED_LOG_LINES: usize = 4_096;
@@ -161,6 +162,8 @@ pub struct DaemonState {
     revocations: Arc<Mutex<RevocationState>>,
     /// Pinned support-inbox owner identity public keys.
     support_owners: Arc<Mutex<BTreeSet<Vec<u8>>>>,
+    /// Daemon-owned workflow runtime.
+    workflows: Arc<Mutex<Option<Arc<workflows::Workflows>>>>,
 }
 
 /// Cached host metric samples with collection timestamp.
@@ -206,6 +209,8 @@ struct DaemonInner {
     virtual_ms: u64,
     /// Injected daemon clock in milliseconds.
     clock_ms: u64,
+    /// Anchor for a clock that advances in production.
+    live_clock: Option<(Instant, u64)>,
     /// Pending capability delegations exposed to the control plane.
     delegations: Vec<net_api::DelegationRecord>,
     /// Workload supervisor.
@@ -220,6 +225,13 @@ struct DaemonInner {
     boot_report: ReconcileReport,
     /// Durable hash-chained control-plane audit log.
     audit: ControlAuditLog,
+}
+
+impl DaemonInner {
+    /// Time for telemetry and support decisions.
+    fn decision_ms(&self) -> u64 {
+        self.clock_ms.max(self.virtual_ms)
+    }
 }
 
 impl fmt::Debug for DaemonState {
@@ -313,21 +325,12 @@ impl DaemonState {
             Some(dir) => ContactStore::open(dir)?,
             None => ContactStore::default(),
         }));
-        {
-            let contact_guard = contacts.lock().map_err(|_| {
-                DaemonError::Operation(String::from("contacts state lock poisoned"))
-            })?;
-            let mut services_guard = services.lock().map_err(|_| {
-                DaemonError::Operation(String::from("workload services lock poisoned"))
-            })?;
-            for contact in contact_guard.contacts() {
-                services_guard.remember_peer_identifiers(&[
-                    contact.peer.as_str(),
-                    contact.claimed_name.as_str(),
-                    contact.endpoint.as_str(),
-                ]);
-            }
-        }
+        services
+            .lock()
+            .map_err(|_| DaemonError::Operation(String::from("workload services lock poisoned")))?
+            .messaging_parts()
+            .0
+            .attach_policy(Arc::clone(&contacts));
         let messaging_config = document.messaging.clone();
         let radio_enabled = document.radio.enabled;
         let lan_discovery = role.profile().supports(Surface::Broadband)
@@ -440,6 +443,7 @@ impl DaemonState {
             next_log_sequence: 0,
             virtual_ms: 0,
             clock_ms,
+            live_clock: None,
             delegations,
             supervisor,
             host,
@@ -481,6 +485,7 @@ impl DaemonState {
             dns_stub: Arc::new(Mutex::new(dns_stub)),
             revocations: Arc::new(Mutex::new(revocations)),
             support_owners: Arc::new(Mutex::new(load_support_owners(state_dir))),
+            workflows: Arc::default(),
         };
         {
             let mut guard = state.lock()?;
@@ -945,19 +950,18 @@ impl DaemonState {
     ///
     /// Returns contact lookup, lock, signing, or persistence errors.
     pub fn refresh_contact_services(&self, peer: &str, now_ms: u64) -> Result<bool, DaemonError> {
-        if !self
+        let key = self
             .contacts_snapshot()?
             .iter()
-            .any(|contact| contact.peer == peer.trim())
-        {
-            return Err(DaemonError::Operation(String::from("contact not found")));
-        }
+            .find(|contact| contact.peer == peer.trim())
+            .map(Self::contact_service_key)
+            .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?;
         let local = self.local_service_catalog(now_ms)?;
         let learned = self
             .service_directory
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("service directory lock poisoned")))?
-            .catalog_for_peer(peer)
+            .catalog_for_peer(&key)
             .is_some();
         Ok(local.is_some() || learned)
     }
@@ -968,7 +972,7 @@ impl DaemonState {
         contact: ContactRecord,
         now_ms: u64,
     ) -> Result<net_api::WorkspaceContact, DaemonError> {
-        let services = self.service_descriptors_for_peer(&contact.peer, now_ms)?;
+        let services = self.contact_services(&contact, now_ms)?;
         Ok(net_api::WorkspaceContact {
             peer: contact.peer,
             petname: contact.petname,
@@ -1008,34 +1012,7 @@ impl DaemonState {
         endpoint: &str,
         now_ms: u64,
     ) -> Result<bool, DaemonError> {
-        let mut guard = self
-            .contacts
-            .lock()
-            .map_err(|_| DaemonError::Operation(String::from("contacts state lock poisoned")))?;
-        let target_peer = if guard.find(peer).is_none() {
-            guard
-                .find_by_endpoint(endpoint)
-                .map_or_else(|| peer.to_string(), |existing| existing.peer.clone())
-        } else {
-            peer.to_string()
-        };
-        let added = guard.upsert(&target_peer, petname, claimed_name, now_ms)?;
-        if !endpoint.trim().is_empty() {
-            guard.set_endpoint(&target_peer, endpoint)?;
-        }
-        if let Some(dir) = &self.state_dir {
-            guard.save(dir)?;
-        }
-        drop(guard);
-        if let Ok(mut services) = self.services.lock() {
-            services.remember_peer_identifiers(&[
-                peer,
-                claimed_name,
-                endpoint,
-                target_peer.as_str(),
-            ]);
-        }
-        Ok(added)
+        self.upsert_contact_checked(peer, petname, claimed_name, endpoint, false, now_ms)
     }
 
     /// Sets local verification state for a contact and persists it.
@@ -1068,6 +1045,11 @@ impl DaemonState {
         guard.set_blocked(peer, blocked)?;
         if let Some(dir) = &self.state_dir {
             guard.save(dir)?;
+        }
+        let identity = guard.find(peer.trim()).and_then(ContactRecord::identity);
+        drop(guard);
+        if blocked && let Some(identity) = identity {
+            self.enforce_workflow_block(&identity);
         }
         Ok(())
     }
@@ -1137,6 +1119,9 @@ impl DaemonState {
     pub fn set_clock_ms(&self, clock_ms: u64) -> Result<(), DaemonError> {
         let mut inner = self.lock()?;
         inner.clock_ms = clock_ms;
+        if inner.live_clock.is_some() {
+            inner.live_clock = Some((net_access::channel::monotonic_now(), clock_ms));
+        }
         inner.observability.set_clock_ms(clock_ms);
         self.clock.store(clock_ms, Ordering::Relaxed);
         Ok(())
@@ -1204,6 +1189,7 @@ impl DaemonState {
 
     /// Clears active fast-path and mesh-link session state on pause.
     fn clear_live_sessions(&self) -> Result<(usize, usize), DaemonError> {
+        self.suspend_workflows();
         let fast_paths = {
             let mut runtime = self
                 .fastpath
@@ -1279,6 +1265,7 @@ impl DaemonState {
                 .map_err(|_| DaemonError::Operation(String::from("update engine lock poisoned")))?;
             guard.plan(&signed)?
         };
+        self.authz_note_plan(manifest_url, &signed);
         let response = plan_to_api(&plan);
         let message = format!(
             "update plan release_id={} channel={} action={} stored_counter={} proposed_counter={}",
@@ -1315,6 +1302,7 @@ impl DaemonState {
             manifest_url,
             self.update_source_base.as_deref(),
         )?;
+        self.authz_check_plan(manifest_url, &signed)?;
         let artifact_bytes = resolve_update_artifact(
             artifact,
             artifact_path,
@@ -1376,6 +1364,7 @@ impl DaemonState {
         reason = "diagnostics snapshot assembles service metadata, subsystem health, runtime/update metrics, and logs in one deterministic response"
     )]
     pub fn diagnostics_snapshot(&self) -> Result<DiagnosticsSnapshot, DaemonError> {
+        let decision_ms = self.lock()?.decision_ms();
         let (
             role,
             generation,
@@ -1413,13 +1402,13 @@ impl DaemonState {
             .telemetry
             .lock()
             .map_err(|_| DaemonError::Operation(String::from("telemetry lock poisoned")))?
-            .status(virtual_ms);
+            .status(decision_ms);
         let (support_summary, support_inbox_id) = {
             let support = self
                 .support
                 .lock()
                 .map_err(|_| DaemonError::Operation(String::from("support lock poisoned")))?;
-            (support.summary(virtual_ms), support.inbox_id().to_string())
+            (support.summary(decision_ms), support.inbox_id().to_string())
         };
         let telemetry_ingest = self
             .telemetry_ingest
@@ -1436,7 +1425,7 @@ impl DaemonState {
                 mesh.diagnostics_detail(),
                 mesh.counters(),
                 u64::try_from(mesh.registry().interfaces().len()).unwrap_or(u64::MAX),
-                mesh.paths_at(virtual_ms)
+                mesh.paths_at(decision_ms)
                     .into_iter()
                     .map(|path| net_api::MeshPathInfo {
                         destination: path.destination,
@@ -1989,7 +1978,7 @@ impl DaemonState {
                 "support bundle digest does not match the reviewed preview",
             )));
         }
-        let virtual_ms = self.lock()?.virtual_ms;
+        let virtual_ms = self.lock()?.decision_ms();
         let approved = draft.approve(reviewer, virtual_ms)?;
         let digest_prefix: String = approved.digest_hex().chars().take(12).collect();
         let output_dir = state_dir
@@ -2018,6 +2007,16 @@ impl DaemonState {
         destination: net_mesh::EndpointId,
         content: Vec<u8>,
     ) -> Result<String, DaemonError> {
+        if self
+            .contacts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_blocked(&destination.to_string())
+        {
+            return Err(DaemonError::PolicyRefused(String::from(
+                "this identity is blocked",
+            )));
+        }
         let mut resources = self
             .resources
             .lock()
@@ -2290,6 +2289,7 @@ impl DaemonState {
                 "delegation id must be 1-128 printable bytes",
             )));
         }
+        workflows::validate_delegation_record(&record)?;
         let mut inner = self.lock()?;
         if inner.delegations.iter().any(|entry| entry.id == record.id) {
             return Ok(false);
@@ -2636,8 +2636,8 @@ impl DaemonState {
                     "node signing identity is unavailable for support sharing",
                 ))
             })?;
-        let effective_now = if now_ms == 0 {
-            self.lock()?.virtual_ms
+        let effective_now = if now_ms == 0 || self.clock_is_live() {
+            self.lock()?.decision_ms()
         } else {
             now_ms
         };
@@ -2729,8 +2729,8 @@ impl DaemonState {
                 "support inbox admission requires a submission message",
             )));
         };
-        let effective_now = if now_ms == 0 {
-            self.lock()?.virtual_ms
+        let effective_now = if now_ms == 0 || self.clock_is_live() {
+            self.lock()?.decision_ms()
         } else {
             now_ms
         };
@@ -2881,6 +2881,7 @@ impl DaemonState {
     /// Returns state lock or fast-path shutdown errors.
     pub fn shutdown_all(&self) -> Result<Vec<String>, DaemonError> {
         let mut steps = Vec::new();
+        self.stop_workflows();
         let stopped_fast_paths = self.stop_all_fast_path_sessions()?;
         steps.push(format!("fast_path_sessions={stopped_fast_paths}"));
         self.stop_transport_worker()?;
@@ -3417,9 +3418,33 @@ impl DaemonState {
 
     /// Locks inner state or maps poisoning to a daemon error.
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, DaemonInner>, DaemonError> {
-        self.inner
+        let mut inner = self
+            .inner
             .lock()
-            .map_err(|_| DaemonError::Operation(String::from("daemon state lock poisoned")))
+            .map_err(|_| DaemonError::Operation(String::from("daemon state lock poisoned")))?;
+        if let Some((anchor, base)) = inner.live_clock {
+            let elapsed = net_access::channel::monotonic_now().saturating_duration_since(anchor);
+            let now = base.saturating_add(u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX));
+            inner.clock_ms = now.max(inner.clock_ms);
+            self.clock.store(inner.clock_ms, Ordering::Relaxed);
+        }
+        Ok(inner)
+    }
+
+    /// Lets the daemon clock advance from its current value. Caller-supplied
+    /// timestamps are ignored from then on.
+    ///
+    /// # Errors
+    ///
+    /// Returns lock errors.
+    pub fn enable_live_clock(&self) -> Result<(), DaemonError> {
+        let mut inner = self.lock()?;
+        inner.live_clock = Some((net_access::channel::monotonic_now(), inner.clock_ms));
+        Ok(())
+    }
+
+    fn clock_is_live(&self) -> bool {
+        self.lock().is_ok_and(|inner| inner.live_clock.is_some())
     }
 
     /// Evaluates a desired TOML patch against generation, role, and policy.
@@ -3434,12 +3459,11 @@ impl DaemonState {
                 actual: inner.generation,
             });
         }
-        let patch = ConfigPatch::from_toml(desired_toml)?;
-        let mut desired = inner.config.clone();
-        let _touched = patch.apply_to(&mut desired)?;
+        let desired = workflows::desired_document(&inner.config, desired_toml)?;
         desired.validate()?;
         inner.profile.check_document(&desired)?;
         let evaluation = inner.policy.enforce(inner.role, &desired)?;
+        workflows::check_transition(&inner.config, &desired)?;
         let current_effective = ConfigResolver::new(inner.config.clone())?.resolve()?;
         let desired_effective = ConfigResolver::new(desired.clone())?.resolve()?;
         let plan = ConfigPlanner::plan(
@@ -3740,7 +3764,7 @@ impl DaemonState {
             config: Some(desired.clone()),
         };
         inner.journal.write(&journal_entry)?;
-        if let Err(error) = inner.host.apply_network_state(&intent) {
+        if let Err(error) = self.apply_host_intent(&mut inner, &intent) {
             let rollback = previous_journal.as_ref().map_or_else(
                 || inner.journal.clear(),
                 |previous| inner.journal.write(previous),
@@ -3929,7 +3953,7 @@ impl DaemonState {
             restore_radio(self);
             return Err(error);
         }
-        if let Err(error) = inner.host.apply_network_state(&intent) {
+        if let Err(error) = self.apply_host_intent(&mut inner, &intent) {
             let rollback = previous_journal.as_ref().map_or_else(
                 || inner.journal.clear(),
                 |previous| inner.journal.write(previous),
@@ -4044,6 +4068,7 @@ impl ApiStateSource for DaemonState {
                 "document_id is required and must be <= 256 bytes",
             )));
         }
+        self.sync_legacy_pull(folder_id, action, doc_id);
         let signing_key = self
             .mesh_link_identity
             .lock()
@@ -4095,6 +4120,11 @@ impl ApiStateSource for DaemonState {
                     let delta = decode_hex_bytes(delta_hex.trim()).map_err(|()| {
                         DaemonError::Operation(String::from("invalid sync delta hex"))
                     })?;
+                    if net_sync::DeltaMessage::decode(&delta)?.document_id != doc_id {
+                        return Err(DaemonError::Operation(String::from(
+                            "sync delta belongs to another document",
+                        )));
+                    }
                     services.sync_apply_delta(&delta)?;
                     let current_text = services.sync_document_text(doc_id)?;
                     Ok((true, String::new(), current_text))
@@ -4104,6 +4134,7 @@ impl ApiStateSource for DaemonState {
                 ))),
             })
             .map_err(ApiError::from)?;
+        self.sync_legacy_push(folder_id, action, doc_id, &text_out);
         Ok(net_api::SyncFolderExchangeResponse {
             changed,
             document_id: doc_id.to_string(),
@@ -4149,7 +4180,11 @@ impl ApiStateSource for DaemonState {
                     )))
                 })?;
                 resources.local_payload(id).map(<[u8]>::to_vec)
-            };
+            }
+            .or_else(|| {
+                let dir = self.state_dir.as_deref()?;
+                self.extras.lock().ok()?.read_resource(dir, id)
+            });
             let Some(content) = resource_content else {
                 return Err(ApiError::from(DaemonError::Operation(String::from(
                     "share link or completed resource transfer not found",
@@ -4321,7 +4356,7 @@ impl ApiStateSource for DaemonState {
                 reason,
             },
         };
-        let (share_links, sync_folders, sync_conflicts, attachments) = {
+        let (share_links, sync_folders, sync_conflicts, attachments, workflows_json) = {
             let guard = self.extras.lock().map_err(|_| {
                 ApiError::from(DaemonError::Operation(String::from(
                     "workspace extras lock poisoned",
@@ -4370,7 +4405,14 @@ impl ApiStateSource for DaemonState {
                 .iter()
                 .map(workspace_attachment_info)
                 .collect();
-            (share_links, sync_folders, sync_conflicts, attachments)
+            let workflows_json = guard.workflows_json().to_string();
+            (
+                share_links,
+                sync_folders,
+                sync_conflicts,
+                attachments,
+                workflows_json,
+            )
         };
         let installed_plugins = if self.lock().map_err(ApiError::from)?.config.plugins.enabled {
             self.with_services(|services| services.installed_plugin_health())
@@ -4399,6 +4441,7 @@ impl ApiStateSource for DaemonState {
             sync_conflicts,
             installed_plugins,
             attachments,
+            workflows_json,
         })
     }
 
@@ -4415,6 +4458,10 @@ impl ApiStateSource for DaemonState {
             "upsert" => self
                 .upsert_contact(peer, petname, claimed_name, endpoint, now_ms)
                 .map_err(ApiError::from)?,
+            "rebind" => self
+                .upsert_contact_checked(peer, petname, claimed_name, endpoint, true, now_ms)
+                .map_err(ApiError::from)
+                .map(|_| true)?,
             "verify" => {
                 self.set_contact_verified(peer, true)
                     .map_err(ApiError::from)?;
@@ -4589,6 +4636,8 @@ impl ApiStateSource for DaemonState {
         expires_at_ms: u64,
         resolution: &str,
     ) -> Result<net_api::MutateWorkspaceExtrasResponse, ApiError> {
+        self.sync_legacy_resolve(action, id, resolution)
+            .map_err(ApiError::from)?;
         let mut guard = self.extras.lock().map_err(|_| {
             ApiError::from(DaemonError::Operation(String::from(
                 "workspace extras lock poisoned",
@@ -4624,7 +4673,7 @@ impl ApiStateSource for DaemonState {
                         "attachment content is invalid",
                     )))
                 })?;
-                if u64::try_from(bytes.len()).ok() != Some(expires_at_ms)
+                if (expires_at_ms != 0 && u64::try_from(bytes.len()).ok() != Some(expires_at_ms))
                     || bytes.len() > crate::workspace::MAX_ATTACHMENT_BYTES
                 {
                     return Err(ApiError::from(DaemonError::Operation(String::from(
@@ -4639,22 +4688,34 @@ impl ApiStateSource for DaemonState {
                     .get("message_id")
                     .and_then(serde_json::Value::as_str)
                     .unwrap_or("");
-                let attachment_id = guard
-                    .create_attachment(
-                        target,
-                        kind,
-                        label,
-                        name,
-                        expires_at_ms,
-                        message_id,
-                        share_link,
-                        now_ms,
+                if kind.trim() == "received" {
+                    return Err(ApiError::from(DaemonError::PolicyRefused(String::from(
+                        "received attachments are created only by the daemon",
+                    ))));
+                }
+                if kind.trim() != "outbound" {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "attachment direction must be outbound",
+                    ))));
+                }
+                let _attachment_id = guard
+                    .store_file(
+                        dir,
+                        &crate::workspace::NewFile {
+                            conversation: target,
+                            received: false,
+                            name: label,
+                            mime: name,
+                            purpose: "attachment",
+                            peer: "",
+                            transfer: "",
+                            share_link,
+                            message_id,
+                            now: now_ms,
+                        },
+                        &bytes,
                     )
                     .map_err(ApiError::from)?;
-                if let Err(error) = write_attachment_blob(dir, &attachment_id, &bytes) {
-                    let _ignored = guard.delete_attachment(&attachment_id);
-                    return Err(ApiError::from(error));
-                }
                 true
             }
             "attachment_read" => {
@@ -4672,11 +4733,19 @@ impl ApiStateSource for DaemonState {
                         "attachment not found",
                     ))));
                 }
-                let bytes = read_attachment_blob(dir, id).map_err(ApiError::from)?;
+                let bytes = guard.read_file(dir, id).map_err(ApiError::from)?;
                 content_hex = encode_hex_bytes(&bytes);
                 false
             }
             "attachment_mark_sent" => {
+                if guard
+                    .file(id)
+                    .is_some_and(|entry| entry.direction == "received")
+                {
+                    return Err(ApiError::from(DaemonError::PolicyRefused(String::from(
+                        "received attachments cannot be relinked",
+                    ))));
+                }
                 guard
                     .mark_attachment_sent(id, resolution, conflict_policy)
                     .map_err(ApiError::from)?;
@@ -4685,7 +4754,7 @@ impl ApiStateSource for DaemonState {
             "attachment_delete" => {
                 let deleted = guard.delete_attachment(id);
                 if deleted && let Some(dir) = &self.state_dir {
-                    remove_attachment_blob(dir, id).map_err(ApiError::from)?;
+                    guard.collect_file(dir, id).map_err(ApiError::from)?;
                 }
                 deleted
             }
@@ -4693,7 +4762,9 @@ impl ApiStateSource for DaemonState {
                 let removed = guard.delete_attachments_in_scope(kind);
                 if let Some(dir) = &self.state_dir {
                     for attachment_id in &removed {
-                        remove_attachment_blob(dir, attachment_id).map_err(ApiError::from)?;
+                        guard
+                            .collect_file(dir, attachment_id)
+                            .map_err(ApiError::from)?;
                     }
                 }
                 !removed.is_empty()
@@ -4709,11 +4780,57 @@ impl ApiStateSource for DaemonState {
                     if guard.delete_attachment(attachment_id) {
                         any = true;
                         if let Some(dir) = &self.state_dir {
-                            remove_attachment_blob(dir, attachment_id).map_err(ApiError::from)?;
+                            guard
+                                .collect_file(dir, attachment_id)
+                                .map_err(ApiError::from)?;
                         }
                     }
                 }
                 any
+            }
+            "message_delete" => {
+                let request: serde_json::Value =
+                    serde_json::from_str(resolution).map_err(|_| {
+                        ApiError::from(DaemonError::Operation(String::from(
+                            "message deletion request is invalid",
+                        )))
+                    })?;
+                let message_ids: Vec<String> = request
+                    .get("message_ids")
+                    .cloned()
+                    .map(serde_json::from_value)
+                    .transpose()
+                    .map_err(|_| {
+                        ApiError::from(DaemonError::Operation(String::from(
+                            "message identifier list is invalid",
+                        )))
+                    })?
+                    .ok_or_else(|| {
+                        ApiError::from(DaemonError::Operation(String::from(
+                            "message identifier list is required",
+                        )))
+                    })?;
+                if message_ids.is_empty() || message_ids.len() > 4096 {
+                    return Err(ApiError::from(DaemonError::Operation(String::from(
+                        "message identifier list is outside limits",
+                    ))));
+                }
+                let remove_attachments = request
+                    .get("remove_attachments")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(true);
+                let removed = guard.delete_message_attachments(&message_ids, remove_attachments);
+                if let Some(dir) = &self.state_dir {
+                    for attachment_id in &removed {
+                        guard
+                            .collect_file(dir, attachment_id)
+                            .map_err(ApiError::from)?;
+                    }
+                }
+                let deleted = self
+                    .with_services(|services| services.delete_messages(&message_ids))
+                    .map_err(ApiError::from)?;
+                deleted > 0 || !removed.is_empty()
             }
             "conversation_delete" => {
                 let message_ids: Vec<String> = serde_json::from_str(resolution).map_err(|_| {
@@ -4724,13 +4841,20 @@ impl ApiStateSource for DaemonState {
                 let removed = guard.delete_conversation_attachments(target);
                 if let Some(dir) = &self.state_dir {
                     for attachment_id in &removed {
-                        remove_attachment_blob(dir, attachment_id).map_err(ApiError::from)?;
+                        guard
+                            .collect_file(dir, attachment_id)
+                            .map_err(ApiError::from)?;
                     }
                 }
                 let deleted = self
                     .with_services(|services| services.delete_messages(&message_ids))
                     .map_err(ApiError::from)?;
                 deleted > 0 || !removed.is_empty()
+            }
+            "workflow_save" => {
+                return Err(ApiError::InvalidRequest(String::from(
+                    "workflow_save is retired; use WorkflowCall operations",
+                )));
             }
             "sync_add" => {
                 let _created = guard
@@ -4807,6 +4931,7 @@ impl ApiStateSource for DaemonState {
             .iter()
             .map(workspace_attachment_info)
             .collect();
+        let workflows_json = guard.workflows_json().to_string();
         Ok(net_api::MutateWorkspaceExtrasResponse {
             changed,
             share_links,
@@ -4814,6 +4939,7 @@ impl ApiStateSource for DaemonState {
             sync_conflicts,
             attachments,
             content_hex,
+            workflows_json,
         })
     }
 
@@ -4823,7 +4949,7 @@ impl ApiStateSource for DaemonState {
         reason: &str,
         now_ms: u64,
     ) -> Result<net_api::SetConnectivityPausedResponse, ApiError> {
-        let effective_now_ms = if now_ms == 0 {
+        let effective_now_ms = if now_ms == 0 || self.clock_is_live() {
             daemon_current_time_ms(self)?
         } else {
             now_ms
@@ -5007,17 +5133,18 @@ impl ApiStateSource for DaemonState {
         }
         let prepared = Self::evaluate_locked(&inner, expected_generation, desired_toml)
             .map_err(ApiError::from)?;
-        if prepared.document.radio != inner.config.radio {
+        let deferring = workflows::deferring();
+        if !deferring && prepared.document.radio != inner.config.radio {
             return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
                 "radio configuration changes require a netd restart",
             ))));
         }
-        if prepared.document.messaging != inner.config.messaging {
+        if !deferring && prepared.document.messaging != inner.config.messaging {
             return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
                 "messaging transport changes require a netd restart",
             ))));
         }
-        if prepared.document.telemetry != inner.config.telemetry {
+        if !deferring && prepared.document.telemetry != inner.config.telemetry {
             return Err(ApiError::from(DaemonError::InvalidConfig(String::from(
                 "telemetry ingest/export changes require a netd restart",
             ))));
@@ -5092,7 +5219,7 @@ impl ApiStateSource for DaemonState {
             }
             return Err(ApiError::from(error));
         }
-        if let Err(error) = inner.host.apply_network_state(&prepared.intent) {
+        if let Err(error) = self.apply_host_intent(&mut inner, &prepared.intent) {
             let rollback = previous_journal.as_ref().map_or_else(
                 || inner.journal.clear(),
                 |previous| inner.journal.write(previous),
@@ -5205,75 +5332,9 @@ impl ApiStateSource for DaemonState {
         workload_id: &str,
         action: &str,
     ) -> Result<OperationHandle, ApiError> {
-        let mut inner = self.lock().map_err(ApiError::from)?;
-        ensure_workload_allowed(inner.role, workload_id).map_err(ApiError::from)?;
-        if action == "start" && inner.supervisor.is_emergency_stopped() {
-            return Err(ApiError::from(DaemonError::Supervisor(String::from(
-                "emergency stop is latched",
-            ))));
-        }
-        let now_ms = inner.clock_ms.max(inner.virtual_ms);
-        let state =
-            match Self::apply_workload_action(&mut inner.supervisor, workload_id, action, now_ms) {
-                Ok(state) => {
-                    let health = if matches!(state, WorkloadState::Running) {
-                        net_supervisor::HealthStatus::Healthy
-                    } else {
-                        net_supervisor::HealthStatus::Unhealthy(format!("workload {action}"))
-                    };
-                    let _health = inner.supervisor.record_health(workload_id, health);
-                    let _resources = inner.supervisor.record_resources(
-                        workload_id,
-                        net_supervisor::ResourceSample {
-                            cpu_permille: 0,
-                            memory_bytes: 0,
-                            fuel_used: 0,
-                        },
-                        now_ms,
-                    );
-                    state
-                }
-                Err(error) => {
-                    let _failed = inner
-                        .supervisor
-                        .fail(workload_id, &error.to_string(), now_ms);
-                    return Err(ApiError::from(error));
-                }
-            };
-        inner.next_operation = inner.next_operation.saturating_add(1);
-        let operation_id = format!("workload-{}", inner.next_operation);
-        let operation = OperationHandle {
-            operation_id: operation_id.clone(),
-            kind: format!("{action}:{workload_id}"),
-            state: String::from("completed"),
-            progress_permille: 1_000,
-            terminal_cause: String::new(),
-        };
-        let _previous = inner.operations.insert(operation_id, operation.clone());
-        let message = format!(
-            "workload action id={workload_id} action={action} state={}",
-            state.name()
-        );
-        push_log(&mut inner, "info", &message);
-        let state_name = state.name().to_string();
-        push_event(&mut inner, EventClass::WorkloadTransition, |event| {
-            event.workload = Some(WorkloadTransitionEvent {
-                workload_id: workload_id.to_string(),
-                kind: String::from("workload"),
-                from_state: String::new(),
-                to_state: state_name.clone(),
-                cause: String::new(),
-            });
-        });
-        notify(
-            &mut inner,
-            &ObservabilityEvent::WorkloadAction {
-                workload_id: workload_id.to_string(),
-                action: action.to_string(),
-                state: state.name().to_string(),
-            },
-        );
-        Ok(operation)
+        self.gated_workload_action(workload_id, action)
+            .map(|(handle, _warnings)| handle)
+            .map_err(ApiError::from)
     }
 
     fn get_operation(&self, operation_id: &str) -> Result<Option<OperationHandle>, ApiError> {
@@ -5301,6 +5362,7 @@ impl ApiStateSource for DaemonState {
                 let _paused = self.pause_connectivity("emergency stop", now_ms);
             }
         }
+        self.suspend_workflows();
         let stopped_fast_paths = self.stop_all_fast_path_sessions().map_err(ApiError::from)?;
         self.stop_transport_worker().map_err(ApiError::from)?;
         self.stop_dns_stub();
@@ -5487,21 +5549,15 @@ impl ApiStateSource for DaemonState {
         private_export: bool,
         public_publish: bool,
         public_fields: &[String],
-        expires_at_ms: u64,
+        _expires_at_ms: u64,
         owner_step_up: bool,
-        authorization_expires_at_ms: u64,
+        _authorization_expires_at_ms: u64,
     ) -> Result<TelemetryConsentInfo, ApiError> {
-        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
-        let authorization = OwnerAuthorization {
-            scope: OWNER_TELEMETRY_SCOPE.to_string(),
-            step_up: owner_step_up,
-            expires_at_ms: authorization_expires_at_ms,
-        };
-        authorization.validate(now_ms).map_err(|_| {
-            ApiError::Unauthorized(String::from(
-                "telemetry owner authorization is expired or lacks step-up",
-            ))
-        })?;
+        if !owner_step_up {
+            return Err(ApiError::Unauthorized(String::from(
+                "telemetry owner authorization lacks step-up",
+            )));
+        }
         let mut fields = BTreeSet::new();
         for name in public_fields {
             let field = crate::telemetry::parse_field(name).ok_or_else(|| {
@@ -5517,16 +5573,8 @@ impl ApiStateSource for DaemonState {
         scope
             .validate()
             .map_err(|error| ApiError::InvalidRequest(error.to_string()))?;
-        if expires_at_ms <= now_ms {
-            return Err(ApiError::InvalidRequest(String::from(
-                "consent expires_at_ms must be after the current time",
-            )));
-        }
-        self.grant_telemetry_consent(scope, &authorization, now_ms, expires_at_ms)
-            .map_err(ApiError::from)?;
-        let status = self
-            .telemetry_consent_status(now_ms)
-            .map_err(ApiError::from)?;
+        // Only a verified step-up grants consent; the daemon sets its expiry.
+        let status = self.authz_redeem_consent(&scope)?;
         Ok(TelemetryConsentInfo {
             active: status.active,
             private_export: status.private_export,
@@ -5538,8 +5586,9 @@ impl ApiStateSource for DaemonState {
     }
 
     fn revoke_telemetry_consent(&self) -> Result<TelemetryConsentInfo, ApiError> {
-        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let now_ms = self.lock().map_err(ApiError::from)?.decision_ms();
         self.revoke_telemetry_consent().map_err(ApiError::from)?;
+        self.authz_forget_consent();
         let status = self
             .telemetry_consent_status(now_ms)
             .map_err(ApiError::from)?;
@@ -5556,10 +5605,11 @@ impl ApiStateSource for DaemonState {
     fn create_support_invite(
         &self,
         recipient_hex: &str,
-        verification_code: u32,
+        _verification_code: u32,
         ttl_seconds: u64,
     ) -> Result<SupportInboxActionResponse, ApiError> {
-        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let verification_code = self.authz_support_code().map_err(ApiError::from)?;
+        let now_ms = self.lock().map_err(ApiError::from)?.decision_ms();
         let recipient = parse_support_id_hex(recipient_hex).map_err(ApiError::from)?;
         let id_bytes = net_crypto::random_array::<16>().map_err(|_| {
             ApiError::from(DaemonError::Operation(String::from(
@@ -5593,7 +5643,7 @@ impl ApiStateSource for DaemonState {
         scopes: &[String],
         ttl_seconds: u64,
     ) -> Result<SupportInboxActionResponse, ApiError> {
-        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let now_ms = self.lock().map_err(ApiError::from)?.decision_ms();
         let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
         let mut granted = BTreeSet::new();
         for scope in scopes {
@@ -5622,11 +5672,12 @@ impl ApiStateSource for DaemonState {
         &self,
         reader_hex: &str,
     ) -> Result<SupportInboxActionResponse, ApiError> {
-        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let now_ms = self.lock().map_err(ApiError::from)?.decision_ms();
         let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
         let id = reader.to_string();
         self.support_revoke_reader(*reader.as_bytes())
             .map_err(ApiError::from)?;
+        self.authz_unbind_reader(reader_hex);
         self.support_action_response(id, now_ms)
             .map_err(ApiError::from)
     }
@@ -5635,7 +5686,7 @@ impl ApiStateSource for DaemonState {
         &self,
         reader_hex: &str,
     ) -> Result<ListSupportBundlesResponse, ApiError> {
-        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let now_ms = self.lock().map_err(ApiError::from)?.decision_ms();
         let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
         let support = self.support.lock().map_err(|_| {
             ApiError::from(DaemonError::Operation(String::from(
@@ -5668,7 +5719,7 @@ impl ApiStateSource for DaemonState {
         reader_hex: &str,
         bundle_id_hex: &str,
     ) -> Result<SupportAgentBundleInfo, ApiError> {
-        let now_ms = self.lock().map_err(ApiError::from)?.virtual_ms;
+        let now_ms = self.lock().map_err(ApiError::from)?.decision_ms();
         let reader = parse_support_id_hex(reader_hex).map_err(ApiError::from)?;
         let bundle_id = parse_support_id_hex(bundle_id_hex).map_err(ApiError::from)?;
         let mut support = self.support.lock().map_err(|_| {
@@ -5775,6 +5826,48 @@ impl ApiStateSource for DaemonState {
     ) -> Result<SupportSubmissionInfo, ApiError> {
         self.support_submit_transport_message(message, now_ms)
             .map_err(ApiError::from)
+    }
+
+    fn authorize_support_reader_as(
+        &self,
+        caller: &net_auth::VerifiedChain,
+        reader_hex: &str,
+        scopes: &[String],
+        ttl_seconds: u64,
+    ) -> Result<SupportInboxActionResponse, ApiError> {
+        self.authz_may_bind_reader(caller, reader_hex)?;
+        let response = self.authorize_support_reader(reader_hex, scopes, ttl_seconds)?;
+        self.authz_bind_reader(caller, reader_hex, ttl_seconds)?;
+        Ok(response)
+    }
+
+    fn read_support_bundle_as(
+        &self,
+        caller: &net_auth::VerifiedChain,
+        reader_hex: &str,
+        bundle_id_hex: &str,
+    ) -> Result<SupportAgentBundleInfo, ApiError> {
+        self.authz_require_reader(caller, reader_hex)?;
+        self.read_support_bundle_as_agent(reader_hex, bundle_id_hex)
+    }
+
+    fn workflow_call_as(
+        &self,
+        caller: &net_auth::VerifiedChain,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+    ) -> Result<net_api::WorkflowCallResponse, ApiError> {
+        self.authz_dispatch(caller, operation, args_json, payload)
+    }
+
+    fn workflow_call(
+        &self,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+    ) -> Result<net_api::WorkflowCallResponse, ApiError> {
+        self.workflow_dispatch(operation, args_json, payload)
     }
 
     fn start_resource_transfer(
@@ -6057,7 +6150,7 @@ impl ApiStateSource for DaemonState {
     ) -> Result<TransmitMessagesResponse, ApiError> {
         self.require_emergency_stop_cleared()
             .map_err(ApiError::from)?;
-        let now = if now_ms == 0 {
+        let now = if now_ms == 0 || self.clock_is_live() {
             let inner = self.lock().map_err(ApiError::from)?;
             inner.clock_ms.max(inner.virtual_ms)
         } else {
@@ -6074,7 +6167,7 @@ impl ApiStateSource for DaemonState {
     ) -> Result<IngestMessageFramesResponse, ApiError> {
         self.require_emergency_stop_cleared()
             .map_err(ApiError::from)?;
-        let now = if now_ms == 0 {
+        let now = if now_ms == 0 || self.clock_is_live() {
             let inner = self.lock().map_err(ApiError::from)?;
             inner.clock_ms.max(inner.virtual_ms)
         } else {
@@ -6860,4 +6953,27 @@ fn parse_support_id_hex(text: &str) -> Result<net_support::SupportId, DaemonErro
         index = index.saturating_add(1);
     }
     Ok(net_support::SupportId::from_bytes(out))
+}
+
+/// Runs a foreground daemon's local server, termination handling, and
+/// graceful shutdown coordination.
+///
+/// # Errors
+///
+/// Returns local server failures and any failed shutdown steps.
+pub fn serve_foreground(
+    daemon: &crate::daemon::Daemon,
+    server: crate::local::LocalServer<DaemonState>,
+    managed_by: Option<&str>,
+) -> Result<(), DaemonError> {
+    workflows::lifecycle::process::serve(daemon, server, managed_by)
+}
+
+/// Runs `netd service ...` using the per-user service manager.
+///
+/// # Errors
+///
+/// Returns usage, service manager, and startup errors.
+pub fn run_service_cli(args: &[String]) -> Result<String, DaemonError> {
+    workflows::lifecycle::user_service::run_cli(args)
 }

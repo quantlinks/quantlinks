@@ -1133,6 +1133,31 @@ fn telemetry_consent_api_grant_revoke_uses_owner_scope_and_persists() {
     });
     assert!(matches!(grant, Err(ApiError::Unauthorized(_))));
 
+    // A boolean flag alone is not a step-up. Enroll a passphrase and verify it
+    // before redeeming the legacy compatibility RPC.
+    let passphrase = "correct horse battery staple";
+    daemon
+        .state()
+        .workflow(
+            "telemetry.enroll",
+            serde_json::json!({ "passphrase": passphrase }),
+            &[],
+        )
+        .unwrap();
+    daemon
+        .state()
+        .workflow(
+            "telemetry.step_up",
+            serde_json::json!({
+                "passphrase": passphrase,
+                "private_export": true,
+                "public_publish": true,
+                "public_fields": ["protocol_version"],
+                "duration_secs": 3600,
+            }),
+            &[],
+        )
+        .unwrap();
     let grant = api
         .grant_telemetry_consent(GrantTelemetryConsentRequest {
             session_chain: daemon.credentials().admin_chain.clone(),

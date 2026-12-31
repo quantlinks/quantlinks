@@ -13,9 +13,8 @@ use alloc::vec::Vec;
 use core::mem::{size_of, size_of_val};
 use core::ptr;
 
-use windows_sys::Win32::Foundation::{FreeLibrary, HANDLE, HMODULE, WAIT_FAILED, WAIT_OBJECT_0};
+use windows_sys::Win32::Foundation::{FreeLibrary, HANDLE, HMODULE};
 use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
-use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 use windows_sys::core::GUID;
 
 use crate::error::VpnError;
@@ -255,9 +254,11 @@ pub(super) struct WintunSession {
     adapter: HANDLE,
     /// Packet-ring session handle.
     session: HANDLE,
-    /// Read-wait event handle owned by Wintun.
-    read_event: HANDLE,
 }
+
+// SAFETY: Wintun handles are not tied to the creating thread, and every use
+// of the session goes through `&mut self` or consumes it.
+unsafe impl Send for WintunSession {}
 
 impl WintunSession {
     /// Opens/creates a Wintun adapter and starts its ring session.
@@ -306,7 +307,6 @@ impl WintunSession {
                 api,
                 adapter,
                 session,
-                read_event,
             }),
         })
     }
@@ -325,40 +325,35 @@ impl WintunSession {
         }
     }
 
-    /// Reads one IP packet from the Wintun ring.
+    /// Reads one IP packet from the Wintun ring, or returns zero when empty.
     fn read_packet(&mut self, buffer: &mut [u8]) -> Result<usize, VpnError> {
         if self.session.is_null() {
             return Err(VpnError::PlatformUnavailable("Wintun session closed"));
         }
-        loop {
-            let mut packet_size = 0_u32;
-            // SAFETY: `session` is live and `packet_size` is a valid out-pointer.
-            let packet = unsafe { (self.api.receive_packet)(self.session, &raw mut packet_size) };
-            if !packet.is_null() {
-                let length = usize::try_from(packet_size)
-                    .map_err(|_| VpnError::PlatformUnavailable("Wintun packet length overflow"))?;
-                if length > buffer.len() {
-                    // SAFETY: `packet` was returned by Wintun and is released once.
-                    unsafe { (self.api.release_receive_packet)(self.session, packet) };
-                    return Err(VpnError::FrameTooLarge);
-                }
-                // SAFETY: Wintun guarantees `packet` points to `length` readable
-                // bytes in the ring until released, and `buffer` is writable.
-                unsafe { ptr::copy_nonoverlapping(packet, buffer.as_mut_ptr(), length) };
-                // SAFETY: `packet` was returned by Wintun and is released once.
-                unsafe { (self.api.release_receive_packet)(self.session, packet) };
-                return Ok(length);
-            }
-            // SAFETY: `read_event` is a live event handle owned by the session.
-            let wait = unsafe { WaitForSingleObject(self.read_event, INFINITE) };
-            if wait == WAIT_OBJECT_0 {
-                continue;
-            }
-            if wait == WAIT_FAILED {
-                return Err(VpnError::PlatformUnavailable("Wintun read wait failed"));
-            }
-            return Err(VpnError::PlatformUnavailable("Wintun read wait aborted"));
+        let mut packet_size = 0_u32;
+        // SAFETY: `session` is live and `packet_size` is a valid out-pointer.
+        let packet = unsafe { (self.api.receive_packet)(self.session, &raw mut packet_size) };
+        if packet.is_null() {
+            // ERROR_NO_MORE_ITEMS means the ring is empty.
+            return if std::io::Error::last_os_error().raw_os_error() == Some(259) {
+                Ok(0)
+            } else {
+                Err(VpnError::PlatformUnavailable("Wintun read failed"))
+            };
         }
+        let length = usize::try_from(packet_size)
+            .map_err(|_| VpnError::PlatformUnavailable("Wintun packet length overflow"))?;
+        if length > buffer.len() {
+            // SAFETY: `packet` was returned by Wintun and is released once.
+            unsafe { (self.api.release_receive_packet)(self.session, packet) };
+            return Err(VpnError::FrameTooLarge);
+        }
+        // SAFETY: Wintun guarantees `packet` points to `length` readable
+        // bytes in the ring until released, and `buffer` is writable.
+        unsafe { ptr::copy_nonoverlapping(packet, buffer.as_mut_ptr(), length) };
+        // SAFETY: `packet` was returned by Wintun and is released once.
+        unsafe { (self.api.release_receive_packet)(self.session, packet) };
+        Ok(length)
     }
 
     /// Writes one IP packet into the Wintun send ring.

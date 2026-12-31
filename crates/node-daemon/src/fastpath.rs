@@ -149,6 +149,7 @@ impl FastPathTunPump {
 pub struct FastPathRuntime {
     sessions: BTreeMap<String, SessionState>,
     exchanges: BTreeMap<[u8; 16], RendezvousExchange>,
+    suspended: bool,
 }
 
 impl fmt::Debug for FastPathRuntime {
@@ -173,7 +174,25 @@ impl FastPathRuntime {
         Self {
             sessions: BTreeMap::new(),
             exchanges: BTreeMap::new(),
+            suspended: false,
         }
+    }
+
+    /// Refuses new sessions while the tunnel workload is stopped.
+    pub(crate) fn set_suspended(&mut self, suspended: bool) {
+        self.suspended = suspended;
+        if suspended {
+            let _cleared = self.clear_all();
+        }
+    }
+
+    fn require_running(&self) -> Result<(), DaemonError> {
+        if self.suspended {
+            return Err(crate::workloads::gating::stopped_error(
+                crate::workloads::WORKLOAD_TUN_VPN,
+            ));
+        }
+        Ok(())
     }
 
     /// Registers an authenticated session and selects its direct or relayed
@@ -185,6 +204,7 @@ impl FastPathRuntime {
         direct_confirmed: bool,
         relay_available: bool,
     ) -> Result<String, DaemonError> {
+        self.require_running()?;
         if self.sessions.len() >= MAX_FASTPATH_SESSIONS {
             return Err(DaemonError::Operation(String::from(
                 "fast-path session limit reached",
@@ -225,6 +245,7 @@ impl FastPathRuntime {
         local_candidates: Vec<SocketAddr>,
         relay: Option<SocketAddr>,
     ) -> Result<net_fastpath::RendezvousMessage, DaemonError> {
+        self.require_running()?;
         let now_ms = now_ms();
         self.prune_expired_exchanges(now_ms);
         if self.exchanges.len() >= MAX_FASTPATH_SESSIONS {

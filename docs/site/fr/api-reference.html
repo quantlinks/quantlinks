@@ -162,7 +162,7 @@
 <tr><td><code>AuthorizeSupportReader</code></td><td><code>session:config</code></td><td><code>AuthorizeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Authorize or replace an expiring scoped support-inbox reader capability.</td></tr>
 <tr><td><code>RevokeSupportReader</code></td><td><code>session:config</code></td><td><code>RevokeSupportReaderRequest</code></td><td><code>SupportInboxActionResponse</code></td><td>Revoke one support-inbox reader capability immediately.</td></tr>
 <tr><td><code>ListSupportBundles</code></td><td><code>session:read</code></td><td><code>ListSupportBundlesRequest</code></td><td><code>ListSupportBundlesResponse</code></td><td>List support-inbox bundle metadata visible to one authorized reader.</td></tr>
-<tr><td><code>ReadSupportBundleAsAgent</code></td><td><code>session:read</code></td><td><code>ReadSupportBundleAsAgentRequest</code></td><td><code>SupportAgentBundleInfo</code></td><td>Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled.</td></tr>
+<tr><td><code>ReadSupportBundleAsAgent</code></td><td><code>support:consume</code></td><td><code>ReadSupportBundleAsAgentRequest</code></td><td><code>SupportAgentBundleInfo</code></td><td>Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled.</td></tr>
 <tr><td><code>ListDelegations</code></td><td><code>session:read</code></td><td><code>ListDelegationsRequest</code></td><td><code>ListDelegationsResponse</code></td><td>List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens).</td></tr>
 <tr><td><code>RevokeDelegation</code></td><td><code>session:config</code></td><td><code>RevokeDelegationRequest</code></td><td><code>RevokeDelegationResponse</code></td><td>Revoke one pending delegation by idempotency key; future use is rejected immediately.</td></tr>
 <tr><td><code>LeakTest</code></td><td><code>session:read</code></td><td><code>LeakTestRequest</code></td><td><code>LeakTestResponse</code></td><td>Run resolver/route/kill-switch leak checks and return per-check results.</td></tr>
@@ -177,6 +177,7 @@
 <tr><td><code>StartResourceTransfer</code></td><td><code>session:config</code></td><td><code>StartResourceTransferRequest</code></td><td><code>StartResourceTransferResponse</code></td><td>Start an outbound constrained resumable resource transfer to a mesh endpoint.</td></tr>
 <tr><td><code>BeginFastPathRendezvous</code></td><td><code>session:config</code></td><td><code>BeginFastPathRendezvousRequest</code></td><td><code>FastPathRendezvousInfo</code></td><td>Begin a direct-versus-relay fast-path rendezvous exchange and return the encoded offer message.</td></tr>
 <tr><td><code>ApplyFastPathRendezvous</code></td><td><code>session:config</code></td><td><code>ApplyFastPathRendezvousRequest</code></td><td><code>FastPathRendezvousInfo</code></td><td>Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path.</td></tr>
+<tr><td><code>WorkflowCall</code></td><td><code>session:read / session:config</code></td><td><code>WorkflowCallRequest</code></td><td><code>WorkflowCallResponse</code></td><td>Invoke a named daemon workflow operation with JSON arguments and an optional binary payload (<code>session:read</code> for read-only operations, <code>session:config</code> and an idempotency key otherwise).</td></tr>
 </tbody></table></div>
 <h2 id="control-actions">Control actions</h2>
 <div class="table-wrap" role="region" aria-label="Tableau défilant" tabindex="0"><table><thead><tr><th scope="col">Action</th><th scope="col">Surface</th><th scope="col">Mutating</th><th scope="col">Confirm</th><th scope="col">Idempotency</th><th scope="col">Audit</th><th scope="col">Scope</th></tr></thead><tbody>
@@ -213,7 +214,7 @@
 <tr><td><code>AuthorizeSupportReader</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>RevokeSupportReader</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>ListSupportBundles</code></td><td><code>support</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
-<tr><td><code>ReadSupportBundleAsAgent</code></td><td><code>support</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
+<tr><td><code>ReadSupportBundleAsAgent</code></td><td><code>support</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>support:consume</code></td></tr>
 <tr><td><code>ListDelegations</code></td><td><code>security</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
 <tr><td><code>RevokeDelegation</code></td><td><code>security</code></td><td>true</td><td>true</td><td>true</td><td>true</td><td><code>session:config</code></td></tr>
 <tr><td><code>LeakTest</code></td><td><code>diagnostics</code></td><td>false</td><td>false</td><td>false</td><td>false</td><td><code>session:read</code></td></tr>
@@ -228,12 +229,14 @@
 <tr><td><code>StartResourceTransfer</code></td><td><code>diagnostics</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
 <tr><td><code>BeginFastPathRendezvous</code></td><td><code>diagnostics</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
 <tr><td><code>ApplyFastPathRendezvous</code></td><td><code>diagnostics</code></td><td>true</td><td>false</td><td>false</td><td>false</td><td><code>session:config</code></td></tr>
+<tr><td><code>WorkflowCall</code></td><td><code>workspace</code></td><td>true</td><td>false</td><td>true</td><td>false</td><td><code>session:read / session:config</code></td></tr>
 </tbody></table></div>
 <h2 id="limits-and-mutation-safety">Limits and mutation safety</h2>
 <ul>
 <li><code>LogTail.max_lines</code> is clamped to <code>1000</code> response lines.</li>
 <li>Signed update manifests are limited to 1048576 bytes; inline artifacts to 67108864 bytes; artifact paths to 4096 bytes; allowlisted source URLs to 2048 bytes.</li>
 <li><code>ApplyConfig</code> requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.</li>
+<li><code>WorkflowCall.operation</code> is 1 to 96 bytes of <code>[a-z0-9_.-]</code>; <code>args_json</code> is limited to 1048576 bytes and <code>payload</code> to 16777216 bytes. Operations whose final dot-separated segment is <code>list</code>, <code>get</code>, <code>status</code>, <code>snapshot</code>, <code>read</code>, <code>poll</code>, or <code>preview</code> are read-only and bypass the idempotency cache.</li>
 <li><code>Subscribe</code> events carry monotonically increasing <code>sequence</code> values; clients resubscribe from the last seen sequence.</li>
 <li>Raw bearer tokens, session chains, keys, and plaintext payloads are never returned by status, explain, diagnostics, or support-bundle preview RPCs.</li>
 </ul>
@@ -353,7 +356,7 @@
 <h3 id="getworkspacerequest"><code>GetWorkspaceRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>.</p>
 <h3 id="getworkspaceresponse"><code>GetWorkspaceResponse</code></h3>
-<p>Fields: <code>contacts</code>: <code>repeated WorkspaceContact</code>, <code>profiles</code>: <code>repeated WorkspaceProfile</code>, <code>connectivity</code>: <code>ConnectivityStatus</code>, <code>share_links</code>: <code>repeated WorkspaceShareLink</code>, <code>sync_folders</code>: <code>repeated WorkspaceSyncFolder</code>, <code>sync_conflicts</code>: <code>repeated WorkspaceSyncConflict</code>, <code>installed_plugins</code>: <code>repeated WorkspaceInstalledPlugin</code>, <code>attachments</code>: <code>repeated WorkspaceAttachment</code>.</p>
+<p>Fields: <code>contacts</code>: <code>repeated WorkspaceContact</code>, <code>profiles</code>: <code>repeated WorkspaceProfile</code>, <code>connectivity</code>: <code>ConnectivityStatus</code>, <code>share_links</code>: <code>repeated WorkspaceShareLink</code>, <code>sync_folders</code>: <code>repeated WorkspaceSyncFolder</code>, <code>sync_conflicts</code>: <code>repeated WorkspaceSyncConflict</code>, <code>installed_plugins</code>: <code>repeated WorkspaceInstalledPlugin</code>, <code>attachments</code>: <code>repeated WorkspaceAttachment</code>, <code>workflows_json</code>: <code>string</code>.</p>
 <h3 id="granttelemetryconsentrequest"><code>GrantTelemetryConsentRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>private_export</code>: <code>bool</code>, <code>public_publish</code>: <code>bool</code>, <code>public_fields</code>: <code>repeated string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>owner_step_up</code>: <code>bool</code>, <code>authorization_expires_at_ms</code>: <code>uint64</code>.</p>
 <h3 id="ingestmessageframesrequest"><code>IngestMessageFramesRequest</code></h3>
@@ -413,7 +416,7 @@
 <h3 id="mutateworkspaceextrasrequest"><code>MutateWorkspaceExtrasRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>action</code>: <code>string</code>, <code>id</code>: <code>string</code>, <code>kind</code>: <code>string</code>, <code>target</code>: <code>string</code>, <code>label</code>: <code>string</code>, <code>name</code>: <code>string</code>, <code>conflict_policy</code>: <code>string</code>, <code>expires_at_ms</code>: <code>uint64</code>, <code>resolution</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="mutateworkspaceextrasresponse"><code>MutateWorkspaceExtrasResponse</code></h3>
-<p>Fields: <code>changed</code>: <code>bool</code>, <code>share_links</code>: <code>repeated WorkspaceShareLink</code>, <code>sync_folders</code>: <code>repeated WorkspaceSyncFolder</code>, <code>sync_conflicts</code>: <code>repeated WorkspaceSyncConflict</code>, <code>attachments</code>: <code>repeated WorkspaceAttachment</code>, <code>content_hex</code>: <code>string</code>.</p>
+<p>Fields: <code>changed</code>: <code>bool</code>, <code>share_links</code>: <code>repeated WorkspaceShareLink</code>, <code>sync_folders</code>: <code>repeated WorkspaceSyncFolder</code>, <code>sync_conflicts</code>: <code>repeated WorkspaceSyncConflict</code>, <code>attachments</code>: <code>repeated WorkspaceAttachment</code>, <code>content_hex</code>: <code>string</code>, <code>workflows_json</code>: <code>string</code>.</p>
 <h3 id="nodestatus"><code>NodeStatus</code></h3>
 <p>Fields: <code>role</code>: <code>string</code>, <code>envelope</code>: <code>string</code>, <code>preset</code>: <code>string</code>, <code>generation</code>: <code>uint64</code>, <code>active_peers</code>: <code>uint32</code>, <code>queue_depth</code>: <code>uint32</code>, <code>airtime_utilization_permille</code>: <code>uint32</code>, <code>duty_cycle_compliant</code>: <code>bool</code>, <code>suite_id</code>: <code>uint32</code>, <code>suite_state</code>: <code>string</code>, <code>contact_window_active</code>: <code>bool</code>, <code>policy_provenance</code>: <code>repeated PolicyProvenanceEvent</code>, <code>local_endpoint_hex</code>: <code>string</code>, <code>event_epoch</code>: <code>uint64</code>.</p>
 <h3 id="operationhandle"><code>OperationHandle</code></h3>
@@ -518,6 +521,10 @@
 <p>Fields: <code>slot</code>: <code>string</code>, <code>release_id</code>: <code>string</code>, <code>counter</code>: <code>uint64</code>, <code>full_release_hash_hex</code>: <code>string</code>, <code>artifact_sha384_hex</code>: <code>string</code>.</p>
 <h3 id="updateplanresponse"><code>UpdatePlanResponse</code></h3>
 <p>Fields: <code>release_id</code>: <code>string</code>, <code>channel</code>: <code>string</code>, <code>proposed_counter</code>: <code>uint64</code>, <code>stored_counter</code>: <code>uint64</code>, <code>action</code>: <code>string</code>, <code>current_release</code>: <code>UpdateInstalledRelease</code>, <code>diff</code>: <code>repeated UpdateDiffEntry</code>, <code>health_check_required</code>: <code>bool</code>.</p>
+<h3 id="workflowcallrequest"><code>WorkflowCallRequest</code></h3>
+<p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>operation</code>: <code>string</code>, <code>args_json</code>: <code>string</code>, <code>payload</code>: <code>bytes</code>, <code>idempotency_key</code>: <code>string</code>.</p>
+<h3 id="workflowcallresponse"><code>WorkflowCallResponse</code></h3>
+<p>Fields: <code>result_json</code>: <code>string</code>, <code>payload</code>: <code>bytes</code>.</p>
 <h3 id="workloadactionrequest"><code>WorkloadActionRequest</code></h3>
 <p>Fields: <code>session_chain</code>: <code>bytes</code>, <code>workload_id</code>: <code>string</code>, <code>action</code>: <code>string</code>, <code>idempotency_key</code>: <code>string</code>.</p>
 <h3 id="workloadstatus"><code>WorkloadStatus</code></h3>
@@ -684,6 +691,8 @@
 <li><a class="toc-link toc-link-sub" href="#updatednsblocklistresponse">UpdateDnsBlocklistResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#updateinstalledrelease">UpdateInstalledRelease</a></li>
 <li><a class="toc-link toc-link-sub" href="#updateplanresponse">UpdatePlanResponse</a></li>
+<li><a class="toc-link toc-link-sub" href="#workflowcallrequest">WorkflowCallRequest</a></li>
+<li><a class="toc-link toc-link-sub" href="#workflowcallresponse">WorkflowCallResponse</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadactionrequest">WorkloadActionRequest</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadstatus">WorkloadStatus</a></li>
 <li><a class="toc-link toc-link-sub" href="#workloadtransitionevent">WorkloadTransitionEvent</a></li>

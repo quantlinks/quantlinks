@@ -95,6 +95,10 @@ pub struct DaemonConfig {
     update_control: Option<UpdateControlConfig>,
     /// Optional owner authority public key enabling integration access.
     access_owner: Option<net_access::PublicKey>,
+    /// Whether the daemon clock advances after startup.
+    live_clock: bool,
+    /// Whether development platform gates are open.
+    dev_gates: bool,
 }
 
 impl fmt::Debug for DaemonConfig {
@@ -145,6 +149,8 @@ impl DaemonConfig {
             state_dir: None,
             update_control: None,
             access_owner: None,
+            live_clock: false,
+            dev_gates: false,
         }
     }
 
@@ -240,6 +246,20 @@ impl DaemonConfig {
         self
     }
 
+    /// Advances the daemon clock after startup, as production does.
+    #[must_use]
+    pub const fn with_live_clock(mut self) -> Self {
+        self.live_clock = true;
+        self
+    }
+
+    /// Opens platform gates in development builds.
+    #[must_use]
+    pub const fn with_development_gates(mut self, open: bool) -> Self {
+        self.dev_gates = open;
+        self
+    }
+
     /// Enables third-party integration access pinned to this owner authority
     /// public key. The daemon still never receives the owner private key.
     #[must_use]
@@ -323,6 +343,12 @@ impl Daemon {
             config.initial_document
         };
         let policy = PolicyEnforcer::new(config.policy_bundles);
+        DaemonState::guard_deferred_settings(
+            config.role,
+            config.journal.as_ref(),
+            &policy,
+            config.state_dir.as_deref(),
+        );
         let mut state = DaemonState::bootstrap(
             config.role,
             initial_document,
@@ -334,6 +360,9 @@ impl Daemon {
             now_ms,
         )?;
         state.set_clock_ms(now_ms)?;
+        if config.live_clock {
+            state.enable_live_clock()?;
+        }
         if let Some(public_key) = identity.node_public_key_bytes() {
             let endpoint = net_mesh::EndpointId::from_public_key(&public_key)
                 .map_err(|error| DaemonError::Identity(error.to_string()))?;
@@ -351,6 +380,11 @@ impl Daemon {
                 .with_update_source_base(source_base);
         }
 
+        state.start_workflows()?;
+        if config.dev_gates {
+            state.open_development_gates()?;
+        }
+
         let daemon_key = match config.signing_seed {
             Some(seed) => net_crypto::identity_from_seed(&seed)
                 .map_err(|error| DaemonError::Identity(error.to_string()))?,
@@ -362,6 +396,7 @@ impl Daemon {
         let session_did = net_auth::DidKey::from_verifying_key(session_key.public_key().clone());
         let root = mint_session_admin_token(&daemon_key, session_did.clone(), lease)
             .map_err(DaemonError::from)?;
+        state.authz_bind_launch(&root);
         let read_child = root
             .attenuate(
                 &session_key,
@@ -403,6 +438,8 @@ impl Daemon {
         } else {
             None
         };
+        let shutdown = Arc::new(ShutdownController::new());
+        state.attach_shutdown(&shutdown);
         Ok(Self {
             role: config.role,
             state,
@@ -410,7 +447,7 @@ impl Daemon {
             identity,
             credentials,
             web,
-            shutdown: Arc::new(ShutdownController::new()),
+            shutdown,
             _instance_lock: lock,
             access,
         })

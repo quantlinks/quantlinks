@@ -1,0 +1,104 @@
+[graph]
+targets = [
+  "x86_64-unknown-linux-gnu",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+  "0BSD",
+  "AGPL-3.0-only",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MPL-2.0",
+  "OpenSSL",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "deny"
+# proc-macro crates in the graph require syn 1, syn 2, and syn 3 simultaneously.
+skip = [
+  { crate = "bitflags", reason = "system audio and capture bindings use bitflags 1 and 2" },
+  { crate = "cfg-if", reason = "macOS audio capture bindings pull cfg-if 0.1 and 1" },
+  { crate = "core-foundation", reason = "nokhwa and coreaudio bind different core-foundation versions" },
+  { crate = "core-foundation-sys", reason = "nokhwa and coreaudio bind different core-foundation-sys versions" },
+  { crate = "linux-raw-sys", reason = "cpal and v4l pull different linux-raw-sys versions" },
+  { crate = "nom", reason = "rav1e and nokhwa pull nom 7 and 8" },
+  { crate = "pastey", reason = "rav1e and rav1d pull pastey 0.1 and 0.2" },
+  { crate = "rustix", reason = "cpal and tempfile pull rustix 0.38 and 1" },
+  { crate = "shlex", reason = "cc and libopus build tools pull shlex 1 and 2" },
+  { crate = "spin", reason = "rav1e and async lock crates pull spin 0.9 and 0.12" },
+  { crate = "syn", reason = "proc-macro crates in the graph require syn 1/2/3 simultaneously" },
+  { crate = "block-buffer", reason = "wasmtime tooling uses digest 0.12 while the existing TLS/rustls stack uses digest 0.10" },
+  { crate = "cpufeatures", reason = "sha2 0.10 and sha2 0.11 transitive dependencies" },
+  { crate = "crypto-common", reason = "digest 0.10 and digest 0.12 transitive dependencies" },
+  { crate = "digest", reason = "wasmtime tooling uses digest 0.12 while the existing TLS/rustls stack uses digest 0.10" },
+  { crate = "sha2", reason = "wasmtime tooling uses sha2 0.11 while the existing TLS/rustls stack uses sha2 0.10" },
+  { crate = "enum-as-inner", reason = "Loro internal crates pin older proc-macro helper versions" },
+  { crate = "getrandom", reason = "Loro/automerge/noq-proto depend on different getrandom major versions" },
+  { crate = "hash32", reason = "Loro postcard/serde_columnar depend on heapless 0.7 and 0.9" },
+  { crate = "hashbrown", reason = "Loro depends on hashbrown 0.14 and 0.16 transitively" },
+  { crate = "heapless", reason = "Loro internal crates use heapless 0.7 and 0.9" },
+  { crate = "heck", reason = "automerge and Loro proc-macro crates pin heck 0.4 and 0.5" },
+  { crate = "itertools", reason = "Loro internal crates use itertools 0.11, 0.12, and 0.15" },
+  { crate = "keccak", reason = "hbs-lms pulls keccak 0.1 alongside pq-xmss's keccak 0.2 for release-signature verification" },
+  { crate = "rand", reason = "Loro, automerge, and noq-proto depend on rand 0.8 and 0.10" },
+  { crate = "signature", reason = "hbs-lms uses signature 1.6 while pq-xmss uses signature 3 for stateful release signatures" },
+  { crate = "rand_core", reason = "rand 0.8/0.9/0.10 transitive graph uses three rand_core versions" },
+  { crate = "thiserror", reason = "Loro uses thiserror 1 and automerge/noq-proto use thiserror 2" },
+  { crate = "thiserror-impl", reason = "matching thiserror 1/2 proc-macro derives" },
+  { crate = "windows-link", reason = "windows-sys 0.61 transitive parking_lot_core uses windows-link 0.2 while windows-sys 0.101 uses windows-link 0.101" },
+  { crate = "windows-sys", reason = "direct Windows APIs use windows-sys 0.101 while pinned wasmtime/rustix/mio/interprocess require 0.61" },
+]
+# chacha20 is allowed only as a transitive RNG dependency of noq-proto rand; chacha20poly1305 remains banned.
+wildcards = "deny"
+highlight = "all"
+workspace-default-features = "deny"
+# Transitive crates control their own default features; local crates still deny defaults.
+external-default-features = "warn"
+
+deny = [
+  { crate = "ring", reason = "No post-quantum algorithms; deprecated as a rustls provider. Use aws-lc-rs." },
+  { crate = "openssl", reason = "Classical-only TLS stack; CNSA 2.0 requires the rustls + aws-lc-rs path." },
+  { crate = "openssl-sys", reason = "Classical-only TLS stack; CNSA 2.0 requires the rustls + aws-lc-rs path." },
+  { crate = "native-tls", reason = "Platform TLS stacks are not bound to the CNSA 2.0 suite registry." },
+  { crate = "security-framework", reason = "Only reachable through native-tls; not part of the approved crypto suite." },
+  { crate = "schannel", reason = "Only reachable through native-tls; not part of the approved crypto suite." },
+  { crate = "x25519-dalek", reason = "Classical-only key exchange; not part of Suite v1." },
+  { crate = "curve25519-dalek", reason = "Classical-only curve arithmetic; not part of Suite v1." },
+  { crate = "ed25519-dalek", reason = "Classical-only signatures; use ML-DSA-87." },
+  { crate = "ed25519", reason = "Classical-only signatures; use ML-DSA-87." },
+  { crate = "chacha20poly1305", reason = "Not in the CNSA 2.0 suite; use AES-256-GCM." },
+  { crate = "blake3", reason = "Not in the CNSA 2.0 suite; use SHA-384/SHA-512." },
+  { crate = "pqcrypto-kyber", reason = "Round 3 Kyber is not wire-compatible with final FIPS 203." },
+  { crate = "pqcrypto-dilithium", reason = "Round 3 Dilithium is not wire-compatible with final FIPS 204." },
+  { crate = "kyber", reason = "Round 3 Kyber is not wire-compatible with final FIPS 203." },
+  { crate = "dilithium", reason = "Round 3 Dilithium is not wire-compatible with final FIPS 204." },
+  { crate = "oqs", reason = "Unreviewed provider outside the suite registry." },
+  { crate = "liboqs", reason = "Unreviewed provider outside the suite registry." },
+  { crate = "rustls-native-certs", reason = "Ambient platform trust stores are not policy-controlled by net-config." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

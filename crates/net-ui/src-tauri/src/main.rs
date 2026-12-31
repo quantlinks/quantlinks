@@ -10,6 +10,8 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod deep_links;
+
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
@@ -34,9 +36,9 @@ use net_local_ipc::LocalEndpoint;
 use net_ui::{DiagnosticProbe, ShutdownResponse, WebApiBackend, dispatch_backend_call};
 use netctl::client::DaemonClient;
 use netctl::{CliErrorKind, LocalApiClient, SessionCredentials};
+use tauri::Manager;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Listener, Manager};
 use tauri_plugin_notification::NotificationExt;
 
 /// Session/endpoint configuration resolved at shell launch.
@@ -582,7 +584,14 @@ impl WebApiBackend for ShellBackend {
         idempotency_key: &str,
     ) -> Result<MutateContactResponse, String> {
         self.call(|client| {
-            client.mutate_contact(action, peer, petname, claimed_name, endpoint, idempotency_key)
+            client.mutate_contact(
+                action,
+                peer,
+                petname,
+                claimed_name,
+                endpoint,
+                idempotency_key,
+            )
         })
     }
 
@@ -627,6 +636,16 @@ impl WebApiBackend for ShellBackend {
         content: &[u8],
     ) -> Result<StartResourceTransferResponse, String> {
         self.call(|client| client.start_resource_transfer(destination_hex, content))
+    }
+
+    fn workflow_call(
+        &self,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+        idempotency_key: &str,
+    ) -> Result<net_api::WorkflowCallResponse, String> {
+        self.call(|client| client.workflow_call(operation, args_json, payload, idempotency_key))
     }
 
     fn install_plugin(
@@ -1046,43 +1065,23 @@ fn refresh_tray_connection(app: &tauri::AppHandle, tray_state: &Mutex<TrayConnec
     }
 }
 
-fn owner_access_binary() -> PathBuf {
-    if let Some(path) = std::env::var_os("QUANTLINKS_ACCESS_BIN") {
-        return PathBuf::from(path);
-    }
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let name = if cfg!(windows) {
-            "quantlinks-access.exe"
-        } else {
-            "quantlinks-access"
-        };
-        let sibling = dir.join(name);
-        if sibling.exists() {
-            return sibling;
-        }
-    }
-    PathBuf::from("quantlinks-access")
-}
-
+/// Runs an owner command in process. Passphrases never touch the disk.
 fn run_owner_cli(
     state_dir: &Path,
     args: &[String],
     passphrase: Option<&str>,
+    save_to: Option<&Path>,
 ) -> Result<String, String> {
-    run_owner_cli_with(state_dir, state_dir, args, passphrase, None)
-}
-
-fn private_file(path: &Path) -> std::io::Result<std::fs::File> {
-    let mut options = std::fs::OpenOptions::new();
-    options.create_new(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt as _;
-        options.mode(0o600);
+    let embedded = net_accessctl::Embedded {
+        passphrase,
+        ..net_accessctl::Embedded::default()
+    };
+    match save_to {
+        Some(dir) => net_accessctl::run_saving(state_dir, args, &embedded, dir)
+            .map(|path| serde_json::json!({ "saved": path.to_string_lossy() }).to_string()),
+        None => net_accessctl::run_embedded(state_dir, args, &embedded),
     }
-    options.open(path)
+    .map_err(|error| error.to_string())
 }
 
 /// Owner-device directory for personal keys, beside the daemon state.
@@ -1158,6 +1157,38 @@ fn owner_call(
             );
             return Ok(Some(call));
         }
+        "telemetry-approve" => {
+            call.args.push(owner_text(params, "challenge")?);
+            if owner_flag(params, "enroll") {
+                call.args.push(String::from("--enroll"));
+            }
+            if owner_flag(params, "privateExport") {
+                call.args.push(String::from("--private-export"));
+            }
+            if owner_flag(params, "publicPublish") {
+                call.args.push(String::from("--public-publish"));
+            }
+            if let Some(fields) = params.get("fields").and_then(serde_json::Value::as_array) {
+                let fields = fields
+                    .iter()
+                    .map(|field| {
+                        field
+                            .as_str()
+                            .filter(|f| f.chars().all(|c| c.is_ascii_lowercase() || c == '_'))
+                            .ok_or_else(|| String::from("invalid telemetry field"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                call.option("fields", &fields.join(","));
+            }
+            if let Some(seconds) = params.get("seconds").and_then(serde_json::Value::as_u64) {
+                call.option("seconds", &seconds.to_string());
+            }
+            call.passphrase = Some(
+                owner_secret(params, "passphrase")
+                    .ok_or_else(|| String::from("missing owner access parameter passphrase"))?,
+            );
+            return Ok(Some(call));
+        }
         "directories" | "pending-operations" | "grants" | "settings" | "delivery" => {
             return Ok(Some(call));
         }
@@ -1218,103 +1249,13 @@ fn owner_call(
     Ok(Some(call))
 }
 
-fn owner_temp_path(dir: &Path) -> PathBuf {
-    static REQUEST_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let counter = REQUEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    dir.join(format!(
-        ".owner-request-{}-{counter}.txt",
-        std::process::id()
-    ))
-}
-
-fn run_owner_call(state_dir: &Path, mut call: OwnerCall) -> Result<String, String> {
-    let home = identity_home(state_dir);
-    let needs_secret = call.passphrase.is_some() || call.owner_passphrase.is_some();
-    if needs_secret && !home.is_dir() {
-        let mut builder = std::fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt as _;
-            builder.mode(0o700);
-        }
-        builder
-            .create(&home)
-            .map_err(|error| format!("cannot create identity directory: {error}"))?;
-    }
-    let extra = match &call.owner_passphrase {
-        Some(secret) => {
-            let path = owner_temp_path(&home);
-            private_file(&path)
-                .and_then(|mut file| file.write_all(secret.as_bytes()))
-                .map_err(|error| format!("cannot create owner passphrase request: {error}"))?;
-            call.option("owner-passphrase-file", &path.to_string_lossy());
-            Some(path)
-        }
-        None => None,
+fn run_owner_call(state_dir: &Path, call: &OwnerCall) -> Result<String, String> {
+    let embedded = net_accessctl::Embedded {
+        passphrase: call.passphrase.as_deref(),
+        owner_passphrase: call.owner_passphrase.as_deref(),
+        input: call.input.as_deref(),
     };
-    let result = run_owner_cli_with(
-        state_dir,
-        &home,
-        &call.args,
-        call.passphrase.as_deref(),
-        call.input.as_deref(),
-    );
-    if let Some(path) = extra {
-        drop(std::fs::remove_file(path));
-    }
-    result
-}
-
-fn run_owner_cli_with(
-    state_dir: &Path,
-    secret_dir: &Path,
-    args: &[String],
-    passphrase: Option<&str>,
-    input: Option<&str>,
-) -> Result<String, String> {
-    let mut command = Command::new(owner_access_binary());
-    command
-        .arg("--state-dir")
-        .arg(state_dir)
-        .args(args)
-        .stdin(if input.is_some() {
-            Stdio::piped()
-        } else {
-            Stdio::null()
-        })
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let passphrase_path = if let Some(passphrase) = passphrase {
-        let path = owner_temp_path(secret_dir);
-        let mut file = private_file(&path)
-            .map_err(|error| format!("cannot create owner passphrase request: {error}"))?;
-        file.write_all(passphrase.as_bytes())
-            .map_err(|error| format!("cannot write owner passphrase request: {error}"))?;
-        drop(file);
-        command.arg("--passphrase-file").arg(&path);
-        Some(path)
-    } else {
-        None
-    };
-    let output = command
-        .spawn()
-        .and_then(|mut child| {
-            if let (Some(text), Some(mut stdin)) = (input, child.stdin.take()) {
-                // The exit status reports a child that stopped reading.
-                drop(stdin.write_all(text.as_bytes()));
-            }
-            child.wait_with_output()
-        })
-        .map_err(|error| format!("cannot run quantlinks-access owner CLI: {error}"));
-    if let Some(path) = passphrase_path {
-        drop(std::fs::remove_file(path));
-    }
-    let output = output?;
-    if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
-    }
-    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    net_accessctl::run_embedded(state_dir, &call.args, &embedded).map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1328,99 +1269,60 @@ async fn owner_access_call(
     // Key derivation is slow, so keep it off the interface thread.
     tauri::async_runtime::spawn_blocking(move || {
         let state_dir = backend.config.state_dir.as_path();
-        if method == "overview" {
-            return owner_overview(state_dir);
+        match method.as_str() {
+            "overview" => {
+                let reply = backend.workflow_call("owner.get", "{}", &[], "")?;
+                owner_overview(state_dir, &reply.result_json)
+            }
+            "invite" | "enroll-service" => {
+                let dir = app
+                    .path()
+                    .download_dir()
+                    .ok()
+                    .filter(|dir| dir.is_dir())
+                    .unwrap_or_else(|| identity_home(state_dir));
+                owner_access_run(state_dir, &method, &params, Some(&dir))
+            }
+            _ => owner_access_run(state_dir, &method, &params, None),
         }
-        let output = owner_access_dispatch(state_dir, method.clone(), params)?;
-        let kind = match method.as_str() {
-            "invite" => "invitation",
-            "enroll-service" => "service",
-            _ => return Ok(output),
-        };
-        let dir = app
-            .path()
-            .download_dir()
-            .ok()
-            .filter(|dir| dir.is_dir())
-            .unwrap_or_else(|| identity_home(state_dir));
-        save_owner_document(&dir, kind, &output)
     })
     .await
     .map_err(|error| error.to_string())?
 }
 
-/// Everything the pairing panel shows, gathered in one call.
-fn owner_overview(state_dir: &Path) -> Result<String, String> {
-    let read =
-        |method: &str| owner_access_dispatch(state_dir, method.to_owned(), serde_json::json!({}));
-    let parsed = |method: &str| -> Result<serde_json::Value, String> {
-        serde_json::from_str(&read(method)?).map_err(|error| error.to_string())
-    };
+/// Shapes the daemon's owner overview for the pairing panel.
+fn owner_overview(state_dir: &Path, reply: &str) -> Result<String, String> {
+    let mut daemon: serde_json::Value =
+        serde_json::from_str(reply).map_err(|error| error.to_string())?;
     let mut view = serde_json::json!({ "stateDir": state_dir.to_string_lossy(), "ready": false });
-    if !state_dir.join("access").join("owner.pub").exists() {
+    if daemon["ready"] != true {
+        if daemon["configured"] == true {
+            return Err(String::from(
+                "cannot reach access on this node; check that netd is running",
+            ));
+        }
         return Ok(view.to_string());
     }
-    let status = read("status")?;
-    let owner = status
-        .lines()
-        .find_map(|line| line.strip_prefix("owner="))
-        .unwrap_or_default();
-    let remote = read("remote-status")?;
     view["ready"] = true.into();
-    view["owner"] = owner.into();
-    view["listen"] = remote
-        .strip_prefix("enabled=true listen=")
-        .unwrap_or_default()
-        .into();
-    view["pending"] = parsed("pending")?;
-    view["grants"] = parsed("grants")?;
-    view["presence"] = parsed("settings")?["presence"].take();
-    view["endpoint"] = parsed("delivery")?["endpoint"].take();
+    view["listen"] = daemon["listen"].as_str().unwrap_or_default().into();
+    for key in ["owner", "pending", "grants", "presence", "endpoint"] {
+        view[key] = daemon[key].take();
+    }
     Ok(view.to_string())
 }
 
-/// Saves a document the owner CLI produced to a new, user-only file and
-/// returns its path. Applications expect these documents as files.
-fn save_owner_document(dir: &Path, kind: &str, output: &str) -> Result<String, String> {
-    // The document may follow one line of status text.
-    let start = if output.starts_with('{') {
-        Some(0)
-    } else {
-        output.find("\n{").map(|at| at + 1)
-    };
-    let start = start.ok_or_else(|| String::from("the owner CLI returned no document"))?;
-    let document: serde_json::Value =
-        serde_json::from_str(&output[start..]).map_err(|error| error.to_string())?;
-    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
-    let mut hasher = std::hash::DefaultHasher::new();
-    std::hash::Hash::hash(output, &mut hasher);
-    let stamp = std::hash::Hasher::finish(&hasher);
-    for attempt in 0..100_u8 {
-        let path = dir.join(format!("quantlinks-{kind}-{stamp:016x}-{attempt}.json"));
-        match private_file(&path) {
-            Ok(mut file) => {
-                file.write_all(document.to_string().as_bytes())
-                    .map_err(|error| format!("cannot save {}: {error}", path.display()))?;
-                return Ok(serde_json::json!({ "saved": path.to_string_lossy() }).to_string());
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(format!("cannot save {}: {error}", path.display())),
-        }
-    }
-    Err(String::from("cannot find a free file name"))
-}
-
-fn owner_access_dispatch(
+fn owner_access_run(
     state_dir: &Path,
-    method: String,
-    params: serde_json::Value,
+    method: &str,
+    params: &serde_json::Value,
+    save_to: Option<&Path>,
 ) -> Result<String, String> {
     static SERIAL: Mutex<()> = Mutex::new(());
     let _serial = SERIAL
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(call) = owner_call(state_dir, &method, &params)? {
-        return run_owner_call(state_dir, call);
+    if let Some(call) = owner_call(state_dir, method, params)? {
+        return run_owner_call(state_dir, &call);
     }
     let text = |key: &str| -> Result<&str, String> {
         params
@@ -1430,7 +1332,7 @@ fn owner_access_dispatch(
     };
     let mut args: Vec<String> = Vec::new();
     let mut passphrase: Option<&str> = None;
-    match method.as_str() {
+    match method {
         "status" => args.push(String::from("status")),
         "init" => {
             args.push(String::from("init"));
@@ -1472,14 +1374,10 @@ fn owner_access_dispatch(
                 args.push(String::from("--grant"));
                 args.push(grant);
             }
-            args.push(String::from("--days"));
-            args.push(
-                params
-                    .get("days")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(30)
-                    .to_string(),
-            );
+            if let Some(days) = params.get("days").and_then(serde_json::Value::as_u64) {
+                args.push(String::from("--days"));
+                args.push(days.to_string());
+            }
             passphrase = Some(text("passphrase")?);
         }
         "revoke" => {
@@ -1490,14 +1388,10 @@ fn owner_access_dispatch(
         "invite" => {
             args.push(String::from("invite"));
             args.push(text("endpoint")?.to_owned());
-            args.push(String::from("--seconds"));
-            args.push(
-                params
-                    .get("seconds")
-                    .and_then(serde_json::Value::as_u64)
-                    .unwrap_or(3600)
-                    .to_string(),
-            );
+            if let Some(seconds) = params.get("seconds").and_then(serde_json::Value::as_u64) {
+                args.push(String::from("--seconds"));
+                args.push(seconds.to_string());
+            }
             passphrase = Some(text("passphrase")?);
         }
         "enroll-service" => {
@@ -1507,7 +1401,7 @@ fn owner_access_dispatch(
         }
         _ => return Err(String::from("unknown owner access method")),
     }
-    run_owner_cli(state_dir, &args, passphrase)
+    run_owner_cli(state_dir, &args, passphrase, save_to)
 }
 
 #[tauri::command]
@@ -1603,28 +1497,9 @@ fn show_main_window(app: &tauri::AppHandle) {
     }
 }
 
-/// Shows the main window and hands one validated `p2p://` link to the renderer.
-///
-/// The URL crosses the IPC boundary as a JSON string literal and is only ever
-/// emitted for the registered `p2p` scheme; the renderer re-validates it before
-/// exposing any pairing or share action.
+/// Shows the main window and queues one `p2p://` link for the renderer.
 fn deliver_deep_link(app: &tauri::AppHandle, url: &str) {
-    if !url.starts_with("p2p://") {
-        return;
-    }
-    let Some(window) = app.get_webview_window("main") else {
-        return;
-    };
-    let _shown = window.show();
-    let _focused = window.set_focus();
-    if let Ok(encoded) = serde_json::to_string(url) {
-        let script = format!(
-            "window.quantlinksHandleDeepLink && window.quantlinksHandleDeepLink({encoded});"
-        );
-        if let Err(error) = window.eval(&script) {
-            eprintln!("failed to deliver deep link to renderer: {error}");
-        }
-    }
+    deep_links::deliver(app, url);
 }
 
 #[cfg(target_os = "macos")]
@@ -1712,6 +1587,7 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(deep_links::plugin())
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
             net_api_call,
@@ -1743,18 +1619,6 @@ fn main() {
                     }
                 })
                 .build(app)?;
-
-            let handle = app.handle().clone();
-            app.listen("deep-link://new-url", move |event| {
-                let urls: Vec<String> = serde_json::from_str(event.payload()).unwrap_or_default();
-                if urls.is_empty() {
-                    show_main_window(&handle);
-                    return;
-                }
-                for url in urls {
-                    deliver_deep_link(&handle, &url);
-                }
-            });
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -1810,10 +1674,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ql-shell-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let view: serde_json::Value =
-            serde_json::from_str(&super::owner_overview(&dir).unwrap()).unwrap();
+            serde_json::from_str(&super::owner_overview(&dir, r#"{"ready":false}"#).unwrap())
+                .unwrap();
         assert_eq!(view["ready"], false);
         assert!(
-            super::owner_access_dispatch(&dir, "init".into(), json!({}))
+            owner_access_dispatch(&dir, "init", &json!({}))
                 .is_err_and(|error| error.contains("passphrase"))
         );
         let call = owner_call(
@@ -1829,25 +1694,53 @@ mod tests {
             policy,
             json!({"enrollment": false, "grant_requests": true, "invitation_requests": false})
         );
-        let save = || {
-            let saved =
-                super::save_owner_document(&dir, "service", "enrolled {x}\n{\"mailbox\":\"m\"}");
-            serde_json::from_str::<serde_json::Value>(&saved.unwrap()).unwrap()["saved"]
-                .as_str()
-                .unwrap()
-                .to_owned()
-        };
-        let (first, second) = (save(), save());
-        assert_ne!(first, second);
+        let reply = json!({"ready": true, "owner": "o", "listen": null, "pending": [],
+            "grants": [], "presence": {}, "endpoint": "e"});
+        let view: serde_json::Value =
+            serde_json::from_str(&super::owner_overview(&dir, &reply.to_string()).unwrap())
+                .unwrap();
+        assert_eq!(view["listen"], "");
+        assert_eq!(view["endpoint"], "e");
+        let refused = super::owner_access_run(
+            &dir,
+            "enroll-service",
+            &json!({"mailbox": "m", "passphrase": "short"}),
+            Some(&dir),
+        );
+        assert!(refused.is_err_and(|error| error.contains("passphrase")));
+        let call = owner_call(
+            &dir,
+            "telemetry-approve",
+            &json!({"challenge": "ab", "publicPublish": true, "fields": ["uptime_bucket"],
+                "seconds": 600, "passphrase": "x"}),
+        )
+        .unwrap()
+        .unwrap();
         assert_eq!(
-            std::fs::read_to_string(first).unwrap(),
-            "{\"mailbox\":\"m\"}"
+            call.args,
+            [
+                "telemetry-approve",
+                "ab",
+                "--public-publish",
+                "--fields",
+                "uptime_bucket",
+                "--seconds",
+                "600"
+            ]
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    fn owner_access_dispatch(
+        state: &std::path::Path,
+        method: &str,
+        params: &serde_json::Value,
+    ) -> Result<String, String> {
+        super::owner_access_run(state, method, params, None)
+    }
+
     fn run_missing(state: &std::path::Path) -> bool {
-        super::owner_access_dispatch(state, "remote-disable".into(), serde_json::json!({}))
+        owner_access_dispatch(state, "remote-disable", &serde_json::json!({}))
             .is_err_and(|error| error.contains("passphrase"))
     }
 

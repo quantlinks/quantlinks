@@ -352,6 +352,7 @@ fn command_args_for_spec(command: &str) -> Vec<String> {
                 String::from("bytes"),
             ]);
         }
+        "workflow" => parts.push(String::from("system.status")),
         "fastpath-rendezvous" => {
             parts.push(String::from("begin"));
         }
@@ -511,6 +512,88 @@ fn parser_covers_views_flags_completion_and_usage_errors() {
     );
 }
 
+#[test]
+fn workflow_command_parses_executes_and_writes_payload() {
+    let parse = |args: &[&str]| {
+        let mut all = vec![String::from("workflow")];
+        all.extend(args.iter().map(|arg| String::from(*arg)));
+        parse_args(all)
+    };
+    let key_of = |command: &Command| match command {
+        Command::Workflow {
+            idempotency_key, ..
+        } => idempotency_key.clone(),
+        other => panic!("unexpected command {other:?}"),
+    };
+    let client = MockClient::default();
+    let globals = GlobalOptions::default();
+
+    let first = parse(&["system.status", "--json"]).unwrap();
+    assert!(first.globals.json);
+    let second = parse(&["system.status"]).unwrap();
+    assert!(!key_of(&first.command).is_empty());
+    assert_ne!(key_of(&first.command), key_of(&second.command));
+    let output = execute(&first.command, &client, &globals).unwrap();
+    assert_eq!(
+        output.payload,
+        serde_json::json!({"result": {"ok": true}, "payload_bytes": 0})
+    );
+    assert!(output.human.contains("\"ok\": true"));
+    assert!(output.human.contains("payload: 0 bytes"));
+    assert!(client.calls()[0].starts_with("system.status|{}|"));
+
+    let dir = temp_dir("workflow");
+    let args_file = dir.join("args.json");
+    let payload_file = dir.join("in.bin");
+    let out_file = dir.join("out.bin");
+    std::fs::write(&args_file, r#"{"id":7}"#).unwrap();
+    std::fs::write(&payload_file, [0_u8, 1, 255]).unwrap();
+    let args_path = args_file.to_str().unwrap();
+    let payload_path = payload_file.to_str().unwrap();
+    let out_path = out_file.to_str().unwrap();
+    let call = parse(&[
+        "files.put",
+        "--args-file",
+        args_path,
+        "--payload-file",
+        payload_path,
+        "--out",
+        out_path,
+        "--idempotency-key",
+        "k1",
+    ])
+    .unwrap();
+    let written = execute(&call.command, &client, &globals).unwrap();
+    assert_eq!(client.calls()[1], r#"files.put|{"id":7}|k1"#);
+    assert_eq!(std::fs::read(&out_file).unwrap(), vec![0, 1, 255]);
+    assert_eq!(written.payload["out"], out_path);
+    assert_eq!(written.payload["payload_bytes"], 3);
+
+    let inline = parse(&[
+        "files.put",
+        "--args",
+        r#"{"a":1}"#,
+        "--payload-file",
+        payload_path,
+    ])
+    .unwrap();
+    let counted = execute(&inline.command, &client, &globals).unwrap();
+    assert_eq!(counted.payload["payload_bytes"], 3);
+    assert!(counted.human.contains("payload: 3 bytes"));
+
+    for bad in [
+        vec![],
+        vec!["a.get", "b.get"],
+        vec!["a.get", "--args", "{"],
+        vec!["a.get", "--args", "{}", "--args-file", args_path],
+        vec!["a.get", "--idempotency-key", ""],
+        vec!["a.get", "--unknown"],
+    ] {
+        assert_eq!(parse(&bad).unwrap_err().kind, CliErrorKind::Usage);
+    }
+    cleanup(&dir);
+}
+
 #[derive(Default)]
 struct MockClient {
     calls: Arc<StdMutex<Vec<String>>>,
@@ -527,6 +610,20 @@ impl MockClient {
 }
 
 impl DaemonClient for MockClient {
+    fn workflow_call(
+        &self,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+        idempotency_key: &str,
+    ) -> Result<net_api::WorkflowCallResponse, CliError> {
+        self.record(&format!("{operation}|{args_json}|{idempotency_key}"));
+        Ok(net_api::WorkflowCallResponse {
+            result_json: String::from(r#"{"ok":true}"#),
+            payload: payload.to_vec(),
+        })
+    }
+
     fn get_node_status(&self) -> Result<NodeStatus, CliError> {
         self.record("GetNodeStatus");
         Ok(sample_status())
@@ -719,6 +816,7 @@ impl DaemonClient for MockClient {
             sync_conflicts: Vec::new(),
             installed_plugins: Vec::new(),
             attachments: Vec::new(),
+            workflows_json: String::new(),
         })
     }
 
@@ -831,6 +929,7 @@ impl DaemonClient for MockClient {
             sync_conflicts: Vec::new(),
             attachments: Vec::new(),
             content_hex: String::new(),
+            workflows_json: String::new(),
         })
     }
 
@@ -1731,6 +1830,24 @@ fn headless_workflow_against_mock_daemon_local_api() {
     assert_eq!(denied.kind, CliErrorKind::Unauthorized);
     assert_eq!(denied.exit_code(), 5);
     assert!(!denied.message.contains(&token));
+
+    // WorkflowCall reaches the daemon API with the matching session chain.
+    let handle = serve_n(&server, 2);
+    let denied_workflow = readonly_client
+        .workflow_call("system.reset", "{}", &[], "wf-denied")
+        .unwrap_err();
+    let invalid_workflow = client
+        .workflow_call("Invalid.status", "{}", &[], "")
+        .unwrap_err();
+    handle.join().unwrap().unwrap();
+    assert_eq!(denied_workflow.kind, CliErrorKind::Unauthorized);
+    assert!(
+        invalid_workflow
+            .message
+            .contains("operation may contain only"),
+        "{}",
+        invalid_workflow.message
+    );
 
     drop(server);
     drop(client);

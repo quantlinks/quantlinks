@@ -42,6 +42,8 @@ const KEEPALIVE: Duration = Duration::from_secs(5);
 const SILENCE: Duration = Duration::from_secs(16);
 const CANDIDATE_TTL: Duration = Duration::from_secs(30);
 const MAX_QUEUED: usize = 2048;
+/// Prefix of workflow channel frames on a sealed link.
+pub(crate) const WORKFLOW_MAGIC: &[u8; 4] = b"QLW1";
 
 impl UdpLinks {
     pub(super) fn answers_clear(&mut self) {
@@ -207,6 +209,10 @@ fn due(map: &mut BTreeMap<EndpointId, Instant>, peer: EndpointId, now: Instant) 
 impl MeshLinkRuntime {
     pub(crate) fn access_port(&self) -> Arc<AccessPort> {
         Arc::clone(&self.port)
+    }
+
+    pub(crate) fn workflow_port(&self) -> Arc<AccessPort> {
+        Arc::clone(&self.workflow_port)
     }
 
     fn link(&mut self, peer: EndpointId, now: Instant) -> &mut Link {
@@ -411,7 +417,9 @@ impl MeshLinkRuntime {
             return Ok(LinkEvent::HandshakePending { remote: source });
         }
         self.counters.data_received = self.counters.data_received.saturating_add(1);
-        if !net_access::delivery::Envelope::matches(&plaintext) {
+        if !net_access::delivery::Envelope::matches(&plaintext)
+            && !plaintext.starts_with(WORKFLOW_MAGIC)
+        {
             if self.received_data.len() >= MAX_RECEIVED_LINK_DATA {
                 self.received_data.pop_front();
             }

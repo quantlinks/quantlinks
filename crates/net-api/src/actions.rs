@@ -366,8 +366,8 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
     },
     ActionDescriptor {
         rpc: "ReadSupportBundleAsAgent",
-        scope: SCOPE_READ,
-        mutating: false,
+        scope: crate::scoped::SCOPE_SUPPORT_CONSUME,
+        mutating: true,
         requires_confirmation: false,
         idempotency_key: false,
         audit: false,
@@ -513,6 +513,16 @@ pub const ACTION_DESCRIPTORS: &[ActionDescriptor] = &[
         audit: false,
         ui_surface: "diagnostics",
         summary: "Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path.",
+    },
+    ActionDescriptor {
+        rpc: "WorkflowCall",
+        scope: "session:read / session:config",
+        mutating: true,
+        requires_confirmation: false,
+        idempotency_key: true,
+        audit: false,
+        ui_surface: "workspace",
+        summary: "Invoke a named daemon workflow operation with JSON arguments and an optional binary payload (`session:read` for read-only operations, `session:config` and an idempotency key otherwise).",
     },
 ];
 

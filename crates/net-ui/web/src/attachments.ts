@@ -125,3 +125,15 @@ export async function deleteConversation(
     idempotency_key: requestKey("conversation-delete"),
   });
 }
+
+export async function deleteMessages(
+  client: NetApiClient,
+  messageIds: string[],
+  removeAttachments: boolean,
+): Promise<MutateWorkspaceExtrasResponse> {
+  return client.mutateWorkspaceExtras({
+    action: "message_delete",
+    resolution: JSON.stringify({ message_ids: messageIds, remove_attachments: removeAttachments }),
+    idempotency_key: requestKey("message-delete"),
+  });
+}

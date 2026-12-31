@@ -61,6 +61,7 @@ credentials, `4` API error, `5` authorization.
 | `revoke-delegation` | `DELEGATION_ID`, optional `--idempotency-key KEY` | `--confirm` | Revoke one pending delegation immediately for future use |
 | `enqueue-delegation` | `--record-file JSON` | — | Enqueue one pending delegation effect preview |
 | `resource-transfer` | `--to HEX`, `--data TEXT` or `--data-file PATH` | — | Start an outbound constrained resource transfer |
+| `workflow` | `OPERATION`, optional `--args JSON` or `--args-file PATH`, `--payload-file PATH`, `--out PATH`, `--idempotency-key KEY` | — | Invoke a named daemon workflow operation |
 | `fastpath-rendezvous` | `begin --session HEX --candidate ADDR... --relay ADDR` or `apply --session HEX --message-file PATH --confirm-candidate ADDR --local-bind ADDR --probe-timeout-ms N` | — | Begin or apply a direct-versus-relay fast-path rendezvous exchange |
 | `leak-test` | — | — | Run resolver/route/kill-switch leak checks |
 | `transfers`, `sites`, `media`, `plugins` | — | — | List workloads filtered by kind |
@@ -88,8 +89,19 @@ credentials, `4` API error, `5` authorization.
 Direct control-plane commands also include `workspace profile delete`,
 `workspace pause|resume`, `workspace sync-exchange`, `workspace read-link`,
 `workspace extras`, `support-inbox share|submit`, `enqueue-delegation`,
-`resource-transfer`, and `fastpath-rendezvous`. See `netctl help` for the
-command list.
+`resource-transfer`, `workflow`, and `fastpath-rendezvous`. See `netctl help`
+for the command list.
+
+`netctl workflow` calls the generic `WorkflowCall` RPC. Operations are dotted
+names such as `system.status`. An operation whose final segment is `list`,
+`get`, `status`, `snapshot`, `read`, `poll`, or `preview` is read-only and uses
+the `session:read` chain. Every other operation uses `session:config` and an
+idempotency key, which `netctl` generates when `--idempotency-key` is omitted.
+Pass an explicit key to retry a mutation safely. Arguments default to `{}` and
+are limited to 1 MiB; `--payload-file` is limited to 16 MiB. The command prints
+the result JSON and writes any response payload to `--out`, or reports its
+length. With `--json`, the output is an object with `result`, `payload_bytes`,
+and `out` when a destination was given.
 
 Mutation safety: `config apply`, `update apply`, `support-bundle write`,
 `workload-action`, `emergency-stop`, `doctor --repair`, `revoke-delegation`,
@@ -157,6 +169,9 @@ netctl --state-dir "$STATE" --role desktop enqueue-delegation \
   --record-file delegation.json --json
 netctl --state-dir "$STATE" --role desktop resource-transfer \
   --to <ENDPOINT_HEX> --data "resource bytes" --json
+netctl --state-dir "$STATE" --role desktop workflow system.status --json
+netctl --state-dir "$STATE" --role desktop workflow system.snapshot \
+  --args '{}' --json
 netctl --state-dir "$STATE" --role desktop fastpath-rendezvous begin \
   --candidate 127.0.0.1:4444 --relay 127.0.0.1:4444 --json
 netctl --state-dir "$STATE" --role desktop workspace contact upsert <PEER> \

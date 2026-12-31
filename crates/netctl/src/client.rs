@@ -18,8 +18,8 @@ use net_api::{
     SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, SupportShareInfo,
     SupportSubmissionInfo, SyncFolderExchangeResponse, TelemetryConsentInfo,
-    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
-    WriteSupportBundleResponse,
+    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse, WorkflowCallResponse,
+    WriteSupportBundleResponse, workflow_operation_is_read_only,
 };
 use net_local_ipc::{LocalConnection, LocalEndpoint, PeerValidator};
 
@@ -536,6 +536,23 @@ pub trait DaemonClient {
             "resource-transfer is not supported by this client",
         ))
     }
+    /// Invokes one named daemon workflow operation.
+    ///
+    /// # Errors
+    ///
+    /// Returns transport or API errors.
+    fn workflow_call(
+        &self,
+        _operation: &str,
+        _args_json: &str,
+        _payload: &[u8],
+        _idempotency_key: &str,
+    ) -> Result<WorkflowCallResponse, CliError> {
+        Err(CliError::new(
+            CliErrorKind::Internal,
+            "workflow is not supported by this client",
+        ))
+    }
     /// Begins a fast-path rendezvous exchange.
     ///
     /// # Errors
@@ -799,7 +816,7 @@ impl DaemonClient for LocalApiClient {
         bundle_id_hex: &str,
     ) -> Result<SupportAgentBundleInfo, CliError> {
         self.call(LocalCall::ReadSupportBundleAsAgent {
-            session_chain: self.read_chain(),
+            session_chain: self.admin_chain(),
             reader_hex: String::from(reader_hex),
             bundle_id_hex: String::from(bundle_id_hex),
         })
@@ -1214,6 +1231,27 @@ impl DaemonClient for LocalApiClient {
             session_chain: self.admin_chain(),
             destination_hex: String::from(destination_hex),
             content: content.to_vec(),
+        })
+    }
+
+    fn workflow_call(
+        &self,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+        idempotency_key: &str,
+    ) -> Result<WorkflowCallResponse, CliError> {
+        let chain = if workflow_operation_is_read_only(operation) {
+            self.read_chain()
+        } else {
+            self.admin_chain()
+        };
+        self.call(LocalCall::WorkflowCall {
+            session_chain: chain,
+            operation: String::from(operation),
+            args_json: String::from(args_json),
+            payload: payload.to_vec(),
+            idempotency_key: String::from(idempotency_key),
         })
     }
 

@@ -62,6 +62,9 @@ use crate::messaging::MessagingRuntime;
 use crate::radio::{RadioRuntime, RadioStatus};
 use crate::role::{NodeRole, RoleProfile, Surface};
 
+#[path = "workflows/controls/services.rs"]
+pub(crate) mod gating;
+
 /// Durable workload identifier for the control plane.
 pub const WORKLOAD_CONTROL_PLANE: &str = "control-plane";
 /// Durable workload identifier for the local HTTP/3 site gateway.
@@ -1128,6 +1131,8 @@ pub struct WorkloadServices {
     gateway: Option<Arc<net_web::Http3Gateway>>,
     /// Tokio runtime driving the bound gateway and active connection tasks.
     gateway_runtime: Option<tokio::runtime::Runtime>,
+    /// Stores parked while their workload is stopped.
+    parked: gating::Parked,
 }
 
 impl core::fmt::Debug for WorkloadServices {
@@ -1146,7 +1151,7 @@ impl core::fmt::Debug for WorkloadServices {
                 &self.gateway.as_ref().map(|gateway| gateway.local_addr()),
             )
             .field("gateway_runtime", &self.gateway_runtime.is_some())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 
@@ -1237,6 +1242,7 @@ impl WorkloadServices {
             plugins,
             gateway: None,
             gateway_runtime: None,
+            parked: gating::Parked::default(),
         })
     }
 
@@ -1252,7 +1258,9 @@ impl WorkloadServices {
         auto_e0: bool,
         relay_enabled: bool,
     ) -> Result<(), DaemonError> {
-        self.messaging.configure(local_id, auto_e0, relay_enabled)
+        let local = local_id.into();
+        let relay = self.remember_messaging(&local, auto_e0, relay_enabled);
+        self.messaging.configure(local, auto_e0, relay)
     }
 
     /// Configures the identity-derived local mesh endpoint accepted by messaging.
@@ -1260,9 +1268,32 @@ impl WorkloadServices {
         self.messaging.set_local_endpoint(endpoint);
     }
 
-    /// Records equivalent identifiers for one remote messaging peer.
-    pub fn remember_peer_identifiers(&mut self, identifiers: &[&str]) {
-        self.messaging.remember_peer_identifiers(identifiers);
+    /// Borrows the messaging runtime together with its custody store.
+    pub(crate) fn messaging_parts(&mut self) -> (&mut MessagingRuntime, &mut Option<DtnRuntime>) {
+        (&mut self.messaging, &mut self.dtn)
+    }
+
+    /// Ingests frames received over an authenticated link from `peer`.
+    pub(crate) fn ingest_authenticated_frames(
+        &mut self,
+        peer: &str,
+        frames: &[MessageFrame],
+        now_ms: u64,
+    ) -> Result<IngestMessageFramesResponse, DaemonError> {
+        self.messaging
+            .ingest_from(peer, frames, now_ms, &mut self.dtn)
+    }
+
+    /// Drains frames for the live transport, holding direct messages for
+    /// peers in `waiting`.
+    pub(crate) fn transmit_live_frames(
+        &mut self,
+        waiting: alloc::collections::BTreeSet<String>,
+        now_ms: u64,
+        max_frames: u32,
+    ) -> Result<Vec<MessageFrame>, DaemonError> {
+        self.messaging
+            .transmit_live(waiting, now_ms, max_frames, &mut self.dtn)
     }
 
     /// Returns the active local messaging identity for LAN discovery.
@@ -1449,22 +1480,27 @@ impl WorkloadServices {
     /// Returns a live service snapshot for management/status streams.
     #[must_use]
     pub fn snapshot(&self) -> WorkloadServiceSnapshot {
-        let site_manifests = self.sites.as_ref().map_or(0, DiskSiteStore::len);
-        let site_aliases = self.sites.as_ref().map_or(0, |store| store.aliases().len());
-        let (blob_count, blob_bytes) = self.blobs.as_ref().map_or((0, 0), |store| {
+        let sites = self.sites.as_ref().or(self.parked.sites.as_ref());
+        let blobs = self.blobs.as_ref().or(self.parked.blobs.as_ref());
+        let sync = self.sync.as_ref().or(self.parked.sync.as_ref());
+        let dtn = self.dtn.as_ref().or(self.parked.dtn.as_ref());
+        let plugins = self.plugins.as_ref().or(self.parked.plugins.as_ref());
+        let site_manifests = sites.map_or(0, DiskSiteStore::len);
+        let site_aliases = sites.map_or(0, |store| store.aliases().len());
+        let (blob_count, blob_bytes) = blobs.map_or((0, 0), |store| {
             let bytes = store.total_accounting().map_or(0, |acc| acc.total_bytes);
             (store.len(), bytes)
         });
-        let (sync_documents, sync_events) = self.sync.as_ref().map_or((0, 0), |room| {
+        let (sync_documents, sync_events) = sync.map_or((0, 0), |room| {
             (
                 room.room().document_ids().len(),
                 room.room().log().events().len(),
             )
         });
-        let accounting = self.dtn.as_ref().and_then(|dtn| dtn.accounting().ok());
+        let accounting = dtn.and_then(|dtn| dtn.accounting().ok());
         let dtn_entries = accounting.map_or(0, |report| report.entries);
         let dtn_sneakernet_bundles = accounting.map_or(0, |report| report.sneakernet_bundles);
-        let dtn_ledger_sequence = self.dtn.as_ref().and_then(DtnRuntime::ledger_sequence);
+        let dtn_ledger_sequence = dtn.and_then(DtnRuntime::ledger_sequence);
         WorkloadServiceSnapshot {
             state_dir: self.state_dir.clone(),
             site_manifests,
@@ -1477,9 +1513,9 @@ impl WorkloadServices {
             dtn_sneakernet_bundles,
             dtn_ledger_sequence,
             gateway_addr: self.gateway.as_ref().map(|gateway| gateway.local_addr()),
-            plugins: self.plugins.as_ref().map_or(0, PluginSupervisor::len),
-            radio: self.radio_status(),
-            store_forward_location: self.dtn.as_ref().map(|dtn| dtn.store_dir().to_path_buf()),
+            plugins: plugins.map_or(0, PluginSupervisor::len),
+            radio: dtn.and_then(DtnRuntime::radio_status),
+            store_forward_location: dtn.map(|dtn| dtn.store_dir().to_path_buf()),
             store_forward_entries: accounting.map_or(dtn_entries, |report| report.entries),
             store_forward_bytes: accounting.map_or(0, |report| report.total_bytes),
             store_forward_max_bytes: accounting.map_or(0, |report| {
@@ -1488,9 +1524,7 @@ impl WorkloadServices {
             store_forward_max_entries: accounting.map_or(0, |report| {
                 u32::try_from(report.config.max_entries).unwrap_or(u32::MAX)
             }),
-            store_forward_message_expiry_secs: self
-                .dtn
-                .as_ref()
+            store_forward_message_expiry_secs: dtn
                 .map_or(0, |dtn| dtn.message_expiry_ms().div_ceil(1_000)),
         }
     }
@@ -1503,6 +1537,16 @@ impl WorkloadServices {
     ///
     /// Returns role, storage, migration, I/O, or configuration errors.
     pub fn configure_store_forward(
+        &mut self,
+        store_forward: &StoreForwardConfig,
+    ) -> Result<(), DaemonError> {
+        if self.workload_stopped(WORKLOAD_DTN_CUSTODY) {
+            return self.with_parked_dtn(|services| services.apply_store_forward(store_forward));
+        }
+        self.apply_store_forward(store_forward)
+    }
+
+    fn apply_store_forward(
         &mut self,
         store_forward: &StoreForwardConfig,
     ) -> Result<(), DaemonError> {
@@ -1532,7 +1576,17 @@ impl WorkloadServices {
 
     /// Ensures the service's role authorizes a surface before mutating state.
     fn require_surface(&self, surface: Surface) -> Result<(), DaemonError> {
-        self.profile.authorize_surface(surface)
+        self.profile.authorize_surface(surface)?;
+        let gated = match surface {
+            Surface::Media => WORKLOAD_MEDIA_ENGINE,
+            Surface::ParcelE0 => WORKLOAD_DTN_CUSTODY,
+            Surface::Plugins => WORKLOAD_PLUGIN_HOST,
+            _ => return Ok(()),
+        };
+        if self.workload_stopped(gated) {
+            return Err(gating::stopped_error(gated));
+        }
+        Ok(())
     }
 
     /// Stores a verified signed site manifest in the durable cache.
@@ -2342,15 +2396,8 @@ impl WorkloadServices {
     ///
     /// Returns role errors when the plugin surface is unavailable.
     pub fn installed_plugin_health(&self) -> Result<Vec<PluginHealth>, DaemonError> {
-        self.require_surface(Surface::Plugins)?;
-        let Some(plugins) = self.plugins.as_ref() else {
-            return Ok(Vec::new());
-        };
-        Ok(plugins
-            .plugin_ids()
-            .into_iter()
-            .filter_map(|id| plugins.health(&id))
-            .collect())
+        self.profile.authorize_surface(Surface::Plugins)?;
+        Ok(self.plugin_views())
     }
 
     /// Loads a signed plugin manifest and wasm component from files.
@@ -2489,6 +2536,9 @@ impl WorkloadServices {
     /// Returns role, TLS, state-dir, port, or bind errors.
     pub fn bind_gateway(&mut self, port: u16) -> Result<SocketAddr, DaemonError> {
         self.require_surface(Surface::SiteBackend)?;
+        if self.workload_stopped(WORKLOAD_SITE_GATEWAY) {
+            return Err(gating::stopped_error(WORKLOAD_SITE_GATEWAY));
+        }
         if self.gateway.is_some() {
             return Err(DaemonError::Operation(String::from(
                 "gateway already bound",
@@ -2572,11 +2622,12 @@ impl WorkloadServices {
     /// Stops the bound gateway and clears volatile service state while
     /// preserving durable identity, ledger, custody, and sync files.
     pub fn emergency_stop(&mut self) {
+        self.remember_gateway();
         if let Some(gateway) = self.gateway.take() {
             gateway.close(0, b"emergency-stop");
         }
         self.gateway_runtime = None;
-        if let Some(dtn) = &mut self.dtn {
+        if let Some(dtn) = self.dtn.as_mut().or(self.parked.dtn.as_mut()) {
             dtn.stop_radio();
         }
     }

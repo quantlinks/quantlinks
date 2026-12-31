@@ -37,6 +37,12 @@ pub const FRAGMENT_HEADER_BYTES: usize = 37;
 const MESSAGE_ID_LABEL: &str = "cross-envelope-message";
 /// Domain separator for direct-stream message frames.
 const MESSAGE_DOMAIN: &[u8] = b"quantlinks.cross-envelope.message.v1";
+/// Domain separator for direct-stream frames that carry a unique message id.
+const UNIQUE_MESSAGE_DOMAIN: &[u8] = b"quantlinks.cross-envelope.message.v2";
+/// Domain label used to derive unique message identifiers.
+const UNIQUE_MESSAGE_ID_LABEL: &str = "cross-envelope-unique-message";
+/// Length of the sender-chosen nonce inside a unique message id.
+pub const MESSAGE_NONCE_BYTES: usize = 8;
 /// Maximum endpoint identifier bytes.
 const MAX_ENDPOINT_ID_BYTES: usize = 256;
 /// Domain label used to derive per-fragment parcel message ids.
@@ -89,7 +95,7 @@ pub fn plan_transport(path: &PathProfile) -> Result<TransportPlan, DtnError> {
 /// Unified application message that can travel over any envelope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvelopeMessage {
-    /// Message identifier derived from the body.
+    /// Message identifier derived from the body, or from the body and a nonce.
     pub id: BundleId,
     /// Source identity (DID or stable endpoint id).
     pub source: String,
@@ -177,6 +183,28 @@ impl EnvelopeMessage {
         Self::new(source, destination, creation, expiry, priority, body)
     }
 
+    /// Replaces the body-derived identifier with one that also covers `nonce`,
+    /// so identical bodies sent separately stay distinct.
+    ///
+    /// # Errors
+    ///
+    /// Returns a bundle error if hashing fails.
+    pub fn with_nonce(mut self, nonce: [u8; MESSAGE_NONCE_BYTES]) -> Result<Self, DtnError> {
+        self.id = unique_message_id(&nonce, &self.body)?;
+        Ok(self)
+    }
+
+    /// Restores a previously assigned identifier for this body.
+    ///
+    /// # Errors
+    ///
+    /// Returns an encoding error when `id` does not match the body.
+    pub fn with_id(mut self, id: BundleId) -> Result<Self, DtnError> {
+        verify_message_id(id, &self.body)?;
+        self.id = id;
+        Ok(self)
+    }
+
     /// Returns whether the message is expired at `now`.
     #[must_use]
     pub const fn is_expired_at(&self, now: TaiTime) -> bool {
@@ -190,7 +218,13 @@ impl EnvelopeMessage {
     /// Returns encoding errors for oversized fields.
     pub fn encode(&self) -> Result<Vec<u8>, DtnError> {
         let mut out = Vec::new();
-        out.extend_from_slice(MESSAGE_DOMAIN);
+        if self.id == BundleId::derive(MESSAGE_ID_LABEL, &self.body)? {
+            out.extend_from_slice(MESSAGE_DOMAIN);
+        } else {
+            verify_message_id(self.id, &self.body)?;
+            out.extend_from_slice(UNIQUE_MESSAGE_DOMAIN);
+            out.extend_from_slice(self.id.as_bytes());
+        }
         put_bytes(&mut out, self.source.as_bytes())?;
         put_bytes(&mut out, self.destination.as_bytes())?;
         put_u64(&mut out, self.creation.secs());
@@ -210,11 +244,20 @@ impl EnvelopeMessage {
         let domain = reader
             .take(MESSAGE_DOMAIN.len())
             .map_err(|_| DtnError::InvalidEncoding("truncated cross-envelope frame"))?;
-        if domain != MESSAGE_DOMAIN {
+        let unique = if domain == UNIQUE_MESSAGE_DOMAIN {
+            let raw: [u8; 16] = reader
+                .take(16)
+                .ok()
+                .and_then(|raw| raw.try_into().ok())
+                .ok_or(DtnError::InvalidEncoding("truncated message id"))?;
+            Some(BundleId::from_bytes(raw))
+        } else if domain == MESSAGE_DOMAIN {
+            None
+        } else {
             return Err(DtnError::InvalidEncoding(
                 "invalid cross-envelope frame domain",
             ));
-        }
+        };
         let source = decode_endpoint(&mut reader)?;
         let destination = decode_endpoint(&mut reader)?;
         let creation = TaiTime::new(
@@ -238,7 +281,36 @@ impl EnvelopeMessage {
         reader
             .finish()
             .map_err(|_| DtnError::InvalidEncoding("trailing message frame bytes"))?;
-        Self::new(source, destination, creation, expiry, priority, body)
+        let message = Self::new(source, destination, creation, expiry, priority, body)?;
+        match unique {
+            Some(id) if id == message.id => {
+                Err(DtnError::InvalidEncoding("non-canonical message id"))
+            }
+            Some(id) => message.with_id(id),
+            None => Ok(message),
+        }
+    }
+}
+
+/// Builds a unique id: the nonce followed by a digest of nonce and body.
+fn unique_message_id(nonce: &[u8], body: &[u8]) -> Result<BundleId, DtnError> {
+    let mut input = Vec::with_capacity(nonce.len() + body.len());
+    input.extend_from_slice(nonce);
+    input.extend_from_slice(body);
+    let digest = BundleId::derive(UNIQUE_MESSAGE_ID_LABEL, &input)?;
+    let mut id = *digest.as_bytes();
+    id[..MESSAGE_NONCE_BYTES].copy_from_slice(nonce);
+    Ok(BundleId::from_bytes(id))
+}
+
+/// Checks that `id` commits to `body` in either identifier form.
+fn verify_message_id(id: BundleId, body: &[u8]) -> Result<(), DtnError> {
+    if id == BundleId::derive(MESSAGE_ID_LABEL, body)?
+        || id == unique_message_id(&id.as_bytes()[..MESSAGE_NONCE_BYTES], body)?
+    {
+        Ok(())
+    } else {
+        Err(DtnError::InvalidEncoding("reassembled message id mismatch"))
     }
 }
 
@@ -472,7 +544,8 @@ impl ReassembledMessage {
             self.expiry,
             self.priority,
             self.body,
-        )
+        )?
+        .with_id(self.id)
     }
 }
 
@@ -693,10 +766,7 @@ impl E0Reassembler {
                 "reassembled message exceeds limit",
             ));
         }
-        let expected = BundleId::derive(MESSAGE_ID_LABEL, &body)?;
-        if expected != header.message_id {
-            return Err(DtnError::InvalidEncoding("reassembled message id mismatch"));
-        }
+        verify_message_id(header.message_id, &body)?;
         Ok(Some(ReassembledMessage {
             id: header.message_id,
             source_handle: completed.source_handle,
@@ -1404,6 +1474,42 @@ mod tests {
             }
         }
         completed
+    }
+
+    #[test]
+    fn unique_ids_roundtrip_and_commit_to_the_body() {
+        let plain = EnvelopeMessage::new(
+            "peer-a",
+            "peer-b",
+            TaiTime::new(10),
+            TaiTime::new(1_000),
+            BundlePriority::Normal,
+            alloc::vec![5_u8; 500],
+        )
+        .unwrap();
+        let first_nonce = core::array::from_fn(|index| u8::try_from(index % 2 + 1).unwrap());
+        let second_nonce = core::array::from_fn(|index| u8::try_from(index % 3 + 2).unwrap());
+        let first = plain.clone().with_nonce(first_nonce).unwrap();
+        let second = plain.clone().with_nonce(second_nonce).unwrap();
+        assert_ne!(first.id, second.id);
+        assert_eq!(
+            EnvelopeMessage::decode(&first.encode().unwrap()).unwrap(),
+            first
+        );
+        assert_eq!(
+            EnvelopeMessage::decode(&plain.encode().unwrap()).unwrap(),
+            plain
+        );
+        let mut tampered = first.encode().unwrap();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 1;
+        assert!(EnvelopeMessage::decode(&tampered).is_err());
+        let source = Handle::from_bytes(core::array::from_fn(|_| 1_u8));
+        let destination = Handle::from_bytes(core::array::from_fn(|_| 2_u8));
+        let parcels = fragment_message_for_e0(&first, source, destination, 0).unwrap();
+        let mut reassembler = E0Reassembler::new(4, 10_000).unwrap();
+        let done = reassemble_all(&mut reassembler, &parcels, 20_000).unwrap();
+        assert_eq!(done.into_message("peer-a", "peer-b").unwrap(), first);
     }
 
     #[test]

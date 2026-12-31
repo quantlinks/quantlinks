@@ -2180,6 +2180,41 @@ pub struct StartResourceTransferResponse {
     pub bytes: u64,
 }
 
+/// Invoke one named daemon workflow operation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkflowCallRequest {
+    /// Encoded E1 admin session chain.
+    #[prost(bytes, tag = "1")]
+    pub session_chain: Vec<u8>,
+    /// Dotted operation name such as `transfers.list`.
+    #[prost(string, tag = "2")]
+    pub operation: String,
+    /// JSON-encoded operation arguments.
+    #[prost(string, tag = "3")]
+    pub args_json: String,
+    /// Optional binary request payload.
+    #[prost(bytes, tag = "4")]
+    #[serde(with = "crate::local_protocol::bytes_codec")]
+    pub payload: Vec<u8>,
+    /// Idempotency key, required for mutating operations.
+    #[prost(string, tag = "5")]
+    pub idempotency_key: String,
+}
+
+/// Result of one daemon workflow operation.
+#[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WorkflowCallResponse {
+    /// JSON-encoded operation result.
+    #[prost(string, tag = "1")]
+    pub result_json: String,
+    /// Optional binary response payload.
+    #[prost(bytes, tag = "2")]
+    #[serde(with = "crate::local_protocol::bytes_codec")]
+    pub payload: Vec<u8>,
+}
+
 /// Start a fast-path direct-versus-relay rendezvous exchange.
 #[derive(Clone, PartialEq, Eq, prost::Message, Serialize, Deserialize)]
 #[serde(default)]
@@ -2376,6 +2411,9 @@ pub struct GetWorkspaceResponse {
     /// Saved attachment metadata (including deletion tombstones).
     #[prost(message, repeated, tag = "8")]
     pub attachments: Vec<WorkspaceAttachment>,
+    /// Durable incoming-workflow state (VPN groups, media sessions, site visibility).
+    #[prost(string, tag = "9")]
+    pub workflows_json: String,
 }
 
 /// MutateContact request message.
@@ -2682,6 +2720,9 @@ pub struct MutateWorkspaceExtrasResponse {
     /// Hex-encoded attachment bytes for read operations.
     #[prost(string, tag = "6")]
     pub content_hex: String,
+    /// Updated durable incoming-workflow state.
+    #[prost(string, tag = "7")]
+    pub workflows_json: String,
 }
 
 /// Local DNS stub/forwarder and blocklist status.

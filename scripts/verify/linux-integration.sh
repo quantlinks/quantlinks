@@ -45,12 +45,23 @@ cargo test --locked -p quantlinks-net-transport-io --test phase26_live_transport
 cargo test --locked -p quantlinks-net-resolver --test phase26_dns_wire
 cargo test --locked -p quantlinks-net-transport-io --test phase26_doq
 
-if [[ -c /dev/net/tun ]]; then
-  echo "linux-integration: /dev/net/tun present; running TUN compatibility tests"
-  cargo test --locked -p quantlinks-net-vpn --test phase26_wintun_wiring
-else
-  echo "linux-integration: /dev/net/tun unavailable in this runner; TUN device probe skipped (no claim of TUN execution)"
+if [[ ! -c /dev/net/tun ]]; then
+  echo "error: /dev/net/tun is unavailable; privileged Linux TUN lane must fail" >&2
+  exit 1
 fi
+echo "linux-integration: /dev/net/tun present; running TUN compatibility and real packet tests"
+cargo test --locked -p quantlinks-net-vpn --test phase26_wintun_wiring
+cargo test --locked -p quantlinks-net-vpn --test tun_helper
+tun_bin="$(cargo test --locked --quiet -p quantlinks-net-vpn --test real_tun --no-run --message-format=json |
+  python3 -c 'import json,sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if m.get("executable") and m["target"]["name"] == "real_tun":
+        print(m["executable"])')"
+[[ -x "$tun_bin" ]] || { echo "error: real_tun test binary not found" >&2; exit 1; }
+tun_output="$(priv "$tun_bin" --ignored --nocapture)" || { echo "$tun_output" >&2; exit 1; }
+echo "$tun_output"
+grep -q "1 passed" <<<"$tun_output" || { echo "error: real TUN packet test did not pass" >&2; exit 1; }
 
 echo "linux-integration: remote access across isolated network namespaces"
 access_bin="$(cargo test --locked --quiet -p quantlinks-node-daemon --test access_live --no-run --message-format=json |

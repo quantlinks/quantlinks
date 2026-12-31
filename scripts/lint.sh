@@ -779,8 +779,21 @@ for needle in ["default-src 'self'", "script-src 'self'", "object-src 'none'"]:
     require(needle in csp, f"Tauri CSP missing {needle}")
 for forbidden in ["unsafe-inline", "unsafe-eval", "https://"]:
     require(forbidden not in csp, f"Tauri CSP contains forbidden {forbidden}")
-require("http://" not in csp.replace("http://ipc.localhost", ""),
-        "Tauri CSP contains remote http:// origin")
+directives = {}
+for directive in csp.split(";"):
+    parts = directive.split()
+    if parts:
+        require(parts[0] not in directives, f"Tauri CSP repeats {parts[0]}")
+        directives[parts[0]] = parts[1:]
+require(directives.get("frame-src") == ["http://*.preview.localhost:*"],
+        "Tauri CSP frame-src must allow only the loopback site preview origin")
+require("child-src" not in directives, "Tauri CSP must not set child-src")
+for name, sources in directives.items():
+    for source in sources:
+        if name == "frame-src" or (name == "connect-src" and source == "http://ipc.localhost"):
+            continue
+        require("://" not in source and "*" not in source and not source.lower().startswith("http"),
+                f"Tauri CSP {name} contains remote origin {source}")
 bundle = tauri_conf.get("bundle", {})
 require(bundle.get("active") is True and bundle.get("fileAssociations"), "Tauri bundle/file association config incomplete")
 require(bundle.get("macOS", {}).get("hardenedRuntime") is True, "Tauri macOS hardenedRuntime must be enabled")

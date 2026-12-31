@@ -64,6 +64,7 @@ pub mod capability;
 pub mod channel;
 pub mod command;
 pub mod conformance;
+pub mod consent;
 pub mod content;
 pub mod delivery;
 pub mod epoch;
@@ -78,6 +79,7 @@ pub mod local;
 #[path = "local_windows.rs"]
 pub mod local;
 pub mod offline;
+pub mod overview;
 pub mod owner;
 pub mod pairing;
 pub mod presence;

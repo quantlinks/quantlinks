@@ -185,6 +185,9 @@ pub fn mint_session_admin_token(
             Capability::AdminSession {
                 scope: "telemetry:owner".into(),
             },
+            Capability::AdminSession {
+                scope: "support:*".into(),
+            },
         ],
         lease,
         None,

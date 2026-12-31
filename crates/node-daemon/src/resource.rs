@@ -1,6 +1,9 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 //! Daemon-side constrained resource transfer runtime with persisted resume.
+//!
+//! User transfers wait for the receiver's consent (see `consent`). The maps
+//! in this file carry only access objects admitted by their own path.
 #![allow(
     clippy::arithmetic_side_effects,
     clippy::indexing_slicing,
@@ -50,8 +53,6 @@ const MAX_COMPLETED_HISTORY: usize = 32;
 const MAX_COMPLETED_PAYLOADS: usize = 4;
 const MAX_COMPLETED_PAYLOAD_BYTES: usize = 8 * 1024 * 1024;
 const PERSIST_EARLY_CHUNKS: usize = 4;
-const PERSIST_CHECKPOINT_CHUNKS: usize = 64;
-const PERSIST_CHECKPOINT_BYTES: u64 = 1024 * 1024;
 const DEFAULT_RESOURCE_CHUNK_SIZE: u16 = 128;
 
 /// One resource transfer status row for diagnostics/API/UI.
@@ -61,7 +62,8 @@ pub struct ResourceTransferStatus {
     pub resource_id: String,
     /// `incoming` or `outgoing`.
     pub direction: String,
-    /// `receiving`, `sending`, `complete`, or `failed`.
+    /// `pending`, `receiving`, `sending`, `complete`, `declined`, `cancelled`,
+    /// `expired`, or `failed`.
     pub state: String,
     /// Chunks currently received or acknowledged.
     pub chunks_received: u32,
@@ -86,8 +88,6 @@ pub struct ResourceOutbound {
 struct IncomingTransfer {
     remote: EndpointId,
     receiver: ResourceReceiver,
-    persisted_chunks: usize,
-    persisted_bytes: u64,
     requested: BTreeSet<u32>,
 }
 
@@ -100,8 +100,6 @@ struct OutgoingTransfer {
 /// Resource transfer runtime shared by the daemon and frame-transport worker.
 #[derive(Debug, Clone)]
 pub struct ResourceRuntime {
-    path: Option<PathBuf>,
-    state_byte_limit: u64,
     incoming: BTreeMap<String, IncomingTransfer>,
     outgoing: BTreeMap<String, OutgoingTransfer>,
     completed: Vec<ResourceTransferStatus>,
@@ -110,77 +108,74 @@ pub struct ResourceRuntime {
     completed_payload_bytes: usize,
     outbound: VecDeque<ResourceOutbound>,
     managed: managed::Managed,
+    consent: consent::Consent,
 }
 
 impl ResourceRuntime {
-    /// Opens the runtime and restores partial incoming transfers from disk.
+    /// Opens the runtime, restores transfers, and re-verifies stored bytes.
     pub fn open(state_dir: Option<&Path>) -> Result<Self, DaemonError> {
+        let mut runtime = Self::empty();
         let Some(dir) = state_dir else {
-            return Ok(Self::empty(None));
+            return Ok(runtime);
         };
         fs::create_dir_all(dir).map_err(|error| {
             DaemonError::Journal(format!("cannot create resource state dir: {error}"))
         })?;
         let path = dir.join(RESOURCE_STATE_FILE_NAME);
-        let mut runtime = Self::empty(Some(path.clone()));
-        if !path.exists() {
-            return Ok(runtime);
-        }
-        let metadata = fs::metadata(&path).map_err(|error| {
-            DaemonError::Journal(format!("cannot inspect resource state: {error}"))
-        })?;
-        if metadata.len() > MAX_RESOURCE_STATE_BYTES {
-            // Oversized legacy state must never brick daemon startup. Ignore it;
-            // the next checkpoint overwrites it with bounded state.
+        let usable = path.exists()
+            && fs::metadata(&path)
+                .map_err(|error| {
+                    DaemonError::Journal(format!("cannot inspect resource state: {error}"))
+                })?
+                .len()
+                <= MAX_RESOURCE_STATE_BYTES;
+        if !usable {
+            // Oversized legacy state must never brick daemon startup.
+            runtime.consent_open(dir, consent::Document::default());
             return Ok(runtime);
         }
         let bytes = fs::read(&path).map_err(|error| {
             DaemonError::Journal(format!("cannot read resource state: {error}"))
         })?;
-        let stored: PersistedState = serde_json::from_slice(&bytes).map_err(|error| {
+        let malformed = |error: serde_json::Error| {
             DaemonError::Journal(format!("resource state file is malformed: {error}"))
-        })?;
+        };
+        let stored: PersistedState = serde_json::from_slice(&bytes).map_err(malformed)?;
         if stored.version != RESOURCE_STATE_VERSION {
             return Err(DaemonError::Journal(format!(
                 "unsupported resource state version {}",
                 stored.version
             )));
         }
-        for persisted in stored.incoming.into_iter().take(MAX_RESOURCE_TRANSFERS) {
-            let Some(transfer) = restore_incoming(&persisted) else {
-                // Drop malformed or oversized individual transfers rather than
-                // failing bootstrap for the whole runtime.
-                continue;
-            };
-            runtime
-                .incoming
-                .insert(transfer.receiver.offer().id.to_string(), transfer);
-        }
+        runtime.consent_open(dir, serde_json::from_slice(&bytes).map_err(malformed)?);
+        let legacy = !stored.outgoing.is_empty() || !stored.completed.is_empty();
+        // Legacy incoming transfers never had consent, so they are dropped.
+        // Access delivery restarts its own objects.
         for persisted in stored.outgoing.into_iter().take(MAX_RESOURCE_TRANSFERS) {
-            let Some((id, transfer)) = restore_outgoing(&persisted) else {
-                continue;
-            };
-            if let Ok(frame) = transfer.sender.offer_frame() {
-                runtime.outbound.push_back(ResourceOutbound {
-                    destination: transfer.remote,
-                    frame,
-                });
+            if let Some((remote, content)) = restore_outgoing(&persisted)
+                && !content.starts_with(&net_access::content::OBJECT_MAGIC)
+            {
+                let _ignored = runtime.consent_start_plain(remote, content);
             }
-            runtime.outgoing.insert(id, transfer);
         }
         for persisted in stored.completed.into_iter().take(MAX_COMPLETED_PAYLOADS) {
             let Ok(content) = decode_hex(&persisted.content_hex) else {
                 continue;
             };
-            runtime.store_completed_payload(persisted.id, content);
+            if !content.starts_with(&net_access::content::OBJECT_MAGIC)
+                && ResourceId::from_content(&content).is_ok_and(|id| id.to_string() == persisted.id)
+            {
+                runtime.store_completed_payload(persisted.id, content);
+            }
+        }
+        if legacy {
+            runtime.consent_save();
         }
         Ok(runtime)
     }
 
-    fn empty(path: Option<PathBuf>) -> Self {
+    fn empty() -> Self {
         Self {
-            path,
-            state_byte_limit: MAX_RESOURCE_STATE_BYTES,
             incoming: BTreeMap::new(),
             outgoing: BTreeMap::new(),
             completed: Vec::new(),
@@ -189,11 +184,22 @@ impl ResourceRuntime {
             completed_payload_bytes: 0,
             outbound: VecDeque::new(),
             managed: managed::Managed::default(),
+            consent: consent::Consent::default(),
         }
     }
 
-    /// Starts an outbound resource by queueing its offer.
+    /// Starts an outbound resource by queueing an offer the receiver must
+    /// accept. Returns the content-derived resource id.
     pub fn start_outgoing(
+        &mut self,
+        destination: EndpointId,
+        content: Vec<u8>,
+    ) -> Result<String, ResourceError> {
+        self.consent_start_plain(destination, content)
+    }
+
+    /// Starts an outbound access object with a bare offer.
+    fn start_bare(
         &mut self,
         destination: EndpointId,
         content: Vec<u8>,
@@ -216,7 +222,6 @@ impl ResourceRuntime {
         );
         self.outbound
             .push_back(ResourceOutbound { destination, frame });
-        self.persist()?;
         Ok(id)
     }
 
@@ -226,14 +231,39 @@ impl ResourceRuntime {
         from: EndpointId,
         frame: ResourceFrame,
     ) -> Result<(), ResourceError> {
+        if self.consent_blocked(from) {
+            return Ok(());
+        }
         match frame {
             ResourceFrame::Offer(offer) => self.handle_offer(from, offer),
-            ResourceFrame::Chunk(chunk) => self.handle_chunk(from, chunk),
-            ResourceFrame::Ack { id, index } => self.handle_ack(from, id, index),
+            ResourceFrame::Chunk(chunk) => {
+                if let Some(result) = self.consent_chunk(from, &chunk) {
+                    return result;
+                }
+                match self.probe_chunk(from, chunk)? {
+                    Some(chunk) => self.handle_chunk(from, chunk),
+                    None => Ok(()),
+                }
+            }
+            ResourceFrame::Ack { id, index } => {
+                if let Some(result) = self.consent_ack(from, id, index) {
+                    return result;
+                }
+                self.handle_ack(from, id, index)
+            }
             ResourceFrame::RequestMissing { id, indices } => {
+                if let Some(result) = self.consent_request(from, id, &indices) {
+                    return result;
+                }
                 self.handle_request_missing(from, id, indices)
             }
-            ResourceFrame::Complete { id } => self.handle_complete(from, id),
+            ResourceFrame::Complete { id } => {
+                if self.consent_complete(from, id) {
+                    return Ok(());
+                }
+                self.handle_complete(from, id)
+            }
+            other => self.consent_frame(from, other),
         }
     }
 
@@ -242,10 +272,21 @@ impl ResourceRuntime {
         from: EndpointId,
         offer: ResourceOffer,
     ) -> Result<(), ResourceError> {
-        let key = offer.id.to_string();
-        if self.repeated_offer(from, offer.id) {
+        if self.repeated_offer(from, offer.id) || self.consent_repeated_bare(from, offer.id) {
             return Ok(());
         }
+        if self.may_probe(&offer) {
+            return self.start_probe(from, offer);
+        }
+        self.consent_bare_offer(from, offer)
+    }
+
+    fn admit_managed(
+        &mut self,
+        from: EndpointId,
+        offer: ResourceOffer,
+    ) -> Result<(), ResourceError> {
+        let key = offer.id.to_string();
         if self.incoming.len() >= MAX_RESOURCE_TRANSFERS {
             return Err(ResourceError::LimitExceeded("active incoming transfers"));
         }
@@ -259,28 +300,15 @@ impl ResourceRuntime {
                 "active incoming transfers per peer",
             ));
         }
-        let receiver = ResourceReceiver::new(offer)?;
-        let mut requested = BTreeSet::new();
-        if let Some(request) = managed::next_request(&receiver, &mut requested) {
-            self.outbound.push_back(ResourceOutbound {
-                destination: from,
-                frame: request,
-            });
-        }
         self.incoming.insert(
-            key.clone(),
+            key,
             IncomingTransfer {
                 remote: from,
-                receiver,
-                persisted_chunks: 0,
-                persisted_bytes: 0,
-                requested,
+                receiver: ResourceReceiver::new(offer)?,
+                requested: BTreeSet::new(),
             },
         );
-        match self.persist() {
-            Ok(()) => Ok(()),
-            Err(error) => Err(self.handle_persist_failure(&key, error)),
-        }
+        Ok(())
     }
 
     fn handle_chunk(
@@ -302,16 +330,7 @@ impl ResourceRuntime {
         } else {
             None
         };
-        let held = complete
-            && self.holds()
-            && self.incoming.get(&key).is_some_and(|entry| {
-                entry
-                    .receiver
-                    .chunks()
-                    .get(&0)
-                    .is_some_and(|head| head.starts_with(&net_access::content::OBJECT_MAGIC))
-            });
-        if !held {
+        if !complete {
             self.outbound.push_back(ResourceOutbound {
                 destination: from,
                 frame: ResourceFrame::Ack {
@@ -326,23 +345,19 @@ impl ResourceRuntime {
                 frame,
             });
         }
-        let should_persist = if complete {
-            let assembled = self
+        if complete {
+            let transfer = self
                 .incoming
-                .get_mut(&key)
-                .map(|entry| {
-                    let offer = entry.receiver.offer().clone();
-                    (entry.receiver.assemble(), offer)
-                })
+                .remove(&key)
                 .ok_or(ResourceError::UnknownChunk)?;
-            let _removed = self.incoming.remove(&key);
+            let offer = transfer.receiver.offer().clone();
+            let assembled = transfer
+                .receiver
+                .assemble()
+                .and_then(|content| offer.verify(&content).map(|()| content));
             match assembled {
-                (Ok(content), offer) => {
-                    if held {
-                        self.hold(offer.id, from, content);
-                    } else {
-                        self.store_completed_payload(key.clone(), content);
-                    }
+                Ok(content) => {
+                    self.hold(offer.id, from, content);
                     self.push_completed(
                         &key,
                         "incoming",
@@ -352,14 +367,8 @@ impl ResourceRuntime {
                         offer.total_size,
                         offer.total_size,
                     );
-                    if !held {
-                        self.outbound.push_back(ResourceOutbound {
-                            destination: from,
-                            frame: ResourceFrame::Complete { id: offer.id },
-                        });
-                    }
                 }
-                (Err(_), offer) => {
+                Err(_) => {
                     self.push_completed(
                         &key,
                         "incoming",
@@ -371,27 +380,8 @@ impl ResourceRuntime {
                     );
                 }
             }
-            true
-        } else if added {
-            let persisted = self.incoming.get(&key).ok_or(ResourceError::UnknownChunk)?;
-            let received = persisted.receiver.received_count();
-            let bytes = persisted.receiver.bytes_received();
-            let delta_chunks = received.saturating_sub(persisted.persisted_chunks);
-            let delta_bytes = bytes.saturating_sub(persisted.persisted_bytes);
-            received <= PERSIST_EARLY_CHUNKS
-                || delta_chunks >= PERSIST_CHECKPOINT_CHUNKS
-                || delta_bytes >= PERSIST_CHECKPOINT_BYTES
-        } else {
-            false
-        };
-        if should_persist {
-            match self.persist() {
-                Ok(()) => Ok(()),
-                Err(error) => Err(self.handle_persist_failure(&key, error)),
-            }
-        } else {
-            Ok(())
         }
+        Ok(())
     }
 
     fn handle_ack(
@@ -400,29 +390,10 @@ impl ResourceRuntime {
         id: ResourceId,
         index: u32,
     ) -> Result<(), ResourceError> {
-        let key = id.to_string();
-        let awaits = self.awaits_receipt(&key);
-        if let Some(transfer) = self.outgoing.get_mut(&key) {
-            if transfer.remote != from {
-                return Ok(());
-            }
+        if let Some(transfer) = self.outgoing.get_mut(&id.to_string())
+            && transfer.remote == from
+        {
             let _new = transfer.sender.acknowledge(index)?;
-            if transfer.sender.is_complete() && !awaits {
-                let offer = transfer.sender.offer().clone();
-                let content = transfer.sender.content().to_vec();
-                let _removed = self.outgoing.remove(&key);
-                self.store_completed_payload(key.clone(), content);
-                self.push_completed(
-                    &key,
-                    "outgoing",
-                    "complete",
-                    offer.chunk_count,
-                    offer.chunk_count,
-                    offer.total_size,
-                    offer.total_size,
-                );
-                let _ignored = self.persist();
-            }
         }
         Ok(())
     }
@@ -462,7 +433,6 @@ impl ResourceRuntime {
         if let Some(transfer) = self.outgoing.remove(&key) {
             self.receipt(&key);
             let offer = transfer.sender.offer().clone();
-            self.store_completed_payload(key.clone(), transfer.sender.content().to_vec());
             self.push_completed(
                 &key,
                 "outgoing",
@@ -472,7 +442,6 @@ impl ResourceRuntime {
                 offer.total_size,
                 offer.total_size,
             );
-            let _ignored = self.persist();
         }
         Ok(())
     }
@@ -524,9 +493,7 @@ impl ResourceRuntime {
         if let Some(content) = self.completed_payload(id) {
             return Some(content);
         }
-        self.outgoing
-            .get(id)
-            .map(|transfer| transfer.sender.content())
+        self.consent_outgoing_bytes(id)
     }
 
     /// Consumes a completed incoming payload by resource id.
@@ -602,10 +569,7 @@ impl ResourceRuntime {
         }
         for (id, transfer) in &self.outgoing {
             let offer = transfer.sender.offer();
-            let missing: BTreeSet<u32> = transfer.sender.missing_indices().into_iter().collect();
-            let acked = offer
-                .chunk_count
-                .saturating_sub(u32::try_from(missing.len()).unwrap_or(u32::MAX));
+            let acked = u32::try_from(transfer.sender.acknowledged_count()).unwrap_or(u32::MAX);
             rows.push(ResourceTransferStatus {
                 resource_id: id.clone(),
                 direction: String::from("outgoing"),
@@ -617,112 +581,8 @@ impl ResourceRuntime {
             });
         }
         rows.extend(self.completed.iter().cloned());
+        rows.extend(self.consent_statuses());
         rows
-    }
-
-    fn handle_persist_failure(&mut self, key: &str, error: ResourceError) -> ResourceError {
-        if matches!(error, ResourceError::LimitExceeded(_)) {
-            if let Some(transfer) = self.incoming.remove(key) {
-                let offer = transfer.receiver.offer().clone();
-                let received =
-                    u32::try_from(transfer.receiver.received_count()).unwrap_or(u32::MAX);
-                let bytes = transfer.receiver.bytes_received();
-                self.push_completed(
-                    key,
-                    "incoming",
-                    "failed",
-                    received,
-                    offer.chunk_count,
-                    bytes,
-                    offer.total_size,
-                );
-            }
-            let _ignored = self.persist();
-        }
-        error
-    }
-
-    fn persist(&mut self) -> Result<(), ResourceError> {
-        let Some(path) = self.path.clone() else {
-            return Ok(());
-        };
-        let outgoing = self
-            .outgoing
-            .values()
-            .map(|transfer| PersistedOutgoing {
-                remote_hex: encode_hex(transfer.remote.as_bytes()),
-                content_hex: encode_hex(transfer.sender.content()),
-            })
-            .collect();
-        let incoming = self
-            .incoming
-            .values()
-            .map(|transfer| {
-                let offer = transfer.receiver.offer();
-                let chunks = transfer
-                    .receiver
-                    .chunks()
-                    .iter()
-                    .map(|(index, data)| PersistedChunk {
-                        index: *index,
-                        data_hex: encode_hex(data),
-                    })
-                    .collect();
-                PersistedIncoming {
-                    offer_hex: encode_hex(&offer.encode().unwrap_or_default()),
-                    remote_hex: encode_hex(transfer.remote.as_bytes()),
-                    chunks: Some(chunks),
-                }
-            })
-            .collect();
-        let completed = self
-            .completed_payload_order
-            .iter()
-            .filter_map(|id| {
-                self.completed_payloads
-                    .get(id)
-                    .map(|content| PersistedCompleted {
-                        id: id.clone(),
-                        content_hex: encode_hex(content),
-                    })
-            })
-            .collect();
-        let stored = PersistedState {
-            version: RESOURCE_STATE_VERSION,
-            incoming,
-            outgoing,
-            completed,
-        };
-        let bytes = serde_json::to_vec_pretty(&stored)
-            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
-        if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > self.state_byte_limit {
-            return Err(ResourceError::LimitExceeded("resource persistence state"));
-        }
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
-        }
-        let temp = path.with_extension("tmp");
-        {
-            let mut file = File::create(&temp)
-                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
-            file.write_all(&bytes)
-                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
-            file.sync_all()
-                .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _permissions = fs::set_permissions(&temp, fs::Permissions::from_mode(0o600));
-        }
-        replace_state_file(&temp, &path)
-            .map_err(|_| ResourceError::InvalidEncoding("resource persistence failed"))?;
-        for transfer in self.incoming.values_mut() {
-            transfer.persisted_chunks = transfer.receiver.received_count();
-            transfer.persisted_bytes = transfer.receiver.bytes_received();
-        }
-        Ok(())
     }
 }
 
@@ -746,52 +606,11 @@ fn replace_state_file(temp: &Path, dest: &Path) -> Result<(), std::io::Error> {
 }
 
 /// Restores one persisted outgoing transfer, dropping invalid entries.
-fn restore_outgoing(persisted: &PersistedOutgoing) -> Option<(String, OutgoingTransfer)> {
+fn restore_outgoing(persisted: &PersistedOutgoing) -> Option<(EndpointId, Vec<u8>)> {
     let content = decode_hex(&persisted.content_hex).ok()?;
     let remote_bytes = decode_hex(&persisted.remote_hex).ok()?;
     let remote_array: [u8; 16] = remote_bytes.try_into().ok()?;
-    let sender = ResourceSender::new(content, DEFAULT_RESOURCE_CHUNK_SIZE).ok()?;
-    let id = sender.offer().id.to_string();
-    Some((
-        id,
-        OutgoingTransfer {
-            remote: EndpointId::from_bytes(remote_array),
-            sender,
-        },
-    ))
-}
-
-/// Restores one persisted incoming transfer, dropping invalid entries.
-fn restore_incoming(persisted: &PersistedIncoming) -> Option<IncomingTransfer> {
-    let offer_bytes = decode_hex(&persisted.offer_hex).ok()?;
-    let offer = ResourceOffer::decode(&offer_bytes).ok()?;
-    let remote_bytes = decode_hex(&persisted.remote_hex).ok()?;
-    let remote_array: [u8; 16] = remote_bytes.try_into().ok()?;
-    let mut receiver = ResourceReceiver::new(offer).ok()?;
-    if let Some(chunks) = &persisted.chunks {
-        if chunks.len() > usize::try_from(receiver.offer().chunk_count).ok()? {
-            return None;
-        }
-        for chunk in chunks {
-            let data = decode_hex(&chunk.data_hex).ok()?;
-            let _added = receiver
-                .accept_chunk(&net_resource::ResourceChunk {
-                    id: receiver.offer().id,
-                    index: chunk.index,
-                    data,
-                })
-                .ok()?;
-        }
-    }
-    let persisted_chunks = receiver.received_count();
-    let persisted_bytes = receiver.bytes_received();
-    Some(IncomingTransfer {
-        remote: EndpointId::from_bytes(remote_array),
-        receiver,
-        persisted_chunks,
-        persisted_bytes,
-        requested: BTreeSet::new(),
-    })
+    Some((EndpointId::from_bytes(remote_array), content))
 }
 
 fn encode_hex(bytes: &[u8]) -> String {
@@ -816,40 +635,32 @@ fn decode_hex(text: &str) -> Result<Vec<u8>, ()> {
     Ok(out)
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 struct PersistedState {
     version: u32,
-    incoming: Vec<PersistedIncoming>,
     #[serde(default)]
     outgoing: Vec<PersistedOutgoing>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
     completed: Vec<PersistedCompleted>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 struct PersistedCompleted {
     id: String,
     content_hex: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 struct PersistedOutgoing {
     remote_hex: String,
     content_hex: String,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct PersistedIncoming {
-    offer_hex: String,
-    remote_hex: String,
-    chunks: Option<Vec<PersistedChunk>>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct PersistedChunk {
-    index: u32,
-    data_hex: String,
-}
+mod consent;
+pub use consent::{
+    MAX_OFFERS, MAX_OFFERS_PER_PEER, MAX_SENDS, MAX_TRANSFER_BYTES, RESOURCE_QUARANTINE_DIR,
+    RESOURCE_STORE_DIR, TransferRecord, TransferState,
+};
 
 mod managed;
 pub(crate) use managed::ManagedState;
@@ -864,255 +675,417 @@ mod tests {
     )]
 
     use super::*;
-    use net_resource::ResourceFrame;
+    use net_resource::{OfferDescriptor, ResourceChunk, TransferPurpose, TransferRef};
 
-    #[test]
-    fn transfer_persists_partial_chunks_and_resumes_after_reopen() {
-        static NEXT_DIR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-        let sequence = NEXT_DIR.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "quantlinks-resource-{}-{sequence}",
-            std::process::id()
-        ));
-        let a = EndpointId::from_bytes([1; 16]);
-        let b = EndpointId::from_bytes([2; 16]);
-        let content: Vec<u8> = (0..600_u32)
-            .map(|value| u8::try_from(value % 251).unwrap())
-            .collect();
-        let mut sender = ResourceRuntime::open(None).unwrap();
-        let id = sender.start_outgoing(b, content.clone()).unwrap();
-        let mut receiver = ResourceRuntime::open(Some(&dir)).unwrap();
+    const A: EndpointId = EndpointId::from_bytes([1; 16]);
+    const B: EndpointId = EndpointId::from_bytes([2; 16]);
 
-        let offer = sender.drain_outbound().remove(0);
-        receiver.handle_frame(a, offer.frame).unwrap();
-        let request = receiver.drain_outbound().remove(0);
-        sender.handle_frame(b, request.frame).unwrap();
-
-        let chunks = sender.drain_outbound();
-        assert!(chunks.len() > 2);
-        for chunk in chunks.iter().take(2) {
-            receiver.handle_frame(a, chunk.frame.clone()).unwrap();
-        }
-        let acks = receiver.drain_outbound();
-        for ack in acks {
-            sender.handle_frame(b, ack.frame).unwrap();
-        }
-        let partial = receiver.statuses();
-        assert_eq!(partial.len(), 1);
-        assert_eq!(partial[0].state, "receiving");
-        assert!(partial[0].chunks_received >= 2);
-        drop(receiver);
-
-        let mut reopened = ResourceRuntime::open(Some(&dir)).unwrap();
-        let resumed = reopened.statuses();
-        assert_eq!(resumed.len(), 1);
-        assert_eq!(resumed[0].resource_id, id);
-        let remaining: Vec<ResourceOutbound> = chunks.into_iter().skip(2).collect();
-        for chunk in remaining {
-            reopened.handle_frame(a, chunk.frame).unwrap();
-        }
-        assert_eq!(reopened.completed_payload(&id).unwrap(), content.as_slice());
-        let finished = reopened.statuses();
-        assert!(finished.iter().any(|row| row.state == "complete"));
-        let outbound = reopened.drain_outbound();
-        assert!(
-            outbound
-                .iter()
-                .any(|item| matches!(item.frame, ResourceFrame::Complete { .. }))
-        );
+    fn dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ql-resource-{tag}-{}", std::process::id()));
         let _removed = fs::remove_dir_all(&dir);
+        dir
+    }
+
+    fn content(len: u32) -> Vec<u8> {
+        (0..len)
+            .map(|value| u8::try_from(value % 251).unwrap())
+            .collect()
+    }
+
+    fn memory() -> ResourceRuntime {
+        ResourceRuntime::open(None).unwrap()
+    }
+
+    fn shuttle(a: &mut ResourceRuntime, b: &mut ResourceRuntime) {
+        loop {
+            let (out, back) = (a.drain_outbound(), b.drain_outbound());
+            if out.is_empty() && back.is_empty() {
+                return;
+            }
+            for item in out {
+                b.handle_frame(A, item.frame).unwrap();
+            }
+            for item in back {
+                a.handle_frame(B, item.frame).unwrap();
+            }
+        }
+    }
+
+    fn target(frame: &ResourceFrame) -> TransferRef {
+        let ResourceFrame::DescribedOffer { offer, descriptor } = frame else {
+            panic!("expected offer");
+        };
+        TransferRef {
+            id: offer.id,
+            transfer: descriptor.transfer,
+        }
+    }
+
+    fn state(runtime: &ResourceRuntime) -> TransferState {
+        runtime.transfers().last().unwrap().state
     }
 
     #[test]
-    fn completed_payloads_are_bounded_and_consumable() {
-        let mut runtime = ResourceRuntime::open(None).unwrap();
-        let ids: Vec<String> = (0..MAX_COMPLETED_PAYLOADS + 2)
-            .map(|index| format!("id-{index}"))
-            .collect();
-        for (index, id) in ids.iter().enumerate() {
-            runtime
-                .store_completed_payload(id.clone(), vec![u8::try_from(index).unwrap_or(0); 256]);
+    fn nothing_moves_before_acceptance() {
+        let (mut sender, mut receiver) = (memory(), memory());
+        let id = sender.start_outgoing(B, content(600)).unwrap();
+        let offer = sender.drain_outbound().remove(0).frame;
+        let wire = target(&offer);
+        for _ in 0..2 {
+            receiver.handle_frame(A, offer.clone()).unwrap();
+            let replies = receiver.drain_outbound();
+            assert_eq!(replies.len(), 1);
+            assert_eq!(replies[0].frame, ResourceFrame::OfferReceived(wire));
         }
-        assert_eq!(runtime.completed_payloads.len(), MAX_COMPLETED_PAYLOADS);
-        assert!(runtime.completed_payload(&ids[0]).is_none());
-        assert!(runtime.completed_payload(ids.last().unwrap()).is_some());
+        receiver
+            .handle_frame(
+                A,
+                ResourceFrame::Chunk(ResourceChunk {
+                    id: wire.id,
+                    index: 0,
+                    data: content(128),
+                }),
+            )
+            .unwrap();
+        receiver.poll(100_000);
+        assert_eq!(receiver.drain_outbound(), Vec::new());
+        assert_eq!(receiver.transfers()[0].progress, 0);
+        assert!(receiver.local_payload(&id).is_none());
+
+        receiver.decline_offer(&id).unwrap();
+        receiver.drain_outbound();
+        receiver.handle_frame(A, offer).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(state(&sender), TransferState::Declined);
+    }
+
+    #[test]
+    fn lost_frames_are_retransmitted() {
+        let (mut sender, mut receiver) = (memory(), memory());
+        let data = content(40_000);
+        let id = sender.start_outgoing(B, data.clone()).unwrap();
+        sender.drain_outbound();
+        sender.poll(2_000);
+        shuttle(&mut sender, &mut receiver);
+        receiver.accept_offer(&id).unwrap();
+        receiver.drain_outbound();
+        receiver.poll(4_000);
+        // Only the request survives; it implies acceptance.
+        for item in receiver.drain_outbound() {
+            if matches!(item.frame, ResourceFrame::RequestMissing { .. }) {
+                sender.handle_frame(B, item.frame).unwrap();
+            }
+        }
+        assert_eq!(state(&sender), TransferState::Active);
+        for item in sender.drain_outbound().into_iter().skip(3) {
+            receiver.handle_frame(A, item.frame).unwrap();
+        }
+        receiver.poll(8_000);
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(receiver.completed_payload(&id).unwrap(), data.as_slice());
+        assert_eq!(state(&sender), TransferState::Complete);
+    }
+
+    #[test]
+    fn cancellation_is_retried_across_restart_until_acknowledged() {
+        let root = dir("cancel");
+        let mut sender = ResourceRuntime::open(Some(&root)).unwrap();
+        let mut receiver = memory();
+        let id = sender.start_outgoing(B, content(600)).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        let key = sender.transfers()[0].id.clone();
+        sender.cancel_transfer(&id).unwrap();
+        sender.drain_outbound();
+        drop(sender);
+
+        let mut sender = ResourceRuntime::open(Some(&root)).unwrap();
+        sender.poll(1_000);
+        assert!(matches!(
+            sender.drain_outbound()[0].frame,
+            ResourceFrame::Cancel { .. }
+        ));
+        sender.poll(60_000);
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(state(&receiver), TransferState::Cancelled);
+        assert!(receiver.transfers()[0].ended_by_peer);
+        assert!(!sender.cancel_pending(&key));
+        sender.poll(600_000);
+        assert_eq!(sender.drain_outbound(), Vec::new());
+
+        // The receiver can cancel an active transfer too.
+        let id = sender.start_outgoing(B, content(600)).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        receiver.accept_offer(&id).unwrap();
+        receiver.cancel_transfer(&id).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(state(&sender), TransferState::Cancelled);
+        let _removed = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn transfer_persists_partial_chunks_and_resumes_after_reopen() {
+        let root = dir("resume");
+        let data = content(600);
+        let mut sender = memory();
+        let id = sender.start_outgoing(B, data.clone()).unwrap();
+        let mut receiver = ResourceRuntime::open(Some(&root)).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        drop(receiver);
+        let mut receiver = ResourceRuntime::open(Some(&root)).unwrap();
+        assert_eq!(state(&receiver), TransferState::Pending);
+        receiver.accept_offer(&id).unwrap();
+        for item in receiver.drain_outbound() {
+            sender.handle_frame(B, item.frame).unwrap();
+        }
+        let chunks = sender.drain_outbound();
+        for chunk in chunks.iter().take(2) {
+            receiver.handle_frame(A, chunk.frame.clone()).unwrap();
+        }
         assert_eq!(
-            runtime.completed_payload_bytes,
-            MAX_COMPLETED_PAYLOADS.saturating_mul(256)
+            fs::read_dir(root.join(RESOURCE_QUARANTINE_DIR))
+                .unwrap()
+                .count(),
+            1
         );
+        drop(receiver);
 
-        let taken = runtime.take_completed_payload(ids.last().unwrap()).unwrap();
-        assert_eq!(taken.len(), 256);
-        assert!(runtime.completed_payload(ids.last().unwrap()).is_none());
-        assert!(runtime.completed_payload_order.len() < MAX_COMPLETED_PAYLOADS);
-
-        runtime.store_completed_payload(
-            String::from("huge"),
-            vec![0_u8; MAX_COMPLETED_PAYLOAD_BYTES.saturating_add(1)],
+        let mut reopened = ResourceRuntime::open(Some(&root)).unwrap();
+        assert_eq!(reopened.statuses()[0].chunks_received, 2);
+        for chunk in chunks.into_iter().skip(2) {
+            reopened.handle_frame(A, chunk.frame).unwrap();
+        }
+        assert_eq!(reopened.completed_payload(&id).unwrap(), data.as_slice());
+        assert_eq!(
+            fs::read_dir(root.join(RESOURCE_QUARANTINE_DIR))
+                .unwrap()
+                .count(),
+            0
         );
-        assert!(runtime.completed_payload("huge").is_none());
-        assert!(runtime.completed_payload_bytes <= MAX_COMPLETED_PAYLOAD_BYTES);
+        shuttle(&mut sender, &mut reopened);
+        assert_eq!(state(&sender), TransferState::Complete);
+        let key = reopened.transfers()[0].id.clone();
+        drop(reopened);
+
+        let reopened = ResourceRuntime::open(Some(&root)).unwrap();
+        assert_eq!(state(&reopened), TransferState::Complete);
+        assert_eq!(reopened.completed_payload(&id).unwrap(), data.as_slice());
+        drop(reopened);
+
+        fs::write(root.join(RESOURCE_STORE_DIR).join(&key), content(599)).unwrap();
+        let reopened = ResourceRuntime::open(Some(&root)).unwrap();
+        assert_eq!(state(&reopened), TransferState::Failed);
+        assert_eq!(reopened.transfers()[0].verification, "failed");
+        assert!(reopened.completed_payload(&id).is_none());
+        let _removed = fs::remove_dir_all(&root);
     }
 
     #[test]
     fn state_byte_limit_fails_transfer_without_writing_oversized_state() {
-        static NEXT_DIR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-        let sequence = NEXT_DIR.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "quantlinks-resource-limit-{}-{sequence}",
-            std::process::id()
-        ));
-        let _removed = fs::remove_dir_all(&dir);
-        let a = EndpointId::from_bytes([1; 16]);
-        let b = EndpointId::from_bytes([2; 16]);
-        let content: Vec<u8> = (0..600_u32)
-            .map(|value| u8::try_from(value % 251).unwrap_or(0))
-            .collect();
-        let mut sender = ResourceRuntime::open(None).unwrap();
-        let _id = sender.start_outgoing(b, content).unwrap();
-        let offer = sender.drain_outbound().remove(0);
-
-        let mut receiver = ResourceRuntime::open(Some(&dir)).unwrap();
-        receiver.handle_frame(a, offer.frame.clone()).unwrap();
-        receiver.state_byte_limit = 64;
-        let request = receiver.drain_outbound().remove(0);
-        sender.handle_frame(b, request.frame).unwrap();
-        let chunks = sender.drain_outbound();
+        let root = dir("state-limit");
+        let mut sender = memory();
+        let id = sender.start_outgoing(B, content(600)).unwrap();
+        let offer = sender.drain_outbound().remove(0).frame;
+        let mut receiver = ResourceRuntime::open(Some(&root)).unwrap();
+        receiver.handle_frame(A, offer).unwrap();
+        receiver.drain_outbound();
+        let state_path = root.join(RESOURCE_STATE_FILE_NAME);
+        let before = fs::read(&state_path).unwrap();
+        receiver.consent.state_byte_limit = 1;
         let error = receiver
-            .handle_frame(a, chunks[0].frame.clone())
-            .expect_err("state limit must fail the transfer");
+            .accept_offer(&id)
+            .expect_err("state limit must fail persistence");
         assert!(matches!(error, ResourceError::LimitExceeded(_)));
-        assert!(receiver.incoming.is_empty());
-        assert!(receiver.statuses().iter().any(|row| row.state == "failed"));
-        let persisted = fs::read_to_string(dir.join(RESOURCE_STATE_FILE_NAME)).unwrap();
-        assert!(persisted.len() <= 64);
-        let _cleanup = fs::remove_dir_all(&dir);
+        assert_eq!(receiver.transfers()[0].state, TransferState::Pending);
+        assert_eq!(fs::read(&state_path).unwrap(), before);
+        let _removed = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn completion_waits_for_durable_storage() {
+        let root = dir("durable");
+        let (mut sender, mut receiver) = (memory(), ResourceRuntime::open(Some(&root)).unwrap());
+        receiver.attach_consumer(std::sync::Arc::default());
+        let id = sender.start_outgoing(B, content(300)).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        receiver.accept_offer(&id).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(state(&sender), TransferState::Active);
+        assert_eq!(state(&receiver), TransferState::Verifying);
+        assert!(receiver.local_payload(&id).is_none());
+        drop(receiver);
+
+        let mut receiver = ResourceRuntime::open(Some(&root)).unwrap();
+        receiver.attach_consumer(std::sync::Arc::default());
+        let (record, bytes) = receiver.take_verified().remove(0);
+        assert_eq!(bytes, content(300));
+        assert!(receiver.transfer_bytes(&record.id).is_none());
+        receiver.settle_transfer(&record.id, Ok(false)).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(state(&sender), TransferState::Complete);
+        let _removed = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn forged_content_id_fails_verification() {
+        let mut receiver = memory();
+        let data = content(100);
+        let mut offer = ResourceOffer::new(&data, 128).unwrap();
+        offer.id = ResourceId::from_content(b"something else").unwrap();
+        receiver
+            .handle_frame(
+                A,
+                ResourceFrame::DescribedOffer {
+                    offer: offer.clone(),
+                    descriptor: OfferDescriptor {
+                        transfer: ResourceId::from_content(b"t").unwrap(),
+                        purpose: TransferPurpose::File,
+                        name: String::from("x"),
+                        mime: String::from("text/plain"),
+                        message_id: String::new(),
+                    },
+                },
+            )
+            .unwrap();
+        receiver.accept_offer(&offer.id.to_string()).unwrap();
+        receiver.drain_outbound();
+        receiver
+            .handle_frame(
+                A,
+                ResourceFrame::Chunk(ResourceChunk {
+                    id: offer.id,
+                    index: 0,
+                    data,
+                }),
+            )
+            .unwrap();
+        assert_eq!(state(&receiver), TransferState::Failed);
+        assert!(matches!(
+            receiver.drain_outbound()[0].frame,
+            ResourceFrame::Cancel { .. }
+        ));
     }
 
     #[test]
     fn ignores_resource_frames_from_unbound_peers() {
-        let a = EndpointId::from_bytes([1; 16]);
-        let b = EndpointId::from_bytes([2; 16]);
         let eve = EndpointId::from_bytes([9; 16]);
-        let content: Vec<u8> = (0..300_u32)
-            .map(|value| u8::try_from(value % 251).unwrap())
-            .collect();
-        let mut sender = ResourceRuntime::open(None).unwrap();
-        let id = sender.start_outgoing(b, content.clone()).unwrap();
-        let mut receiver = ResourceRuntime::open(None).unwrap();
-
-        let offer = sender.drain_outbound().remove(0);
-        let ResourceFrame::Offer(resource_offer) = offer.frame.clone() else {
-            panic!("expected offer");
-        };
-        receiver.handle_frame(a, offer.frame).unwrap();
-        let request = receiver.drain_outbound().remove(0);
-        sender.handle_frame(eve, request.frame.clone()).unwrap();
-        assert_eq!(sender.drain_outbound(), Vec::new());
-        sender.handle_frame(b, request.frame).unwrap();
-        let chunks = sender.drain_outbound();
-        assert_ne!(chunks, Vec::new());
-
-        receiver.handle_frame(eve, chunks[0].frame.clone()).unwrap();
-        assert_eq!(receiver.drain_outbound(), Vec::new());
-        receiver.handle_frame(a, chunks[0].frame.clone()).unwrap();
-        let ack = receiver.drain_outbound().remove(0);
-        sender.handle_frame(eve, ack.frame.clone()).unwrap();
-        assert_eq!(sender.statuses()[0].chunks_received, 0);
-        sender.handle_frame(b, ack.frame).unwrap();
-        assert!(sender.statuses()[0].chunks_received >= 1);
-
-        let complete = ResourceFrame::Complete {
-            id: resource_offer.id,
-        };
-        sender.handle_frame(eve, complete.clone()).unwrap();
-        assert!(sender.outgoing.contains_key(&id));
-        for chunk in chunks.into_iter().skip(1) {
-            receiver.handle_frame(a, chunk.frame).unwrap();
+        let (mut sender, mut receiver) = (memory(), memory());
+        let id = sender.start_outgoing(B, content(300)).unwrap();
+        let offer = sender.drain_outbound().remove(0).frame;
+        let wire = target(&offer);
+        receiver.handle_frame(A, offer).unwrap();
+        receiver.drain_outbound();
+        receiver.accept_offer(&id).unwrap();
+        let frames = receiver.drain_outbound();
+        for item in &frames {
+            sender.handle_frame(eve, item.frame.clone()).unwrap();
         }
-        for outbound_ack in receiver.drain_outbound() {
-            if matches!(outbound_ack.frame, ResourceFrame::Ack { .. }) {
-                sender.handle_frame(b, outbound_ack.frame).unwrap();
-            }
+        sender
+            .handle_frame(eve, ResourceFrame::Complete { id: wire.id })
+            .unwrap();
+        receiver
+            .handle_frame(
+                eve,
+                ResourceFrame::Cancel {
+                    target: wire,
+                    reason: net_resource::EndReason::User,
+                },
+            )
+            .unwrap();
+        assert_eq!(state(&sender), TransferState::Pending);
+        assert_eq!(state(&receiver), TransferState::Active);
+        receiver.drain_outbound();
+        for item in frames {
+            sender.handle_frame(B, item.frame).unwrap();
         }
-        assert_eq!(receiver.completed_payload(&id).unwrap(), content.as_slice());
-        sender.handle_frame(eve, complete.clone()).unwrap();
-        sender.handle_frame(b, complete).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(state(&sender), TransferState::Complete);
+    }
+
+    #[test]
+    fn same_content_transfers_run_one_after_another() {
+        let (mut sender, mut receiver) = (memory(), memory());
+        for name in ["one", "two"] {
+            let descriptor = OfferDescriptor {
+                transfer: ResourceId::from_content(b"unused").unwrap(),
+                purpose: TransferPurpose::Attachment,
+                name: String::from(name),
+                mime: String::from("text/plain"),
+                message_id: String::new(),
+            };
+            sender
+                .start_described(B, content(500), descriptor, serde_json::Value::Null)
+                .unwrap();
+        }
+        shuttle(&mut sender, &mut receiver);
+        assert_eq!(receiver.transfers().len(), 1);
+        let first = receiver.transfers()[0].id.clone();
+        receiver.accept_offer(&first).unwrap();
+        shuttle(&mut sender, &mut receiver);
+        sender.poll(10_000);
+        shuttle(&mut sender, &mut receiver);
+        let second = receiver.transfers()[1].id.clone();
+        receiver.accept_offer(&second).unwrap();
+        shuttle(&mut sender, &mut receiver);
         assert!(
             sender
-                .statuses()
+                .transfers()
                 .iter()
-                .any(|row| row.resource_id == id && row.state == "complete")
+                .all(|t| t.state == TransferState::Complete)
         );
     }
 
     #[test]
     fn caps_incoming_transfers_per_peer() {
-        let a = EndpointId::from_bytes([1; 16]);
-        let mut receiver = ResourceRuntime::open(None).unwrap();
-        for index in 0..MAX_INCOMING_PER_PEER {
-            let mut sender = ResourceRuntime::open(None).unwrap();
-            let content = vec![u8::try_from(index).unwrap(); 32];
+        let mut receiver = memory();
+        let offer = |index: usize| {
+            let mut sender = memory();
             let _id = sender
-                .start_outgoing(EndpointId::from_bytes([2; 16]), content)
+                .start_outgoing(B, vec![u8::try_from(index).unwrap(); 32])
                 .unwrap();
-            let offer = sender.drain_outbound().remove(0);
-            receiver.handle_frame(a, offer.frame).unwrap();
+            sender.drain_outbound().remove(0).frame
+        };
+        for index in 0..MAX_OFFERS_PER_PEER {
+            receiver.handle_frame(A, offer(index)).unwrap();
         }
-        let mut extra = ResourceRuntime::open(None).unwrap();
-        let _id = extra
-            .start_outgoing(EndpointId::from_bytes([2; 16]), vec![7; 32])
-            .unwrap();
-        let offer = extra.drain_outbound().remove(0);
         let error = receiver
-            .handle_frame(a, offer.frame)
+            .handle_frame(A, offer(99))
             .expect_err("per-peer incoming cap");
         assert!(matches!(error, ResourceError::LimitExceeded(_)));
-        assert_eq!(receiver.incoming.len(), MAX_INCOMING_PER_PEER);
+        assert_eq!(receiver.transfers().len(), MAX_OFFERS_PER_PEER);
+    }
+
+    #[test]
+    fn completed_payloads_are_bounded_and_consumable() {
+        let mut runtime = memory();
+        let ids: Vec<String> = (0..MAX_COMPLETED_PAYLOADS + 2)
+            .map(|index| format!("id-{index}"))
+            .collect();
+        for id in &ids {
+            runtime.store_completed_payload(id.clone(), vec![1; 256]);
+        }
+        assert_eq!(runtime.completed_payloads.len(), MAX_COMPLETED_PAYLOADS);
+        assert!(runtime.completed_payload(&ids[0]).is_none());
+        let taken = runtime.take_completed_payload(ids.last().unwrap()).unwrap();
+        assert_eq!(taken.len(), 256);
     }
 
     #[test]
     fn outgoing_payload_survives_reopen_and_is_readable() {
-        static NEXT_DIR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-        let sequence = NEXT_DIR.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "quantlinks-resource-out-{}-{sequence}",
-            std::process::id()
-        ));
-        let remote = EndpointId::from_bytes([2; 16]);
-        let content = vec![9_u8; 300];
-        let mut sender = ResourceRuntime::open(Some(&dir)).unwrap();
-        let id = sender.start_outgoing(remote, content.clone()).unwrap();
-        assert_eq!(sender.local_payload(&id).unwrap(), content.as_slice());
+        let root = dir("out");
+        let mut sender = ResourceRuntime::open(Some(&root)).unwrap();
+        let id = sender.start_outgoing(B, content(300)).unwrap();
+        assert_eq!(sender.local_payload(&id).unwrap(), content(300).as_slice());
         drop(sender);
 
-        let mut reopened = ResourceRuntime::open(Some(&dir)).unwrap();
-        assert_eq!(reopened.local_payload(&id).unwrap(), content.as_slice());
+        let mut reopened = ResourceRuntime::open(Some(&root)).unwrap();
+        assert_eq!(
+            reopened.local_payload(&id).unwrap(),
+            content(300).as_slice()
+        );
+        reopened.poll(0);
         let offer = reopened.drain_outbound();
         assert_eq!(offer.len(), 1);
-        assert_eq!(offer[0].destination, remote);
-        let _removed = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn completed_payload_survives_reopen_for_preview() {
-        static NEXT_DIR: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
-        let sequence = NEXT_DIR.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
-        let dir = std::env::temp_dir().join(format!(
-            "quantlinks-resource-complete-{}-{sequence}",
-            std::process::id()
-        ));
-        let remote = EndpointId::from_bytes([2; 16]);
-        let content = vec![7_u8; 300];
-        let mut sender = ResourceRuntime::open(Some(&dir)).unwrap();
-        let id = sender.start_outgoing(remote, content.clone()).unwrap();
-        sender.store_completed_payload(id.clone(), content.clone());
-        sender.outgoing.remove(&id);
-        sender.persist().unwrap();
-        drop(sender);
-
-        let reopened = ResourceRuntime::open(Some(&dir)).unwrap();
-        assert_eq!(reopened.local_payload(&id).unwrap(), content.as_slice());
-        let _removed = fs::remove_dir_all(&dir);
+        assert_eq!(offer[0].destination, B);
+        let _removed = fs::remove_dir_all(&root);
     }
 }

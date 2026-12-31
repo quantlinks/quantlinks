@@ -383,6 +383,8 @@ pub struct MeshRuntime {
     queued_total: usize,
     /// Per-origin packet sequence.
     next_sequence: u64,
+    /// Whether transit forwarding is suspended with the relay workload.
+    relay_suspended: bool,
 }
 
 impl MeshRuntime {
@@ -398,6 +400,7 @@ impl MeshRuntime {
             queues: alloc::collections::BTreeMap::new(),
             queued_total: 0,
             next_sequence: 0,
+            relay_suspended: false,
         }
     }
 
@@ -413,6 +416,7 @@ impl MeshRuntime {
             queues: alloc::collections::BTreeMap::new(),
             queued_total: 0,
             next_sequence: 0,
+            relay_suspended: false,
         }
     }
 
@@ -433,6 +437,7 @@ impl MeshRuntime {
             queues: alloc::collections::BTreeMap::new(),
             queued_total: 0,
             next_sequence: 0,
+            relay_suspended: false,
         };
         runtime.configure_router(local)?;
         Ok(runtime)
@@ -460,6 +465,11 @@ impl MeshRuntime {
         )?;
         self.router = Some(router);
         Ok(())
+    }
+
+    /// Suspends or resumes transit forwarding for other endpoints.
+    pub(crate) const fn set_relay_suspended(&mut self, suspended: bool) {
+        self.relay_suspended = suspended;
     }
 
     /// Returns the interface registry.
@@ -840,6 +850,12 @@ impl MeshRuntime {
         let mut dispatch = MeshDispatch::default();
         let mut path_response_to: Option<EndpointId> = None;
         for action in actions {
+            if self.relay_suspended
+                && matches!(action, RouteAction::Forward { .. } | RouteAction::Flood(_))
+            {
+                self.counters.dropped = self.counters.dropped.saturating_add(1);
+                continue;
+            }
             match action {
                 RouteAction::Deliver(delivered) => {
                     if delivered.kind == PacketKind::PathRequest

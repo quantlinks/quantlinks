@@ -95,10 +95,12 @@ impl From<net_local_ipc::LocalIpcError> for CliError {
 
 mod args;
 mod commands;
+mod embedded;
 mod identity;
 mod offline;
 mod overview;
 mod presence;
+pub use embedded::{Embedded, run_embedded, run_saving};
 pub use identity::device_key;
 pub use presence::decide_operation;
 
@@ -117,6 +119,9 @@ fn now_ms() -> u64 {
 }
 
 fn read_passphrase(path: &Path) -> Result<SecretBytes, CliError> {
+    if let Some(secret) = embedded::secret(path) {
+        return secret;
+    }
     let text = fs::read_to_string(path).map_err(|error| CliError(error.to_string()))?;
     let trimmed = text.trim_end_matches(['\r', '\n']);
     if trimmed.len() < 8 {
@@ -229,6 +234,10 @@ pub fn init(state_dir: &Path, passphrase_file: &Path) -> Result<String, CliError
 
 fn emit_public(text: &str) {
     use std::io::Write as _;
+
+    if embedded::capture(text) {
+        return;
+    }
     let mut stdout = std::io::stdout().lock();
     let _result = stdout
         .write_all(text.as_bytes())
@@ -772,18 +781,7 @@ fn invite_secret(
 pub fn invitations(state_dir: &Path) -> Result<String, CliError> {
     match admin_call(state_dir, &AdminRequest::ListInvitations)? {
         AdminResponse::Invitations { invitations } => {
-            presence::printable(&serde_json::Value::Array(
-                invitations
-                    .iter()
-                    .map(|entry| {
-                        serde_json::json!({
-                            "id": net_access::key::hex_bytes_for_platform(&entry.id),
-                            "endpoint": entry.endpoint,
-                            "expires_at": entry.expires_at,
-                        })
-                    })
-                    .collect(),
-            ))
+            presence::printable(&net_access::overview::invitations(&invitations))
         }
         other => Err(CliError::from(format!("unexpected response: {other:?}"))),
     }
@@ -826,7 +824,10 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
         if identity::handles(command) {
             return identity::run(command, rest);
         }
-        if let Some(result) = offline::run(command, rest).or_else(|| presence::run(command, rest)) {
+        if let Some(result) = offline::run(command, rest)
+            .or_else(|| presence::run(command, rest))
+            .or_else(|| embedded::run(command, rest))
+        {
             return result;
         }
     }
@@ -1017,5 +1018,5 @@ pub fn run(args: &[String]) -> Result<String, CliError> {
 pub fn usage() -> String {
     [String::from(
         "Usage: quantlinks-access <command> --state-dir DIR [options]\n  init --passphrase-file FILE\n  status\n  pending\n  approve <pending-hex> --passphrase-file FILE --grant CAP:KIND[:RESOURCE]... [--days N]\n  deny <pending-hex>\n  grants\n  revoke <grant-id> --passphrase-file FILE\n  revoke-client <client-id> --passphrase-file FILE\n  invite <endpoint> --passphrase-file FILE [--seconds N] [--out FILE]\n  invitations\n  enroll-service <mailbox> --passphrase-file FILE [--out FILE]\n  services\n  publish-directory <mailbox> <file> [--passphrase-file FILE]\n  delivery\n  settings\n  ingress-set <policy.json> --passphrase-file FILE\n  remote-status\n",
-    ), identity::USAGE.into(), offline::USAGE.into(), presence::USAGE.into()].concat()
+    ), identity::USAGE.into(), offline::USAGE.into(), presence::USAGE.into(), embedded::USAGE.into()].concat()
 }

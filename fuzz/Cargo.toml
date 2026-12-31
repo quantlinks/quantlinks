@@ -26,6 +26,7 @@ net-overlay = { package = "quantlinks-net-overlay", path = "../crates/net-overla
 net-plugins = { package = "quantlinks-net-plugins", path = "../crates/net-plugins" }
 net-policy = { package = "quantlinks-net-policy", path = "../crates/net-policy" }
 net-resolver = { package = "quantlinks-net-resolver", path = "../crates/net-resolver" }
+net-resource = { package = "quantlinks-net-resource", path = "../crates/net-resource" }
 net-sync = { package = "quantlinks-net-sync", path = "../crates/net-sync" }
 net-update = { package = "quantlinks-net-update", path = "../crates/net-update" }
 net-vpn = { package = "quantlinks-net-vpn", path = "../crates/net-vpn" }

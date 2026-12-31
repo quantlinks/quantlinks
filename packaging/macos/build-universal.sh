@@ -24,7 +24,9 @@ if [[ "${USE_CARGO_AUDITABLE:-0}" == "1" ]]; then
   cargo_args=(auditable build --locked --release)
 fi
 for target in x86_64-apple-darwin aarch64-apple-darwin; do
-  cargo "${cargo_args[@]}" --target "$target" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-accessctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy --features quantlinks-node-daemon/hardware
+  cargo "${cargo_args[@]}" --target "$target" -p quantlinks-node-daemon -p quantlinks-netctl -p quantlinks-accessctl -p quantlinks-net-release -p quantlinks-net-obs -p quantlinks-net-telemetry-collector -p quantlinks-net-policy -p quantlinks-net-vpn --features quantlinks-node-daemon/hardware
+  CARGO_TARGET_DIR="target/media-${target}" cargo build --locked --release \
+    --manifest-path crates/quantlinks-media/Cargo.toml --target "$target"
   scripts/release/build-desktop.sh "$target" "target/desktop-${target}" \
     "target/${target}/release/quantlinks-access" >/dev/null
 done
@@ -40,7 +42,7 @@ binaries=(
   netd netctl quantlinks-access net-release quantlinks-transport quantlinks-relay quantlinks-gateway
   quantlinks-bootstrap quantlinks-propagation quantlinks-identity
   quantlinks-update-server quantlinks-telemetry-collector quantlinks-telemetry-ingest
-  quantlinks-policy-sign
+  quantlinks-policy-sign quantlinks-tun-helper quantlinks-media
   quantlinks-desktop
 )
 for binary in "${binaries[@]}"; do
@@ -51,6 +53,10 @@ for binary in "${binaries[@]}"; do
   if [[ "$binary" == "quantlinks-desktop" ]]; then
     left="$desktop_left"
     right="$desktop_right"
+  fi
+  if [[ "$binary" == "quantlinks-media" ]]; then
+    left="target/media-x86_64-apple-darwin/x86_64-apple-darwin/release/quantlinks-media"
+    right="target/media-aarch64-apple-darwin/aarch64-apple-darwin/release/quantlinks-media"
   fi
   if [[ ! -x "$left" || ! -x "$right" ]]; then
     echo "error: missing universal input for $binary ($left / $right)" >&2

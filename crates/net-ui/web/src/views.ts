@@ -9,7 +9,16 @@ import { renderSharedFiles } from "./files";
 import { renderDashboard } from "./dashboard";
 import { presetCapabilityToml, routingCapabilitiesForPreset } from "./onboarding";
 import { renderQrSvg } from "./qr";
+import { loadWorkflowState, workflowAction, workflowCall } from "./workflows";
 import { renderSetupWizard } from "./setup";
+import {
+  openSitePreview,
+  renderContactSites,
+  renderHostedSiteControls,
+  renderIncomingTransfersCard,
+  renderMediaSessionsCard,
+  renderVpnNetworksCard,
+} from "./workflowUi";
 import { friendlyErrorMessage } from "./errors";
 import { clear, el } from "./dom";
 import { pageRow, pageSection } from "./layout";
@@ -46,8 +55,6 @@ import {
   contactsFromRecords,
   parseContactLink,
   profilesFromRecords,
-  removeContactEndpoint,
-  saveContactEndpoint,
   saveSetupDismissed,
   saveSetupGuideHidden,
   shortPeerIdentifier,
@@ -678,9 +685,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       (contact) =>
         contact.peer === parsed.peer ||
         (parsed.endpoint.length > 0 &&
-          (contact.endpoint.toLowerCase() === parsed.endpoint.toLowerCase() ||
-            (state.contactEndpoints[contact.peer] ?? "").toLowerCase() ===
-              parsed.endpoint.toLowerCase())),
+          contact.endpoint.toLowerCase() === parsed.endpoint.toLowerCase()),
     );
     if (!existing && state.contacts.length >= 4096) {
       throw new Error(i18n.t("contact-limit"));
@@ -701,13 +706,6 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       parsed.endpoint || existing?.endpoint || "",
     );
     state.contacts = contactsFromRecords(response.contacts);
-    if (parsed.endpoint.length > 0) {
-      state.contactEndpoints = saveContactEndpoint(
-        existing?.peer ?? parsed.peer,
-        parsed.endpoint,
-        state.contactEndpoints,
-      );
-    }
     state.pendingContactLink = "";
     state.formDrafts.contactAddLink = "";
     state.formDrafts.contactAddPetname = "";
@@ -897,6 +895,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
         });
         profile.append(serviceList);
       }
+      profile.append(renderContactSites(ctx, contact.peer));
       const refreshServices = el(
         "button",
         {
@@ -928,8 +927,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
       });
       profile.append(el("div", { class: "action-row" }, [refreshServices]));
       article.append(profile);
-      const contactIdentifier =
-        (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase() || contact.peer;
+      const contactIdentifier = contact.endpoint.trim().toLowerCase() || contact.peer;
       const safety = el("code", {
         class: "safety-number",
         id: `contact-safety-${index}`,
@@ -1043,7 +1041,6 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
             "",
             workspaceIdempotencyKey("contact-remove"),
           );
-          state.contactEndpoints = removeContactEndpoint(contact.peer, state.contactEndpoints);
           state.contacts = contactsFromRecords(response.contacts);
           ctx.setNotice(i18n.t("contact-removed"));
         });
@@ -1075,7 +1072,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
             petname,
             contact.claimedName,
             workspaceIdempotencyKey("contact-rename"),
-            contact.endpoint || state.contactEndpoints[contact.peer] || "",
+            contact.endpoint || "",
           );
           state.contacts = contactsFromRecords(response.contacts);
           ctx.setNotice(i18n.t("contact-renamed", { name: petname }));
@@ -1412,12 +1409,23 @@ function renderPendingShareCard(ctx: ViewContext): HTMLElement | null {
   );
   preview.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const response = await client.readShareLink(state.pendingShareId);
+      const opened = await client.workflowCall<{
+        ok?: boolean;
+        share?: { label?: string; name?: string; size?: number; digest?: string; publisher?: string };
+        error?: { code?: string; message?: string };
+      }>("links.open", { link: `p2p://share/${state.pendingShareId}` });
+      const result = opened.result;
+      if (result.ok !== true) {
+        throw new Error(
+          `[${result.error?.code ?? "unavailable"}] ${result.error?.message ?? i18n.t("share-preview-unavailable")}`,
+        );
+      }
+      const share = result.share ?? {};
       ctx.setNotice(
         i18n.t("share-preview-notice", {
-          id: response.id,
-          size: i18n.richNumber(response.size_bytes),
-          digest: response.digest_hex.slice(0, 12),
+          id: share.label ?? share.name ?? state.pendingShareId,
+          size: i18n.richNumber(share.size ?? 0),
+          digest: (share.digest ?? "").slice(0, 12),
         }),
       );
     });
@@ -2265,7 +2273,7 @@ function renderTransferStartCard(ctx: ViewContext): HTMLElement {
   });
   const destinations = el("datalist", { id: "transfer-destination-options" });
   for (const contact of state.contacts) {
-    const endpoint = state.contactEndpoints[contact.peer];
+    const endpoint = contact.endpoint;
     if (!endpoint) continue;
     destinations.append(el("option", { value: endpoint }, [contactLabel(state.contacts, contact.peer)]));
   }
@@ -2370,29 +2378,7 @@ function renderTransferStartCard(ctx: ViewContext): HTMLElement {
 }
 
 function renderActiveTransfersCard(ctx: ViewContext): HTMLElement {
-  const { i18n, state } = ctx;
-  const transfers = state.diagnostics?.resource_transfers ?? [];
-  return card(i18n.t("transfer-current-title"), [
-    transfers.length === 0
-      ? emptyMessage(i18n, "transfer-current-empty")
-      : table(
-          i18n.t("transfer-current-title"),
-          [
-            i18n.t("diagnostics-resource-id"),
-            i18n.t("diagnostics-resource-direction"),
-            i18n.t("diagnostics-resource-state"),
-            i18n.t("diagnostics-resource-progress"),
-            i18n.t("diagnostics-resource-bytes"),
-          ],
-          transfers.map((transfer) => [
-            transfer.resource_id,
-            transfer.direction,
-            transfer.state,
-            `${transfer.chunks_received}/${transfer.chunks_total}`,
-            `${transfer.bytes_received}/${transfer.total_bytes}`,
-          ]),
-        ),
-  ], "card active-transfers-card");
+  return renderIncomingTransfersCard(ctx);
 }
 
 function renderSiteHostCard(ctx: ViewContext): HTMLElement {
@@ -2442,26 +2428,22 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
     void runAction(ctx, async () => {
       const siteTarget = target.value.trim();
       if (siteTarget.length === 0) throw new Error(i18n.t("site-host-required"));
-      const expirySecs = Number.parseInt(expiry.value || "0", 10);
-      const expiresAtMs = Number.isFinite(expirySecs) && expirySecs > 0 ? Date.now() + expirySecs * 1000 : 0;
-      const before = new Set(state.shareLinks.map((link) => link.id));
-      const response = await client.mutateWorkspaceExtras({
-        action: "share_create",
-        kind: "site",
-        target: siteTarget,
-        label: label.value.trim(),
-        expires_at_ms: expiresAtMs,
-        idempotency_key: workspaceIdempotencyKey("site-host"),
+      const title = label.value.trim();
+      const created = await workflowCall<{ address?: string; id?: string }>("sites.publish", {
+        path: siteTarget,
+        ...(title.length > 0 ? { title } : {}),
+        visibility: "contacts",
       });
-      const created = response.share_links.find((link) => !before.has(link.id));
-      state.shareLinks = response.share_links;
       state.formDrafts.siteHostTarget = "";
       state.formDrafts.siteHostLabel = "";
       state.formDrafts.siteHostExpiry = "0";
-      ctx.setNotice(i18n.t("site-hosted", { id: created?.id ?? "" }));
+      ctx.setNotice(i18n.t("workflow-site-published", {
+        url: created.address ?? `p2p://site/${created.id ?? ""}/`,
+      }));
+      await loadState(client, state);
     });
   });
-  const siteLinks = state.shareLinks.filter((link) => link.kind === "site");
+  const siteLinks = loadWorkflowState().sites;
   const children: Array<Node | string | null | undefined> = [
     el("p", { class: "intro" }, [i18n.t("site-host-desc")]),
     el("p", { class: "explainer", id: "site-gateway-url" }, [
@@ -2492,7 +2474,7 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
     linksBlock.append(el("p", { class: "empty" }, [i18n.t("site-links-empty")]));
   } else {
     siteLinks.forEach((link, index) => {
-      const shareValue = `p2p://share/${link.id}`;
+      const shareValue = link.address || `p2p://site/${link.id}/`;
       const copy = el("button", {
         type: "button",
         id: `site-link-copy-${index}`,
@@ -2512,16 +2494,7 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
         ariaLabel: i18n.t("share-preview"),
       }, [i18n.t("share-preview")]);
       preview.addEventListener("click", () => {
-        void runAction(ctx, async () => {
-          const response = await client.readShareLink(link.id);
-          ctx.setNotice(
-            i18n.t("share-preview-notice", {
-              id: response.id,
-              size: i18n.richNumber(response.size_bytes),
-              digest: response.digest_hex.slice(0, 12),
-            }),
-          );
-        });
+        openSitePreview(ctx, link.id, link.title || shareValue);
       });
       const remove = el("button", {
         type: "button",
@@ -2531,20 +2504,17 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
       }, [i18n.t("share-delete")]);
       remove.addEventListener("click", () => {
         void runAction(ctx, async () => {
-          const response = await client.mutateWorkspaceExtras({
-            action: "share_delete",
-            id: link.id,
-            idempotency_key: workspaceIdempotencyKey("site-unhost"),
-          });
-          state.shareLinks = response.share_links;
+          await workflowAction("sites.unpublish", { id: link.id });
           ctx.setNotice(i18n.t("share-deleted"));
+          await loadState(client, state);
         });
       });
       linksBlock.append(
-        el("article", { class: "site-link-card", data: { shareLinkId: link.id } }, [
-          el("p", {}, [el("strong", {}, [link.label || link.target])]),
+        el("article", { class: "site-link-card", data: { siteId: link.id } }, [
+          el("p", {}, [el("strong", {}, [link.title || shareValue])]),
           el("code", { class: "share-link-value" }, [shareValue]),
-          el("p", { class: "explainer" }, [link.target]),
+          el("p", { class: "explainer" }, [link.address]),
+          renderHostedSiteControls(ctx, link.id, link.title || shareValue),
           el("div", { class: "action-row" }, [copy, preview, remove]),
         ]),
       );
@@ -2702,6 +2672,7 @@ function renderWorkloadsPage(ctx: ViewContext, _route: string): HTMLElement {
     card(i18n.t("media-title"), [
       workloadRows(ctx, workloadsOfKind(state.workloads, "media")),
     ]),
+    renderMediaSessionsCard(ctx),
     renderMediaControlCard(ctx),
   ];
   const mediaEvents = state.events.filter((event) => event.media);
@@ -3306,6 +3277,12 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     title: i18n.t("dns-card"),
     description: i18n.t("dns-intro"),
     children: [dnsCard],
+  }));
+  section.append(pageSection({
+    id: "network-vpn-groups",
+    title: i18n.t("workflow-vpn-title"),
+    description: i18n.t("workflow-vpn-intro"),
+    children: [renderVpnNetworksCard(ctx)],
   }));
   section.append(pageSection({
     id: "network-advanced-danger",
@@ -3959,7 +3936,7 @@ function renderDiagnosticsResourceTransfersCard(ctx: ViewContext): HTMLElement {
 }
 
 function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
-  const { i18n, state, client } = ctx;
+  const { i18n, state } = ctx;
   const consent = state.diagnostics?.telemetry_consent;
   const nowMs = Date.now();
   const defaultPublicFields =
@@ -3974,8 +3951,7 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     publicPublish: consent?.public_publish ?? false,
     publicFields: existingFields || defaultPublicFields,
     expiresAtMs: String(activeExpiry),
-    authorizationExpiresAtMs: String(nowMs + 5 * 60_000),
-    ownerStepUp: false,
+    passphrase: "",
   };
   const draft = state.telemetryDraft ?? defaultDraft;
   const updateDraft = (patch: Partial<TelemetryConsentDraft>): void => {
@@ -4030,15 +4006,36 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   expiresInput.addEventListener("input", () => {
     updateDraft({ expiresAtMs: expiresInput.value });
   });
-  const authorizationExpiresInput = el("input", {
-    id: "telemetry-authorization-expires-at",
-    type: "number",
-    name: "telemetry_authorization_expires_at_ms",
-    ariaLabel: i18n.t("diagnostics-telemetry-authorization-expires"),
+  const passphraseInput = el("input", {
+    id: "telemetry-step-up-passphrase",
+    type: "password",
+    name: "telemetry_step_up_passphrase",
+    ariaLabel: i18n.t("diagnostics-telemetry-passphrase"),
   });
-  authorizationExpiresInput.value = draft.authorizationExpiresAtMs;
-  authorizationExpiresInput.addEventListener("input", () => {
-    updateDraft({ authorizationExpiresAtMs: authorizationExpiresInput.value });
+  passphraseInput.setAttribute("autocomplete", "current-password");
+  passphraseInput.value = draft.passphrase;
+  passphraseInput.addEventListener("input", () => {
+    updateDraft({ passphrase: passphraseInput.value });
+  });
+  const enrollButton = el(
+    "button",
+    {
+      type: "button",
+      class: "secondary-button",
+      id: "telemetry-step-up-enroll",
+      ariaLabel: i18n.t("diagnostics-telemetry-enroll"),
+    },
+    [i18n.t("diagnostics-telemetry-enroll")],
+  );
+  enrollButton.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const current = state.telemetryDraft ?? draft;
+      if (current.passphrase.length < 8) {
+        throw new Error(i18n.t("diagnostics-telemetry-passphrase-required"));
+      }
+      await workflowCall("telemetry.enroll", { passphrase: current.passphrase });
+      ctx.setNotice(i18n.t("diagnostics-telemetry-enrolled"));
+    });
   });
   const grantButton = el(
     "button",
@@ -4063,25 +4060,40 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
     void runAction(ctx, async () => {
       const current = state.telemetryDraft ?? draft;
       const expiresAtMs = Number.parseInt(current.expiresAtMs, 10);
-      const authorizationExpiresAtMs = Number.parseInt(current.authorizationExpiresAtMs, 10);
-      if (!Number.isFinite(expiresAtMs) || !Number.isFinite(authorizationExpiresAtMs)) {
+      if (!Number.isFinite(expiresAtMs)) {
         throw new Error(i18n.t("diagnostics-telemetry-expires-at"));
       }
       const fields = current.publicFields
         .split(",")
         .map((field) => field.trim())
         .filter((field) => field.length > 0);
+      if (!current.privateExport && !current.publicPublish) {
+        throw new Error(i18n.t("diagnostics-telemetry-step-up-required"));
+      }
       if (current.publicPublish && fields.length === 0) {
         throw new Error(i18n.t("diagnostics-telemetry-fields-required"));
       }
-      const updated = await client.grantTelemetryConsent(
-        current.privateExport,
-        current.publicPublish,
-        fields,
-        expiresAtMs,
-        true,
-        authorizationExpiresAtMs,
+      if (current.passphrase.length === 0) {
+        throw new Error(i18n.t("diagnostics-telemetry-passphrase-required"));
+      }
+      const durationSecs = Math.min(
+        90 * 24 * 3600,
+        Math.max(60, Math.round((expiresAtMs - Date.now()) / 1000)),
       );
+      const updated = await workflowCall<{
+        active: boolean;
+        private_export: boolean;
+        public_publish: boolean;
+        public_fields: string[];
+        expires_at_ms: number;
+        digest_hex: string;
+      }>("telemetry.grant", {
+        passphrase: current.passphrase,
+        private_export: current.privateExport,
+        public_publish: current.publicPublish,
+        public_fields: fields,
+        duration_secs: durationSecs,
+      });
       state.diagnostics = state.diagnostics
         ? { ...state.diagnostics, telemetry_consent: updated }
         : state.diagnostics;
@@ -4091,7 +4103,14 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
   });
   revokeButton.addEventListener("click", () => {
     void runAction(ctx, async () => {
-      const updated = await client.revokeTelemetryConsent();
+      const updated = await workflowCall<{
+        active: boolean;
+        private_export: boolean;
+        public_publish: boolean;
+        public_fields: string[];
+        expires_at_ms: number;
+        digest_hex: string;
+      }>("telemetry.revoke", {});
       state.diagnostics = state.diagnostics
         ? { ...state.diagnostics, telemetry_consent: updated }
         : state.diagnostics;
@@ -4123,11 +4142,12 @@ function renderDiagnosticsTelemetryConsentCard(ctx: ViewContext): HTMLElement {
         ]),
       ]),
     ]),
+    el("div", { class: "form-row" }, [fieldsInput, expiresInput]),
     el("div", { class: "form-row" }, [
-      fieldsInput,
-      expiresInput,
-      authorizationExpiresInput,
+      passphraseInput,
+      enrollButton,
     ]),
+    el("p", { class: "explainer" }, [i18n.t("diagnostics-telemetry-step-up")]),
     el("div", { class: "action-row" }, [grantButton, revokeButton]),
   ];
   return el("section", { class: "card telemetry-consent-card" }, [

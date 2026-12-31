@@ -11,7 +11,6 @@
     reason = "CLI option fields are grouped by feature, boolean flags mirror CLI switches, and daemon startup wiring groups update-config validation"
 )]
 
-use core::time::Duration;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -49,6 +48,10 @@ struct Options {
     no_host_network: bool,
     /// Optional opt-in OTLP endpoint.
     otlp_endpoint: Option<String>,
+    /// Open platform gates in development builds.
+    dev_gates: bool,
+    /// Service manager that started this process.
+    managed_by: Option<String>,
     /// Optional injected Unix time seconds.
     time_unix: Option<u64>,
     /// Optional update trust-root JSON document path.
@@ -77,6 +80,8 @@ impl Default for Options {
             repair: false,
             no_host_network: false,
             otlp_endpoint: None,
+            dev_gates: false,
+            managed_by: None,
             time_unix: None,
             update_trust_root: None,
             update_channel: String::from("stable"),
@@ -94,6 +99,19 @@ fn parse_args() -> Result<Options, DaemonError> {
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--headless" => {}
+            "--dev-gates" => options.dev_gates = true,
+            "--managed-by" => {
+                let value = next_value(&mut args, "--managed-by")?;
+                if !matches!(
+                    value.as_str(),
+                    "launchd" | "systemd" | "task_scheduler" | "detached"
+                ) {
+                    return Err(DaemonError::InvalidConfig(format!(
+                        "unknown --managed-by value {value}"
+                    )));
+                }
+                options.managed_by = Some(value);
+            }
             "--web" => options.web = true,
             "--once" => options.once = true,
             "--doctor" => options.doctor = true,
@@ -177,7 +195,7 @@ fn state_dir_hash(path: &std::path::Path) -> u64 {
 fn run(options: &Options) -> Result<String, DaemonError> {
     if options.help {
         return Ok(String::from(
-            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--no-host-network] [--time-unix SECS] [--otlp-endpoint URL] [--policy-bundle PATH]... [--update-trust-root PATH --update-channel stable|beta|nightly] [--update-source URL]\n",
+            "Usage: netd [--headless] [--web --web-port N] [--role ROLE] [--state-dir DIR] [--socket NAME] [--session-file PATH] [--once] [--doctor --repair] [--no-host-network] [--dev-gates] [--managed-by MANAGER] [--time-unix SECS] [--otlp-endpoint URL] [--policy-bundle PATH]... [--update-trust-root PATH --update-channel stable|beta|nightly] [--update-source URL]\n       netd service <ensure|install|uninstall|start|stop|restart|status|render> --state-dir DIR [options]\n",
         ));
     }
     std::fs::create_dir_all(&options.state_dir)
@@ -244,6 +262,7 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         node_daemon::ObservabilityBridge::new(pipeline)
     };
     config = config.with_observability(Box::new(bridge));
+    config = config.with_development_gates(options.dev_gates);
     if let Some(seconds) = options.time_unix {
         config = config.with_time(TimeConfig::Samples {
             local_unix_ms: seconds.saturating_mul(1_000),
@@ -260,10 +279,12 @@ fn run(options: &Options) -> Result<String, DaemonError> {
             .as_millis();
         let local_unix_ms = u64::try_from(now_ms)
             .map_err(|_| DaemonError::TimeUnavailable(String::from("system time overflow")))?;
-        config = config.with_time(TimeConfig::Samples {
-            local_unix_ms,
-            samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 250)],
-        });
+        config = config
+            .with_time(TimeConfig::Samples {
+                local_unix_ms,
+                samples: vec![TimeSample::new(TimeSourceKind::Nts, 0, 250)],
+            })
+            .with_live_clock();
     }
     let update_channel = parse_update_channel(&options.update_channel)?;
     if let Some(trust_root_path) = &options.update_trust_root {
@@ -291,13 +312,6 @@ fn run(options: &Options) -> Result<String, DaemonError> {
         .clone()
         .unwrap_or_else(|| options.state_dir.join("netd-session.json"));
     daemon.write_session_file(&session_path)?;
-    let shutdown = daemon.shutdown_controller();
-    if options.web {
-        let web = daemon.web_server()?;
-        let _web_thread = std::thread::spawn(move || {
-            let _result = web.serve_forever();
-        });
-    }
     let endpoint = options.socket.as_ref().map_or_else(
         || LocalEndpoint::for_state_dir(&options.state_dir, options.role.key()),
         LocalEndpoint::new,
@@ -305,13 +319,12 @@ fn run(options: &Options) -> Result<String, DaemonError> {
     if !options.once {
         let server = daemon.local_server(endpoint)?;
         if options.web {
-            let _local_thread = std::thread::spawn(move || {
-                let _result = server.serve_forever();
+            let web = daemon.web_server()?;
+            let _web_thread = std::thread::spawn(move || {
+                let _result = web.serve_forever();
             });
-            wait_for_shutdown(&shutdown);
-            return Ok(String::new());
         }
-        server.serve_forever()?;
+        node_daemon::serve_foreground(&daemon, server, options.managed_by.as_deref())?;
         return Ok(String::new());
     }
     let server = daemon.local_server(endpoint.clone())?;
@@ -336,21 +349,6 @@ fn run(options: &Options) -> Result<String, DaemonError> {
     }
 }
 
-/// Blocks until the web bridge requests coordinated process shutdown and has
-/// finished writing its response.
-fn wait_for_shutdown(shutdown: &node_daemon::ShutdownController) {
-    while !shutdown.is_requested() {
-        std::thread::sleep(Duration::from_millis(25));
-    }
-    for _attempt in 0..200 {
-        if shutdown.response_flushed() {
-            break;
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    std::thread::sleep(Duration::from_millis(50));
-}
-
 /// Writes one line to stdout.
 fn emit_stdout(text: &str) -> std::io::Result<()> {
     writeln!(std::io::stdout().lock(), "{text}")
@@ -371,6 +369,21 @@ fn emit_stderr_best_effort(text: &str) {
 
 /// Entry point.
 fn main() -> ExitCode {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().map(String::as_str) == Some("service") {
+        return match node_daemon::run_service_cli(raw.get(1..).unwrap_or(&[])) {
+            Ok(output) => {
+                if !output.is_empty() {
+                    let _ignored = emit_stdout(&output);
+                }
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                emit_stderr_best_effort(&format!("netd: {error}"));
+                ExitCode::from(2)
+            }
+        };
+    }
     let options = match parse_args() {
         Ok(options) => options,
         Err(error) => {

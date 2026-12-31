@@ -607,6 +607,7 @@ export interface GetWorkspaceResponse {
   sync_conflicts: WorkspaceSyncConflictRecord[];
   installed_plugins: WorkspaceInstalledPluginRecord[];
   attachments: WorkspaceAttachmentRecord[];
+  workflows_json?: string;
 }
 
 export interface MutateWorkspaceExtrasRequest {
@@ -629,6 +630,7 @@ export interface MutateWorkspaceExtrasResponse {
   sync_conflicts: WorkspaceSyncConflictRecord[];
   attachments: WorkspaceAttachmentRecord[];
   content_hex: string;
+  workflows_json?: string;
 }
 
 export interface MutateContactResponse {
@@ -682,6 +684,13 @@ export interface NetApiClient {
     destinationHex: string,
     contentHex: string,
   ): Promise<StartResourceTransferResponse>;
+  // Workflow results are untyped JSON and callers supply the expected schema type.
+  // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+  workflowCall<T = unknown>(
+    operation: string,
+    args?: Record<string, unknown>,
+    payloadHex?: string,
+  ): Promise<{ result: T; payloadHex: string }>;
   installPlugin(
     manifestPath: string,
     wasmPath: string,
@@ -912,6 +921,12 @@ export function createClient(): NetApiClient {
   return clientFromCall(httpCall(launchToken));
 }
 
+function workflowIdempotencyKey(): string {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `ui-workflow-${hex}`;
+}
+
 function clientFromCall(call: ApiCall): NetApiClient {
   return {
     readShareLink: (id, maxBytes = 0) =>
@@ -921,6 +936,23 @@ function clientFromCall(call: ApiCall): NetApiClient {
         destination_hex: destinationHex,
         content_hex: contentHex,
       }),
+    // oxlint-disable-next-line typescript/no-unnecessary-type-parameters
+    workflowCall: async <T = unknown>(
+      operation: string,
+      args: Record<string, unknown> = {},
+      payloadHex = "",
+    ): Promise<{ result: T; payloadHex: string }> => {
+      const response: unknown = await call("workflow_call", {
+        operation,
+        args,
+        payload_hex: payloadHex,
+        idempotency_key: workflowIdempotencyKey(),
+      });
+      if (!isRecord(response) || typeof response["payload_hex"] !== "string") {
+        throw new Error("workflow call returned an invalid payload");
+      }
+      return { result: parseResult<T>(response["result"]), payloadHex: response["payload_hex"] };
+    },
     installPlugin: (manifestPath, wasmPath, tokenChainHex, idempotencyKey) =>
       call("install_plugin", {
         manifest_path: manifestPath,

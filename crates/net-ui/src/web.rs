@@ -24,15 +24,16 @@ use net_api::{
     ReadShareLinkResponse, RevokeDelegationResponse, SaveProfileResponse, SendMessageResponse,
     SetConnectivityPausedResponse, StartResourceTransferResponse, SupportAgentBundleInfo,
     SupportBundlePreviewResponse, SupportInboxActionResponse, TelemetryConsentInfo,
-    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse,
+    TransmitMessagesResponse, UpdateDnsBlocklistResponse, UpdatePlanResponse, WorkflowCallResponse,
     WriteSupportBundleResponse,
 };
 use serde_json::{Value, json};
 
 use crate::bundle::{find_asset, security_headers_static};
 
-/// Maximum accepted HTTP request size.
-pub const MAX_HTTP_REQUEST_BYTES: usize = 12 * 1024 * 1024;
+/// Maximum accepted HTTP request size, large enough for a hex-encoded
+/// 16 MiB workflow payload plus its JSON arguments.
+pub const MAX_HTTP_REQUEST_BYTES: usize = 36 * 1024 * 1024;
 
 /// Parsed HTTP request.
 #[non_exhaustive]
@@ -518,6 +519,22 @@ pub trait WebApiBackend: Send + Sync {
             "resource transfers are not supported by this backend",
         ))
     }
+    /// Invokes one named daemon workflow operation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an API error description.
+    fn workflow_call(
+        &self,
+        _operation: &str,
+        _args_json: &str,
+        _payload: &[u8],
+        _idempotency_key: &str,
+    ) -> Result<WorkflowCallResponse, String> {
+        Err(String::from(
+            "workflow calls are not supported by this backend",
+        ))
+    }
     /// Installs and starts a signed plugin from host-local files.
     ///
     /// # Errors
@@ -946,6 +963,7 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
             let content = decode_hex_bytes(&content_hex)?;
             to_value(&backend.start_resource_transfer(&destination_hex, &content)?)?
         }
+        "workflow_call" => dispatch_workflow_call(backend, params)?,
         "install_plugin" => {
             let manifest_path = required_str(params, "manifest_path")?;
             let wasm_path = required_str(params, "wasm_path")?;
@@ -1115,6 +1133,44 @@ pub fn dispatch_backend_call<B: WebApiBackend>(
         other => return Err(format!("unknown local API method {other}")),
     };
     Ok(value)
+}
+
+/// Transcodes and dispatches one `workflow_call` request.
+fn dispatch_workflow_call<B: WebApiBackend>(backend: &B, params: &Value) -> Result<Value, String> {
+    let operation = required_str(params, "operation")?;
+    let args_json = match params.get("args") {
+        None | Some(Value::Null) => String::from("{}"),
+        Some(args @ Value::Object(_)) => args.to_string(),
+        Some(_) => return Err(String::from("parameter args must be a JSON object")),
+    };
+    let payload = decode_hex_bytes(&optional_str(params, "payload_hex")?)
+        .map_err(|error| error.replace("content_hex", "payload_hex"))?;
+    let key = optional_str(params, "idempotency_key")?;
+    let response = backend.workflow_call(&operation, &args_json, &payload, &key)?;
+    let result = if response.result_json.trim().is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_str(&response.result_json)
+            .map_err(|error| format!("invalid workflow result JSON: {error}"))?
+    };
+    let mut out = serde_json::Map::new();
+    let _result = out.insert(String::from("result"), result);
+    let _payload = out.insert(
+        String::from("payload_hex"),
+        Value::String(encode_hex_bytes(&response.payload)),
+    );
+    Ok(Value::Object(out))
+}
+
+/// Encodes bytes as lowercase hex.
+fn encode_hex_bytes(bytes: &[u8]) -> String {
+    let digit = |nibble: u8| char::from_digit(u32::from(nibble), 16).unwrap_or('0');
+    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
+    for &byte in bytes {
+        out.push(digit(byte >> 4));
+        out.push(digit(byte & 0x0f));
+    }
+    out
 }
 
 fn request_meta(request: &HttpRequest) -> WebRequestMeta {

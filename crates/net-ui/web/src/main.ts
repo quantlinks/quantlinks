@@ -13,6 +13,7 @@ import { createState, derivedConnectionKind, loadState, refreshLiveState } from 
 import { lucideIcon, type NavIconName } from "./icons";
 import { parseContactLink } from "./workspace";
 import { chatUnreadCount, flushReadReceipts } from "./chat";
+import { renderNotificationBell } from "./workflowUi";
 import {
   SURFACES,
   ensureSurfaceHelpAnchor,
@@ -369,6 +370,7 @@ function render(): void {
   const header = el("header", { class: "app-header" }, [
     connectionBadge,
     el("div", { class: "header-status" }, [
+      renderNotificationBell(context),
       createVersionControl(i18n, client, () => render()),
       localeWrap,
       shutdownButton,

@@ -38,6 +38,10 @@ pub const MAX_WORKSPACE_CONTACTS: usize = 4096;
 pub const MAX_WORKSPACE_PROFILES: usize = 32;
 /// Maximum profile TOML bytes.
 pub const MAX_PROFILE_TOML_BYTES: usize = 16_384;
+/// Maximum profile name bytes.
+pub const MAX_PROFILE_NAME_BYTES: usize = 48;
+/// Maximum profile description bytes.
+pub const MAX_PROFILE_DESCRIPTION_BYTES: usize = 160;
 const WORKSPACE_VERSION: u32 = 1;
 
 /// One locally stored contact preference record.
@@ -67,6 +71,40 @@ pub struct ContactRecord {
 struct ContactsDocument {
     version: u32,
     contacts: Vec<ContactRecord>,
+    #[serde(default)]
+    policy: IdentityPolicy,
+}
+
+/// Local identity policy keyed by authenticated mesh endpoint.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct IdentityPolicy {
+    /// Blocked endpoints mapped to the time they were blocked.
+    #[serde(default)]
+    pub blocked: std::collections::BTreeMap<String, u64>,
+    /// Legacy blocks that name only an unauthenticated identifier.
+    #[serde(default)]
+    pub blocked_names: std::collections::BTreeSet<String>,
+    /// Endpoints whose file offers are accepted without asking.
+    #[serde(default)]
+    pub auto_accept: std::collections::BTreeSet<String>,
+}
+
+/// Upper bound on entries in each identity policy set.
+pub const MAX_IDENTITY_POLICY_ENTRIES: usize = 4096;
+
+impl ContactRecord {
+    /// Returns the authenticated endpoint bound to this contact, if any.
+    #[must_use]
+    pub fn identity(&self) -> Option<String> {
+        let source = if self.endpoint.is_empty() {
+            &self.peer
+        } else {
+            &self.endpoint
+        };
+        validate_contact_endpoint(source)
+            .ok()
+            .filter(|value| !value.is_empty())
+    }
 }
 
 /// One saved named TOML patch for the Network draft.
@@ -142,7 +180,7 @@ pub fn validate_display_name(name: &str, required: bool) -> Result<String, Daemo
 /// Validates a profile name.
 pub fn validate_profile_name(name: &str) -> Result<String, DaemonError> {
     let collapsed = name.split_whitespace().collect::<Vec<_>>().join(" ");
-    if collapsed.is_empty() || collapsed.len() > 48 || has_control(&collapsed) {
+    if collapsed.is_empty() || collapsed.len() > MAX_PROFILE_NAME_BYTES || has_control(&collapsed) {
         return Err(DaemonError::Operation(String::from(
             "profile name is invalid",
         )));
@@ -150,83 +188,19 @@ pub fn validate_profile_name(name: &str) -> Result<String, DaemonError> {
     Ok(collapsed)
 }
 
-/// Decodes one TOML basic-string escape sequence.
-fn decode_toml_escape(chars: &mut core::str::Chars<'_>) -> Option<char> {
-    let decoded = match chars.next()? {
-        'b' => '\u{0008}',
-        't' => '\t',
-        'n' => '\n',
-        'f' => '\u{000c}',
-        'r' => '\r',
-        '"' => '"',
-        '\\' => '\\',
-        'u' => read_toml_unicode_escape(chars, 4)?,
-        'U' => read_toml_unicode_escape(chars, 8)?,
-        _ => return None,
-    };
-    Some(decoded)
+/// Validates a profile description.
+pub fn validate_profile_description(description: &str) -> Result<String, DaemonError> {
+    let collapsed = description.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.len() > MAX_PROFILE_DESCRIPTION_BYTES || has_control(&collapsed) {
+        return Err(DaemonError::Operation(String::from(
+            "profile description is invalid or too long",
+        )));
+    }
+    Ok(collapsed)
 }
 
-/// Reads a fixed-width TOML unicode escape hex scalar value.
-fn read_toml_unicode_escape(chars: &mut core::str::Chars<'_>, digits: usize) -> Option<char> {
-    let mut value = 0_u32;
-    for _ in 0..digits {
-        let digit = chars.next()?.to_digit(16)?;
-        value = value.checked_mul(16)?.checked_add(digit)?;
-    }
-    if (0xd800..=0xdfff).contains(&value) {
-        return None;
-    }
-    char::from_u32(value)
-}
-
-/// Normalizes a TOML dotted key/table segment list, decoding quoted key
-/// escapes so normalized checks match what a TOML parser sees.
-fn normalize_toml_key(raw: &str) -> Option<String> {
-    let mut parts = Vec::new();
-    let mut current = String::new();
-    let mut quote: Option<char> = None;
-    let mut chars = raw.chars();
-    while let Some(ch) = chars.next() {
-        if let Some(active) = quote {
-            if ch == active {
-                quote = None;
-            } else if ch == '\\' && active == '"' {
-                let decoded = decode_toml_escape(&mut chars)?;
-                if decoded.is_control() {
-                    return None;
-                }
-                current.push(decoded);
-            } else {
-                if ch.is_control() {
-                    return None;
-                }
-                current.push(ch);
-            }
-            continue;
-        }
-        match ch {
-            '"' | '\'' => quote = Some(ch),
-            '.' => {
-                if current.is_empty() {
-                    return None;
-                }
-                parts.push(core::mem::take(&mut current));
-            }
-            other if other.is_whitespace() => {}
-            other if other.is_control() => return None,
-            other => current.push(other),
-        }
-    }
-    if quote.is_some() || current.is_empty() {
-        return None;
-    }
-    parts.push(current);
-    Some(parts.join(".").to_ascii_lowercase())
-}
-
-/// Validates a profile TOML patch: bounded, non-empty, no secrets or role changes.
-pub fn validate_profile_toml(raw: &str) -> Result<String, DaemonError> {
+/// Checks the bounds every stored profile TOML must meet.
+fn bounded_profile_toml(raw: &str) -> Result<String, DaemonError> {
     let toml = raw.trim();
     if toml.is_empty() || toml.len() > MAX_PROFILE_TOML_BYTES {
         return Err(DaemonError::Operation(String::from(
@@ -238,65 +212,35 @@ pub fn validate_profile_toml(raw: &str) -> Result<String, DaemonError> {
             "profile TOML contains control characters",
         )));
     }
-    let mut section = String::new();
-    for line in toml.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        if let Some(rest) = trimmed.strip_prefix('[').and_then(|v| v.strip_suffix(']')) {
-            let inner = rest
-                .strip_prefix('[')
-                .and_then(|value| value.strip_suffix(']'))
-                .unwrap_or(rest);
-            section = normalize_toml_key(inner).ok_or_else(|| {
-                DaemonError::Operation(String::from("profile TOML section header is invalid"))
-            })?;
-            if section == "secrets" || section.starts_with("secrets.") {
-                return Err(DaemonError::Operation(String::from(
-                    "profiles cannot contain secrets",
-                )));
-            }
-            continue;
-        }
-        let Some((raw_key, _value)) = trimmed.split_once('=') else {
-            return Err(DaemonError::Operation(String::from(
-                "profile TOML contains an unsupported line",
-            )));
-        };
-        let key = normalize_toml_key(raw_key.trim())
-            .ok_or_else(|| DaemonError::Operation(String::from("profile TOML key is invalid")))?;
-        let full = if section.is_empty() {
-            key
-        } else {
-            format!("{section}.{key}")
-        };
-        if full == "secrets"
-            || full.starts_with("secrets.")
-            || full == "node.role"
-            || full == "role"
-        {
-            return Err(DaemonError::Operation(String::from(
-                "profiles cannot change node role or contain secrets",
-            )));
-        }
-        if line.len() > 1024 {
-            return Err(DaemonError::Operation(String::from(
-                "profile TOML line is too long",
-            )));
-        }
-    }
     Ok(toml.to_string())
 }
 
-/// Derives the local human-comparison safety number for two peer identifiers.
+/// Validates a profile TOML patch: bounded, non-empty, parseable as a
+/// configuration patch, and free of secrets and role changes.
+pub fn validate_profile_toml(raw: &str) -> Result<String, DaemonError> {
+    let toml = bounded_profile_toml(raw)?;
+    net_config::settings::parse_profile_patch(&toml)
+        .map_err(|error| DaemonError::Operation(format!("profile TOML rejected: {error}")))?;
+    Ok(toml)
+}
+
+/// Derives the safety number two nodes compare out of band.
 ///
-/// This is a local comparison aid only; it does not alter cryptographic trust.
+/// Both inputs must be identity-derived mesh endpoints. The result is the
+/// same on both sides.
 pub fn safety_number(peer_a: &str, peer_b: &str) -> Result<String, DaemonError> {
-    let mut peers = [validate_peer(peer_a)?, validate_peer(peer_b)?];
+    let mut peers = [
+        validate_contact_endpoint(peer_a)?,
+        validate_contact_endpoint(peer_b)?,
+    ];
+    if peers.iter().any(String::is_empty) {
+        return Err(DaemonError::Operation(String::from(
+            "a safety number requires two mesh endpoints",
+        )));
+    }
     peers.sort();
     let material = format!(
-        "quantlinks.contact.safety-number.v1\n{}:{}\n{}:{}\n",
+        "quantlinks.contact.safety-number.v2\n{}:{}\n{}:{}\n",
         peers[0].len(),
         peers[0],
         peers[1].len(),
@@ -370,6 +314,7 @@ fn read_document<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ContactStore {
     contacts: Vec<ContactRecord>,
+    policy: IdentityPolicy,
     persist_dir: Option<PathBuf>,
 }
 
@@ -384,6 +329,7 @@ impl ContactStore {
         let Some(document): Option<ContactsDocument> = read_document(&path)? else {
             return Ok(Self {
                 contacts: Vec::new(),
+                policy: IdentityPolicy::default(),
                 persist_dir: Some(state_dir.to_path_buf()),
             });
         };
@@ -397,8 +343,18 @@ impl ContactStore {
                 "contacts state exceeds limit",
             )));
         }
+        let policy = document.policy;
+        if policy.blocked.len() > MAX_IDENTITY_POLICY_ENTRIES
+            || policy.blocked_names.len() > MAX_IDENTITY_POLICY_ENTRIES
+            || policy.auto_accept.len() > MAX_IDENTITY_POLICY_ENTRIES
+        {
+            return Err(DaemonError::Operation(String::from(
+                "identity policy exceeds limit",
+            )));
+        }
         let mut store = Self {
             contacts: Vec::new(),
+            policy,
             persist_dir: Some(state_dir.to_path_buf()),
         };
         for record in document.contacts {
@@ -425,7 +381,134 @@ impl ContactStore {
                 endpoint,
             });
         }
+        for contact in &mut store.contacts {
+            if let Some(identity) = contact.identity() {
+                if contact.blocked {
+                    store.policy.blocked.entry(identity.clone()).or_insert(0);
+                }
+                contact.blocked = store.policy.blocked.contains_key(&identity);
+            }
+        }
         Ok(store)
+    }
+
+    /// Returns the identity policy.
+    #[must_use]
+    pub const fn policy(&self) -> &IdentityPolicy {
+        &self.policy
+    }
+
+    /// Finds the contact bound to an authenticated endpoint.
+    #[must_use]
+    pub fn find_identity(&self, endpoint: &str) -> Option<&ContactRecord> {
+        let endpoint = endpoint.to_ascii_lowercase();
+        self.contacts
+            .iter()
+            .find(|entry| entry.identity().as_deref() == Some(endpoint.as_str()))
+    }
+
+    /// Whether an authenticated endpoint is blocked.
+    #[must_use]
+    pub fn is_blocked(&self, endpoint: &str) -> bool {
+        self.policy
+            .blocked
+            .contains_key(&endpoint.to_ascii_lowercase())
+    }
+
+    /// Whether a legacy, unauthenticated identifier is blocked.
+    #[must_use]
+    pub fn is_name_blocked(&self, name: &str) -> bool {
+        self.policy.blocked_names.contains(name)
+            || self
+                .contacts
+                .iter()
+                .any(|entry| entry.blocked && entry.peer == name)
+    }
+
+    /// Whether file offers from an endpoint skip the acceptance prompt.
+    #[must_use]
+    pub fn auto_accepts(&self, endpoint: &str) -> bool {
+        let endpoint = endpoint.to_ascii_lowercase();
+        !self.is_blocked(&endpoint) && self.policy.auto_accept.contains(&endpoint)
+    }
+
+    /// Blocks or unblocks an endpoint, or a legacy name when `target` is not
+    /// an endpoint.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation or limit errors.
+    pub fn set_identity_blocked(
+        &mut self,
+        target: &str,
+        blocked: bool,
+        now_ms: u64,
+    ) -> Result<(), DaemonError> {
+        let target = validate_peer(target)?;
+        let limit = || DaemonError::Operation(String::from("identity policy exceeds limit"));
+        if let Ok(endpoint) = validate_contact_endpoint(&target) {
+            if blocked {
+                if self.policy.blocked.len() >= MAX_IDENTITY_POLICY_ENTRIES
+                    && !self.policy.blocked.contains_key(&endpoint)
+                {
+                    return Err(limit());
+                }
+                self.policy
+                    .blocked
+                    .entry(endpoint.clone())
+                    .or_insert(now_ms);
+                self.policy.auto_accept.remove(&endpoint);
+            } else {
+                self.policy.blocked.remove(&endpoint);
+            }
+            for contact in &mut self.contacts {
+                if contact.identity().as_deref() == Some(endpoint.as_str()) {
+                    contact.blocked = blocked;
+                    if blocked {
+                        contact.verified = false;
+                    }
+                }
+            }
+            return Ok(());
+        }
+        let known = self.find(&target).is_some();
+        if known {
+            self.set_blocked(&target, blocked)?;
+        }
+        if blocked && !known {
+            if self.policy.blocked_names.len() >= MAX_IDENTITY_POLICY_ENTRIES {
+                return Err(limit());
+            }
+            self.policy.blocked_names.insert(target);
+        } else if !blocked {
+            self.policy.blocked_names.remove(&target);
+        }
+        Ok(())
+    }
+
+    /// Sets whether file offers from an endpoint are accepted automatically.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for unknown, blocked, or excess endpoints.
+    pub fn set_auto_accept(&mut self, endpoint: &str, enabled: bool) -> Result<(), DaemonError> {
+        let endpoint = validate_contact_endpoint(endpoint)?;
+        if !enabled {
+            self.policy.auto_accept.remove(&endpoint);
+            return Ok(());
+        }
+        if endpoint.is_empty() || self.find_identity(&endpoint).is_none() {
+            return Err(DaemonError::Operation(String::from(
+                "automatic acceptance requires a contact with a verified endpoint",
+            )));
+        }
+        if self.is_blocked(&endpoint) {
+            return Err(DaemonError::PolicyRefused(String::from(
+                "this identity is blocked",
+            )));
+        }
+        self.policy.auto_accept.insert(endpoint);
+        Ok(())
     }
 
     /// Returns contacts.
@@ -526,36 +609,103 @@ impl ContactStore {
             )));
         }
         let endpoint = validate_contact_endpoint(&validated_peer).unwrap_or_default();
+        let blocked = self.policy.blocked.contains_key(&endpoint)
+            || self.policy.blocked_names.remove(&validated_peer);
         self.contacts.push(ContactRecord {
             peer: validated_peer,
             petname: name,
             claimed_name: claimed,
             note: String::new(),
             verified: false,
-            blocked: false,
+            blocked,
             created_at_ms: now_ms,
             endpoint,
         });
         Ok(true)
     }
 
-    /// Stores a mesh endpoint identifier for an existing contact.
+    /// Binds a mesh endpoint identifier to an existing contact.
     ///
     /// # Errors
     ///
-    /// Returns validation errors or an error when the peer is unknown.
+    /// Returns validation errors, an error when the peer is unknown, and a
+    /// refusal when the contact is already bound to another endpoint.
     pub fn set_endpoint(&mut self, peer: &str, endpoint: &str) -> Result<(), DaemonError> {
+        self.bind_endpoint(peer, endpoint, false)
+    }
+
+    /// Binds a mesh endpoint, replacing a different one only when `confirmed`.
+    /// Any change clears verification.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation errors, an error when the peer is unknown or the
+    /// endpoint belongs to another contact, and a refusal for an unconfirmed
+    /// replacement.
+    pub fn bind_endpoint(
+        &mut self,
+        peer: &str,
+        endpoint: &str,
+        confirmed: bool,
+    ) -> Result<(), DaemonError> {
         let validated_peer = validate_peer(peer)?;
         let validated_endpoint = validate_contact_endpoint(endpoint)?;
         if validated_endpoint.is_empty() {
             return Ok(());
+        }
+        let current = self
+            .find(&validated_peer)
+            .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?
+            .identity();
+        if current.as_deref() == Some(validated_endpoint.as_str()) {
+            if let Some(entry) = self
+                .contacts
+                .iter_mut()
+                .find(|entry| entry.peer == validated_peer)
+            {
+                entry.endpoint = validated_endpoint;
+            }
+            return Ok(());
+        }
+        if current.is_some() && !confirmed {
+            return Err(DaemonError::PolicyRefused(String::from(
+                "rebind_required: this contact is bound to another endpoint; confirm the change explicitly",
+            )));
+        }
+        if self.find_identity(&validated_endpoint).is_some() {
+            return Err(DaemonError::Operation(String::from(
+                "that endpoint already belongs to another contact",
+            )));
+        }
+        if let Some(previous) = &current {
+            self.policy.auto_accept.remove(previous);
         }
         let entry = self
             .contacts
             .iter_mut()
             .find(|entry| entry.peer == validated_peer)
             .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?;
-        entry.endpoint = validated_endpoint;
+        if entry.endpoint != validated_endpoint {
+            entry.verified = false;
+            if current.is_some() {
+                entry.claimed_name.clear();
+                // A key that was the old endpoint would keep naming it.
+                if validate_contact_endpoint(&entry.peer).is_ok_and(|id| !id.is_empty()) {
+                    entry.peer.clone_from(&validated_endpoint);
+                }
+            }
+            if entry.blocked {
+                self.policy
+                    .blocked
+                    .entry(validated_endpoint.clone())
+                    .or_insert(0);
+            }
+            entry.blocked = self.policy.blocked.contains_key(&validated_endpoint);
+            if entry.blocked {
+                entry.verified = false;
+            }
+            entry.endpoint = validated_endpoint;
+        }
         Ok(())
     }
 
@@ -587,6 +737,9 @@ impl ContactStore {
             .iter_mut()
             .find(|entry| entry.peer == validated_peer)
             .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?;
+        if let Some(identity) = entry.identity() {
+            return self.set_identity_blocked(&identity, blocked, 0);
+        }
         entry.blocked = blocked;
         if blocked {
             entry.verified = false;
@@ -594,8 +747,32 @@ impl ContactStore {
         Ok(())
     }
 
+    /// Replaces the local note on a contact.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation errors or an error when the peer is unknown.
+    pub fn set_note(&mut self, peer: &str, note: &str) -> Result<(), DaemonError> {
+        let note = note.trim();
+        if note.len() > 256 || has_control(note) {
+            return Err(DaemonError::Operation(String::from(
+                "contact note is invalid",
+            )));
+        }
+        let entry = self
+            .contacts
+            .iter_mut()
+            .find(|entry| entry.peer == peer)
+            .ok_or_else(|| DaemonError::Operation(String::from("contact not found")))?;
+        entry.note = note.to_string();
+        Ok(())
+    }
+
     /// Removes a contact by peer identifier.
     pub fn remove(&mut self, peer: &str) -> bool {
+        if let Some(identity) = self.find(peer).and_then(ContactRecord::identity) {
+            self.policy.auto_accept.remove(&identity);
+        }
         let before = self.contacts.len();
         self.contacts.retain(|entry| entry.peer != peer);
         self.contacts.len() != before
@@ -610,6 +787,7 @@ impl ContactStore {
         let document = ContactsDocument {
             version: WORKSPACE_VERSION,
             contacts: self.contacts.clone(),
+            policy: self.policy.clone(),
         };
         let bytes = serde_json::to_vec(&document)
             .map_err(|_| DaemonError::Operation(String::from("cannot encode contacts")))?;
@@ -650,8 +828,10 @@ impl ProfileStore {
             if store.profiles.iter().any(|entry| entry.name == name) {
                 continue;
             }
-            let description = validate_display_name(&record.description, false)?;
-            let toml = validate_profile_toml(&record.toml)?;
+            let description = validate_profile_description(&record.description)?;
+            // Profiles saved under older rules stay loadable; applying one
+            // validates it again.
+            let toml = bounded_profile_toml(&record.toml)?;
             store.profiles.push(ProfileRecord {
                 name,
                 description,
@@ -681,7 +861,7 @@ impl ProfileStore {
         now_ms: u64,
     ) -> Result<bool, DaemonError> {
         let validated_name = validate_profile_name(name)?;
-        let validated_description = validate_display_name(description, false)?;
+        let validated_description = validate_profile_description(description)?;
         let validated_toml = validate_profile_toml(toml)?;
         if let Some(entry) = self
             .profiles
@@ -750,13 +930,15 @@ mod tests {
 
     #[test]
     fn safety_number_is_order_independent_and_deterministic() {
-        let a = safety_number("peer-a", "peer-b").expect("number");
-        let b = safety_number("peer-b", "peer-a").expect("number");
+        let (one, two, three) = ("a1".repeat(16), "b2".repeat(16), "c3".repeat(16));
+        let a = safety_number(&one, &two).expect("number");
+        let b = safety_number(&two, &one.to_ascii_uppercase()).expect("number");
         assert_eq!(a, b);
         assert_eq!(a.len(), 71);
         assert_eq!(a.split(' ').count(), 12);
-        assert_ne!(a, safety_number("peer-a", "peer-c").expect("number"));
-        assert!(safety_number("bad peer", "peer-b").is_err());
+        assert_ne!(a, safety_number(&one, &three).expect("number"));
+        assert!(safety_number("peer-a", &two).is_err());
+        assert!(safety_number("", &two).is_err());
     }
 
     #[test]
@@ -854,6 +1036,78 @@ mod tests {
         let removed = reopened.delete_conversation_attachments("peer-key");
         assert_eq!(removed.len(), 2);
         assert!(!reopened.has_attachment(&received));
+        drop(std::fs::remove_dir_all(dir));
+    }
+
+    #[test]
+    fn message_deletion_keeps_or_tombstones_attachments() {
+        let mut store = super::WorkspaceExtrasStore::default();
+        let kept = store
+            .create_attachment(
+                "peer-key",
+                "received",
+                "kept.txt",
+                "text/plain",
+                4,
+                "message-1",
+                "p2p://file/kept",
+                1,
+            )
+            .expect("create kept");
+        let removed = store
+            .create_attachment(
+                "peer-key",
+                "outbound",
+                "removed.txt",
+                "text/plain",
+                4,
+                "message-2",
+                "p2p://file/removed",
+                2,
+            )
+            .expect("create removed");
+        let ids = vec!["message-1".to_string()];
+        assert_eq!(
+            store.delete_message_attachments(&ids, false),
+            Vec::<String>::new()
+        );
+        let kept_record = store
+            .attachments()
+            .iter()
+            .find(|entry| entry.id == kept)
+            .expect("kept record");
+        assert_eq!(kept_record.message_id, "");
+        assert_eq!(kept_record.state, "received");
+
+        let ids = vec!["message-2".to_string()];
+        assert_eq!(
+            store.delete_message_attachments(&ids, true),
+            vec![removed.clone()]
+        );
+        let removed_record = store
+            .attachments()
+            .iter()
+            .find(|entry| entry.id == removed)
+            .expect("removed tombstone");
+        assert_eq!(removed_record.state, "deleted");
+        assert!(store.has_attachment(&kept));
+    }
+
+    #[test]
+    fn workflow_state_validates_and_persists() {
+        let dir = temp_dir("workflows");
+        let mut store = super::WorkspaceExtrasStore::default();
+        assert!(store.set_workflows_json("[]").is_err());
+        assert!(store.set_workflows_json("{bad").is_err());
+        store
+            .set_workflows_json(r#"{"version":1,"vpnNetworks":[]}"#)
+            .expect("valid workflow state");
+        store.save(&dir).expect("save");
+        let reopened = super::WorkspaceExtrasStore::open(&dir).expect("reopen");
+        assert_eq!(
+            reopened.workflows_json(),
+            r#"{"version":1,"vpnNetworks":[]}"#
+        );
         drop(std::fs::remove_dir_all(dir));
     }
 
@@ -994,6 +1248,10 @@ struct ExtrasDocument {
     sync_conflicts: Vec<SyncConflictRecord>,
     #[serde(default)]
     attachments: Vec<AttachmentRecord>,
+    #[serde(default, skip_serializing_if = "files::FileTable::is_empty")]
+    files: files::FileTable,
+    #[serde(default)]
+    workflows_json: String,
 }
 
 /// Durable share-link, attachment, and sync-folder metadata store.
@@ -1004,6 +1262,8 @@ pub struct WorkspaceExtrasStore {
     sync_folders: Vec<SyncFolderRecord>,
     sync_conflicts: Vec<SyncConflictRecord>,
     attachments: Vec<AttachmentRecord>,
+    files: files::FileTable,
+    workflows_json: String,
 }
 
 fn hex_bytes(bytes: &[u8]) -> String {
@@ -1056,7 +1316,7 @@ pub fn write_attachment_blob(state_dir: &Path, id: &str, bytes: &[u8]) -> Result
     let dir = state_dir.join("attachments");
     fs::create_dir_all(&dir)
         .map_err(|error| DaemonError::Io(format!("cannot create attachment directory: {error}")))?;
-    write_atomic(&attachment_blob_path(state_dir, id), bytes)
+    files::write_legacy(&attachment_blob_path(state_dir, id), bytes)
 }
 
 /// Reads bytes owned by a saved attachment.
@@ -1116,7 +1376,43 @@ impl WorkspaceExtrasStore {
             sync_folders: document.sync_folders,
             sync_conflicts: document.sync_conflicts,
             attachments: document.attachments,
+            files: document.files,
+            workflows_json: document.workflows_json,
         })
+    }
+
+    /// Returns the durable workflow-state document.
+    #[must_use]
+    pub fn workflows_json(&self) -> &str {
+        &self.workflows_json
+    }
+
+    /// Discards the legacy workflow-state document after migration.
+    pub fn clear_workflows_json(&mut self) {
+        self.workflows_json.clear();
+    }
+
+    /// Replaces the durable workflow-state document.
+    ///
+    /// # Errors
+    ///
+    /// Returns validation errors for oversized or malformed state.
+    pub fn set_workflows_json(&mut self, value: &str) -> Result<(), DaemonError> {
+        if value.len() > 1_048_576 || has_control(value) {
+            return Err(DaemonError::Operation(String::from(
+                "workflow state is invalid or exceeds limits",
+            )));
+        }
+        let parsed: serde_json::Value = serde_json::from_str(value).map_err(|_| {
+            DaemonError::Operation(String::from("workflow state is not valid JSON"))
+        })?;
+        if !parsed.is_object() {
+            return Err(DaemonError::Operation(String::from(
+                "workflow state must be a JSON object",
+            )));
+        }
+        self.workflows_json = value.to_string();
+        Ok(())
     }
 
     /// Returns share-link descriptors.
@@ -1173,13 +1469,19 @@ impl WorkspaceExtrasStore {
                 )));
             }
         };
-        let name = validate_display_name(name, true)?;
+        let name = files::file_name(name)?;
         let mime = validate_target(mime, "attachment MIME type", 128)?;
+        if size == 0 {
+            return Err(DaemonError::Operation(String::from(
+                "empty files cannot be stored",
+            )));
+        }
         if size > u64::try_from(MAX_ATTACHMENT_BYTES).unwrap_or(u64::MAX) {
             return Err(DaemonError::Operation(String::from(
                 "attachment exceeds size limit",
             )));
         }
+        self.make_room();
         if self.attachments.len() >= MAX_ATTACHMENTS {
             return Err(DaemonError::Operation(String::from(
                 "attachment record limit reached",
@@ -1250,6 +1552,19 @@ impl WorkspaceExtrasStore {
             }
         }
         removed
+    }
+
+    /// Applies the file-removal choice for deleted messages.
+    ///
+    /// Removing files deletes matching attachment records and returns the ids
+    /// whose stored bytes can be released. Keeping files detaches those records
+    /// from the deleted messages so they remain available in Shared Files.
+    pub fn delete_message_attachments(
+        &mut self,
+        message_ids: &[String],
+        remove: bool,
+    ) -> Vec<String> {
+        self.release_legacy(message_ids, remove)
     }
 
     /// Removes all attachment records for a conversation and returns ids whose blobs may be deleted.
@@ -1388,6 +1703,21 @@ impl WorkspaceExtrasStore {
         Ok(code)
     }
 
+    /// Records the live policy and last exchange time of a sync folder.
+    pub(crate) fn update_sync_folder(&mut self, id: &str, policy: &str, synced_ms: u64) {
+        if let Some(folder) = self.sync_folders.iter_mut().find(|entry| entry.id == id) {
+            if valid_conflict_policy(policy) {
+                policy.clone_into(&mut folder.conflict_policy);
+            }
+            folder.last_synced_ms = folder.last_synced_ms.max(synced_ms);
+        }
+    }
+
+    /// Drops resolved conflicts to make room for new ones.
+    pub(crate) fn prune_resolved_conflicts(&mut self) {
+        self.sync_conflicts.retain(|entry| !entry.resolved);
+    }
+
     /// Deletes a sync folder and its conflicts.
     pub fn delete_sync_folder(&mut self, id: &str) -> bool {
         let before = self.sync_folders.len();
@@ -1466,9 +1796,15 @@ impl WorkspaceExtrasStore {
             sync_folders: self.sync_folders.clone(),
             sync_conflicts: self.sync_conflicts.clone(),
             attachments: self.attachments.clone(),
+            files: self.files.clone(),
+            workflows_json: self.workflows_json.clone(),
         };
         let bytes = serde_json::to_vec(&document)
             .map_err(|_| DaemonError::Operation(String::from("cannot encode workspace extras")))?;
         write_atomic(&state_dir.join(EXTRAS_FILE_NAME), &bytes)
     }
 }
+
+#[path = "workspace/files.rs"]
+mod files;
+pub(crate) use files::{MAX_FILE_REFS, MAX_FILE_STORE_BYTES, NewFile};

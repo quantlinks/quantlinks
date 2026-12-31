@@ -322,7 +322,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     let hasConfiguredExit = draft.exitNode.length === 0;
     for (const contact of state.contacts) {
       if (contact.blocked) continue;
-      const endpoint = state.contactEndpoints[contact.peer];
+      const endpoint = contact.endpoint;
       if (!endpoint) continue;
       if (endpoint === draft.exitNode) hasConfiguredExit = true;
       exitSelect.append(el("option", { value: endpoint }, [contact.petname || contact.peer]));

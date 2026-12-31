@@ -82,6 +82,6 @@ reason = "zvariant_derive 5.x (unmaintained) comes from Tauri desktop plugin sta
 effectiveUntil = "2027-06-30T00:00:00Z"
 
 [[IgnoredVulns]]
-id = "RUSTSEC-2026-0724"
-reason = "zbus 5.19.0 comes from the latest stable Tauri notification and single-instance plugins; no stable 2.x plugin release supports zbus 6.9.0 yet, and the 3.0 alpha line is not adopted. Re-evaluate when a stable plugin uses zbus 6 or 3.0 stabilizes."
-effectiveUntil = "2027-01-31T00:00:00Z"
+id = "RUSTSEC-2024-0436"
+reason = "paste (unmaintained) comes from rav1e 0.8.1 and nokhwa 0.10.11 in the isolated quantlinks-media workspace; both latest releases still depend on paste 1.0.x and the crate has no fixed upstream release."
+effectiveUntil = "2027-06-30T00:00:00Z"

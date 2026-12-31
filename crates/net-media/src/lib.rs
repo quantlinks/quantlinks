@@ -28,10 +28,12 @@ pub mod codec;
 pub mod engine;
 pub mod envelope;
 pub mod error;
+pub mod fragment;
 pub mod frame;
 pub mod playout;
 pub mod ptt;
 pub mod quality;
+pub mod session;
 pub mod video;
 
 pub use bundle::{
@@ -40,7 +42,8 @@ pub use bundle::{
     MediaTranscript,
 };
 pub use capture::{
-    AudioCapture, AudioPlayback, MAX_CAPTURE_SAMPLES, VirtualMicrophone, VirtualSpeaker,
+    AudioCapture, AudioPlayback, CapturedVideoFrame, MAX_CAPTURE_SAMPLES,
+    MAX_CAPTURE_VIDEO_DIMENSION, VideoCapture, VirtualCamera, VirtualMicrophone, VirtualSpeaker,
 };
 pub use codec::{
     Av1Provider, CodecDescriptor, CodecKind, CodecProvider, CodecRegistry, MediaClass,
@@ -52,6 +55,7 @@ pub use engine::{
 };
 pub use envelope::{AsyncParcelPlan, MediaBudget, ensure_media_envelope, plan_async_parcels};
 pub use error::MediaError;
+pub use fragment::{FragmentAssembler, MAX_FRAGMENT_PAYLOAD, fragment_payload};
 pub use frame::{
     MAX_MEDIA_FRAME_BYTES, MAX_MEDIA_FRAME_PAYLOAD, MEDIA_FRAME_HEADER_LEN, MEDIA_FRAME_OVERHEAD,
     MEDIA_FRAME_VERSION, MEDIA_TAG_LEN, MediaCipher, MediaDirection, MediaFrame, MediaKey,
@@ -62,4 +66,5 @@ pub use quality::{
     QualityHarness, RecordingQualityHarness, VideoQualitySample, VoiceQualityEstimate,
     VoiceQualitySample,
 };
+pub use session::MediaChannel;
 pub use video::{LiveVideoStream, VideoFrameMeta};

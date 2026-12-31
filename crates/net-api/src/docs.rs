@@ -11,7 +11,8 @@ use crate::error::ApiError;
 use crate::messages::EventClass;
 use crate::service::{
     MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES, MAX_UPDATE_ARTIFACT_PATH_BYTES,
-    MAX_UPDATE_MANIFEST_BYTES, MAX_UPDATE_SOURCE_URL_BYTES,
+    MAX_UPDATE_MANIFEST_BYTES, MAX_UPDATE_SOURCE_URL_BYTES, MAX_WORKFLOW_ARGS_BYTES,
+    MAX_WORKFLOW_OPERATION_BYTES, MAX_WORKFLOW_PAYLOAD_BYTES,
 };
 
 /// Required RPC names in the proto schema.
@@ -208,6 +209,11 @@ pub const REQUIRED_RPCS: &[(&str, &str, &str)] = &[
         "ApplyFastPathRendezvousRequest",
         "FastPathRendezvousInfo",
     ),
+    (
+        "WorkflowCall",
+        "WorkflowCallRequest",
+        "WorkflowCallResponse",
+    ),
 ];
 
 /// RPC documentation metadata: name, required admin scope, and summary.
@@ -379,7 +385,7 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
     ),
     (
         "ReadSupportBundleAsAgent",
-        SCOPE_READ,
+        crate::scoped::SCOPE_SUPPORT_CONSUME,
         "Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled.",
     ),
     (
@@ -451,6 +457,11 @@ const RPC_METADATA: &[(&str, &str, &str)] = &[
         "ApplyFastPathRendezvous",
         SCOPE_CONFIG,
         "Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path.",
+    ),
+    (
+        "WorkflowCall",
+        "session:read / session:config",
+        "Invoke a named daemon workflow operation with JSON arguments and an optional binary payload (`session:read` for read-only operations, `session:config` and an idempotency key otherwise).",
     ),
 ];
 
@@ -599,6 +610,8 @@ pub const REQUIRED_MESSAGES: &[&str] = &[
     "ReadShareLinkResponse",
     "SyncFolderExchangeRequest",
     "SyncFolderExchangeResponse",
+    "WorkflowCallRequest",
+    "WorkflowCallResponse",
 ];
 
 /// Returns the checked-in proto3 IDL text.
@@ -819,6 +832,7 @@ pub fn reference_markdown() -> String {
         "- `LogTail.max_lines` is clamped to `{MAX_LOG_TAIL_LINES}` response lines.\n\
          - Signed update manifests are limited to {MAX_UPDATE_MANIFEST_BYTES} bytes; inline artifacts to {MAX_UPDATE_ARTIFACT_BYTES} bytes; artifact paths to {MAX_UPDATE_ARTIFACT_PATH_BYTES} bytes; allowlisted source URLs to {MAX_UPDATE_SOURCE_URL_BYTES} bytes.\n\
          - `ApplyConfig` requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.\n\
+         - `WorkflowCall.operation` is 1 to {MAX_WORKFLOW_OPERATION_BYTES} bytes of `[a-z0-9_.-]`; `args_json` is limited to {MAX_WORKFLOW_ARGS_BYTES} bytes and `payload` to {MAX_WORKFLOW_PAYLOAD_BYTES} bytes. Operations whose final dot-separated segment is `list`, `get`, `status`, `snapshot`, `read`, `poll`, or `preview` are read-only and bypass the idempotency cache.\n\
          - `Subscribe` events carry monotonically increasing `sequence` values; clients resubscribe from the last seen sequence.\n\
          - Raw bearer tokens, session chains, keys, and plaintext payloads are never returned by status, explain, diagnostics, or support-bundle preview RPCs.\n\n"
     ));

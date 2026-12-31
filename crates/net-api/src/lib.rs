@@ -24,6 +24,7 @@ pub mod error;
 pub mod json;
 pub mod local_protocol;
 pub mod messages;
+pub mod scoped;
 pub mod service;
 pub mod tonic_service;
 
@@ -73,15 +74,17 @@ pub use messages::{
     SyncFolderExchangeRequest, SyncFolderExchangeResponse, TelemetryConsentInfo,
     TelemetryIngestInfo, TimeToCompleteEvent, TransferProgressEvent, TransmitMessagesRequest,
     TransmitMessagesResponse, UpdateDiffEntry, UpdateDnsBlocklistRequest,
-    UpdateDnsBlocklistResponse, UpdateInstalledRelease, UpdatePlanResponse, WorkloadActionRequest,
-    WorkloadStatus, WorkloadTransitionEvent, WorkspaceAttachment, WorkspaceContact,
-    WorkspaceInstalledPlugin, WorkspaceProfile, WorkspaceServiceDescriptor, WorkspaceShareLink,
-    WorkspaceSyncConflict, WorkspaceSyncFolder, WriteSupportBundleRequest,
-    WriteSupportBundleResponse,
+    UpdateDnsBlocklistResponse, UpdateInstalledRelease, UpdatePlanResponse, WorkflowCallRequest,
+    WorkflowCallResponse, WorkloadActionRequest, WorkloadStatus, WorkloadTransitionEvent,
+    WorkspaceAttachment, WorkspaceContact, WorkspaceInstalledPlugin, WorkspaceProfile,
+    WorkspaceServiceDescriptor, WorkspaceShareLink, WorkspaceSyncConflict, WorkspaceSyncFolder,
+    WriteSupportBundleRequest, WriteSupportBundleResponse,
 };
+pub use scoped::{SCOPE_SUPPORT_CONSUME, support_consume_reader};
 pub use service::{
     ApiStateSource, EventStream, MAX_LOG_TAIL_LINES, MAX_UPDATE_ARTIFACT_BYTES,
     MAX_UPDATE_ARTIFACT_PATH_BYTES, MAX_UPDATE_MANIFEST_BYTES, MAX_UPDATE_SOURCE_URL_BYTES,
-    NodeApi, encode_session_chain,
+    MAX_WORKFLOW_ARGS_BYTES, MAX_WORKFLOW_OPERATION_BYTES, MAX_WORKFLOW_PAYLOAD_BYTES, NodeApi,
+    encode_session_chain, workflow_operation_is_read_only,
 };
 pub use tonic_service::{NODE_API_SERVICE_NAME, NodeApiServer};

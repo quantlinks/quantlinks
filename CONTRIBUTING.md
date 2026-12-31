@@ -216,6 +216,12 @@ untrusted inputs or state machines, secret redaction, and documentation or
 whitepaper updates. Review comments that block acceptance must be resolved or
 explicitly declined with rationale in the pull request.
 
+The renderer is an optional client for display and configuration. Reviewers
+check that state, validation, authorization, protocol formats, orchestration,
+and background work live in daemons or native apps, that each feature works
+with the renderer closed and is reachable from `netctl`, and that one user
+action maps to one daemon command. See [AGENTS.md](AGENTS.md).
+
 Until a second maintainer is added, repository administrators may merge their
 own pull requests using the documented admin bypass, but they must still run
 the same checklist and record the self-review in the pull request. A separate

@@ -8,6 +8,7 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
+    clippy::too_many_lines,
     reason = "radio resource tests assert deterministic mesh link transfer fixtures"
 )]
 
@@ -221,6 +222,13 @@ fn radio_resource_offer_chunk_ack_complete_over_link_frames() {
                 }
             }
             receive_resources(dispatch, &bob_id, &mut bob_links, &mut bob_resources);
+        }
+        if bob_resources
+            .statuses()
+            .iter()
+            .any(|row| row.state == "pending")
+        {
+            bob_resources.accept_offer(&resource_id).unwrap();
         }
         send_resources(&mut bob_resources, &mut bob_links, &mut bob_mesh, now_ms);
         for dispatch in pump_mesh(&mut bob_mesh, &mut alice_mesh, now_ms) {

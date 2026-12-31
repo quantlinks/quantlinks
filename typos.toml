@@ -15,6 +15,8 @@ extend-exclude = [
 [default.extend-identifiers]
 # NSIS string-copy instruction.
 StrCpy = "StrCpy"
+# Windows SID aliases used in security descriptors.
+BA = "BA"
 
 [default.extend-words]
 hax = "hax"

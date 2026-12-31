@@ -212,7 +212,8 @@ All lockfiles are monitored, not just the root workspace: the CI `deny` job,
 scheduled supply-chain review, and release guard run
 `scripts/verify/check-osv.sh`, which invokes OSV-Scanner recursively across the
 root `Cargo.lock`, `fuzz/Cargo.lock`, `property-tests/Cargo.lock`,
-`crates/net-ui/src-tauri/Cargo.lock`, and `crates/net-ui/web/pnpm-lock.yaml`.
+`crates/net-ui/src-tauri/Cargo.lock`, `crates/quantlinks-media/Cargo.lock`, and
+`crates/net-ui/web/pnpm-lock.yaml`.
 `cargo deny check advisories bans licenses sources` remains the workspace
 license/ban/source gate, and the semgrep job installs from the hash-pinned
 `.github/requirements/semgrep.txt` lockfile.
@@ -234,7 +235,7 @@ Current exceptions:
 | `RUSTSEC-2026-0173` (proc-macro-error2) | `hax-lib 0.3.7` macro stack in the pinned crypto-provider dependencies | no replacement in the pinned libcrux/hax line; revisit with the next pinned crypto-provider update |
 | `RUSTSEC-2026-0215` (smallstr) | `yrs 0.28.2` (latest release) | unmaintained advisory with no fixed upstream version |
 | `RUSTSEC-2026-0370`..`0372` (zvariant, zbus_names, zvariant_derive) | Tauri desktop notification/single-instance plugins → `zbus 5.19.0` | latest plugin releases still use the zbus 5 line; revisit when they move to zbus 6 |
-| `RUSTSEC-2026-0724` (zbus 5.19.0) | Tauri desktop notification/single-instance plugins → `zbus 5.19.0` | latest stable 2.x plugins pin zbus 5; no stable plugin supports zbus 6.9.0 yet and the 3.0 alpha line is not adopted; review by 2027-01-31 |
+| `RUSTSEC-2024-0436` (paste) | `rav1e 0.8.1` and `nokhwa 0.10.11` in the isolated `quantlinks-media` workspace | both latest releases still depend on paste 1.0.x and the unmaintained crate has no fixed upstream release; revisit when the media dependencies update |
 
 ## Security and dependency gates
 

@@ -43,7 +43,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `AuthorizeSupportReader` | `session:config` | `AuthorizeSupportReaderRequest` | `SupportInboxActionResponse` | Authorize or replace an expiring scoped support-inbox reader capability. |
 | `RevokeSupportReader` | `session:config` | `RevokeSupportReaderRequest` | `SupportInboxActionResponse` | Revoke one support-inbox reader capability immediately. |
 | `ListSupportBundles` | `session:read` | `ListSupportBundlesRequest` | `ListSupportBundlesResponse` | List support-inbox bundle metadata visible to one authorized reader. |
-| `ReadSupportBundleAsAgent` | `session:read` | `ReadSupportBundleAsAgentRequest` | `SupportAgentBundleInfo` | Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled. |
+| `ReadSupportBundleAsAgent` | `support:consume` | `ReadSupportBundleAsAgentRequest` | `SupportAgentBundleInfo` | Consume one authorized one-time bundle read and return an untrusted-content agent envelope with tool calls disabled. |
 | `ListDelegations` | `session:read` | `ListDelegationsRequest` | `ListDelegationsResponse` | List pending capability delegations as effect previews with provenance, scopes, and disclosure metadata (never raw tokens). |
 | `RevokeDelegation` | `session:config` | `RevokeDelegationRequest` | `RevokeDelegationResponse` | Revoke one pending delegation by idempotency key; future use is rejected immediately. |
 | `LeakTest` | `session:read` | `LeakTestRequest` | `LeakTestResponse` | Run resolver/route/kill-switch leak checks and return per-check results. |
@@ -58,6 +58,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `StartResourceTransfer` | `session:config` | `StartResourceTransferRequest` | `StartResourceTransferResponse` | Start an outbound constrained resumable resource transfer to a mesh endpoint. |
 | `BeginFastPathRendezvous` | `session:config` | `BeginFastPathRendezvousRequest` | `FastPathRendezvousInfo` | Begin a direct-versus-relay fast-path rendezvous exchange and return the encoded offer message. |
 | `ApplyFastPathRendezvous` | `session:config` | `ApplyFastPathRendezvousRequest` | `FastPathRendezvousInfo` | Apply a peer rendezvous answer, attempt optional direct UDP hole-punch confirmation, and select direct or relay path. |
+| `WorkflowCall` | `session:read / session:config` | `WorkflowCallRequest` | `WorkflowCallResponse` | Invoke a named daemon workflow operation with JSON arguments and an optional binary payload (`session:read` for read-only operations, `session:config` and an idempotency key otherwise). |
 
 ## Control actions
 
@@ -96,7 +97,7 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `AuthorizeSupportReader` | `support` | true | false | false | true | `session:config` |
 | `RevokeSupportReader` | `support` | true | false | false | true | `session:config` |
 | `ListSupportBundles` | `support` | false | false | false | false | `session:read` |
-| `ReadSupportBundleAsAgent` | `support` | false | false | false | false | `session:read` |
+| `ReadSupportBundleAsAgent` | `support` | true | false | false | false | `support:consume` |
 | `ListDelegations` | `security` | false | false | false | false | `session:read` |
 | `RevokeDelegation` | `security` | true | true | true | true | `session:config` |
 | `LeakTest` | `diagnostics` | false | false | false | false | `session:read` |
@@ -111,12 +112,14 @@ Every RPC carries an encoded E1 pq-UCAN `session_chain` scoped to `session:read`
 | `StartResourceTransfer` | `diagnostics` | true | false | false | false | `session:config` |
 | `BeginFastPathRendezvous` | `diagnostics` | true | false | false | false | `session:config` |
 | `ApplyFastPathRendezvous` | `diagnostics` | true | false | false | false | `session:config` |
+| `WorkflowCall` | `workspace` | true | false | true | false | `session:read / session:config` |
 
 ## Limits and mutation safety
 
 - `LogTail.max_lines` is clamped to `1000` response lines.
 - Signed update manifests are limited to 1048576 bytes; inline artifacts to 67108864 bytes; artifact paths to 4096 bytes; allowlisted source URLs to 2048 bytes.
 - `ApplyConfig` requires the expected generation and an idempotent request key; stale plans fail instead of overwriting newer state.
+- `WorkflowCall.operation` is 1 to 96 bytes of `[a-z0-9_.-]`; `args_json` is limited to 1048576 bytes and `payload` to 16777216 bytes. Operations whose final dot-separated segment is `list`, `get`, `status`, `snapshot`, `read`, `poll`, or `preview` are read-only and bypass the idempotency cache.
 - `Subscribe` events carry monotonically increasing `sequence` values; clients resubscribe from the last seen sequence.
 - Raw bearer tokens, session chains, keys, and plaintext payloads are never returned by status, explain, diagnostics, or support-bundle preview RPCs.
 
@@ -334,7 +337,7 @@ Fields: `session_chain`: `bytes`.
 
 ### `GetWorkspaceResponse`
 
-Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `installed_plugins`: `repeated WorkspaceInstalledPlugin`, `attachments`: `repeated WorkspaceAttachment`.
+Fields: `contacts`: `repeated WorkspaceContact`, `profiles`: `repeated WorkspaceProfile`, `connectivity`: `ConnectivityStatus`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `installed_plugins`: `repeated WorkspaceInstalledPlugin`, `attachments`: `repeated WorkspaceAttachment`, `workflows_json`: `string`.
 
 ### `GrantTelemetryConsentRequest`
 
@@ -454,7 +457,7 @@ Fields: `session_chain`: `bytes`, `action`: `string`, `id`: `string`, `kind`: `s
 
 ### `MutateWorkspaceExtrasResponse`
 
-Fields: `changed`: `bool`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `attachments`: `repeated WorkspaceAttachment`, `content_hex`: `string`.
+Fields: `changed`: `bool`, `share_links`: `repeated WorkspaceShareLink`, `sync_folders`: `repeated WorkspaceSyncFolder`, `sync_conflicts`: `repeated WorkspaceSyncConflict`, `attachments`: `repeated WorkspaceAttachment`, `content_hex`: `string`, `workflows_json`: `string`.
 
 ### `NodeStatus`
 
@@ -663,6 +666,14 @@ Fields: `slot`: `string`, `release_id`: `string`, `counter`: `uint64`, `full_rel
 ### `UpdatePlanResponse`
 
 Fields: `release_id`: `string`, `channel`: `string`, `proposed_counter`: `uint64`, `stored_counter`: `uint64`, `action`: `string`, `current_release`: `UpdateInstalledRelease`, `diff`: `repeated UpdateDiffEntry`, `health_check_required`: `bool`.
+
+### `WorkflowCallRequest`
+
+Fields: `session_chain`: `bytes`, `operation`: `string`, `args_json`: `string`, `payload`: `bytes`, `idempotency_key`: `string`.
+
+### `WorkflowCallResponse`
+
+Fields: `result_json`: `string`, `payload`: `bytes`.
 
 ### `WorkloadActionRequest`
 

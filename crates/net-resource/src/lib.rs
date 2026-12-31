@@ -24,6 +24,13 @@
 
 extern crate alloc;
 
+mod consent;
+
+pub use consent::{
+    EndReason, MAX_DESCRIPTOR_MESSAGE_BYTES, MAX_DESCRIPTOR_MIME_BYTES, MAX_DESCRIPTOR_NAME_BYTES,
+    OfferDescriptor, TransferPurpose, TransferRef, valid_file_name, valid_message_id, valid_mime,
+};
+
 use alloc::collections::{BTreeMap, BTreeSet};
 use alloc::vec::Vec;
 use core::fmt;
@@ -412,6 +419,33 @@ pub enum ResourceFrame {
         /// Resource identifier.
         id: ResourceId,
     },
+    /// Offer that waits for the receiver's consent.
+    DescribedOffer {
+        /// Whole-resource offer and digest.
+        offer: ResourceOffer,
+        /// Description shown to the receiver.
+        descriptor: OfferDescriptor,
+    },
+    /// Receiver holds the offer while its user decides.
+    OfferReceived(TransferRef),
+    /// Receiver accepted the offer.
+    Accept(TransferRef),
+    /// Receiver refused the offer.
+    Decline {
+        /// Refused transfer.
+        target: TransferRef,
+        /// Why it was refused.
+        reason: EndReason,
+    },
+    /// Either side ended the transfer. Retried until acknowledged.
+    Cancel {
+        /// Cancelled transfer.
+        target: TransferRef,
+        /// Why it was cancelled.
+        reason: EndReason,
+    },
+    /// The peer processed a cancellation.
+    CancelAck(TransferRef),
 }
 
 impl ResourceFrame {
@@ -470,6 +504,28 @@ impl ResourceFrame {
                 out.extend_from_slice(id.as_bytes());
                 Ok(out)
             }
+            Self::DescribedOffer { offer, descriptor } => consent::encode_offer(offer, descriptor),
+            Self::OfferReceived(target) => Ok(consent::encode_control(
+                consent::TAG_OFFER_RECEIVED,
+                *target,
+                None,
+            )),
+            Self::Accept(target) => Ok(consent::encode_control(consent::TAG_ACCEPT, *target, None)),
+            Self::Decline { target, reason } => Ok(consent::encode_control(
+                consent::TAG_DECLINE,
+                *target,
+                Some(*reason),
+            )),
+            Self::Cancel { target, reason } => Ok(consent::encode_control(
+                consent::TAG_CANCEL,
+                *target,
+                Some(*reason),
+            )),
+            Self::CancelAck(target) => Ok(consent::encode_control(
+                consent::TAG_CANCEL_ACK,
+                *target,
+                None,
+            )),
         }
     }
 
@@ -529,9 +585,7 @@ impl ResourceFrame {
                     id: decode_id(body, 0)?,
                 })
             }
-            _ => Err(ResourceError::InvalidEncoding(
-                "unknown resource frame kind",
-            )),
+            _ => consent::decode(kind, body),
         }
     }
 }
@@ -709,6 +763,12 @@ impl ResourceSender {
             .collect()
     }
 
+    /// Returns how many chunks were acknowledged.
+    #[must_use]
+    pub fn acknowledged_count(&self) -> usize {
+        self.acknowledged.len()
+    }
+
     /// Returns whether every chunk was acknowledged.
     #[must_use]
     pub fn is_complete(&self) -> bool {
@@ -830,6 +890,15 @@ impl ResourceReceiver {
     #[must_use]
     pub fn is_complete(&self) -> bool {
         usize::try_from(self.offer.chunk_count).is_ok_and(|count| self.chunks.len() == count)
+    }
+
+    /// Returns up to `limit` missing chunk indices in ascending order.
+    #[must_use]
+    pub fn missing_batch(&self, limit: usize) -> Vec<u32> {
+        (0..self.offer.chunk_count)
+            .filter(|index| !self.chunks.contains_key(index))
+            .take(limit)
+            .collect()
     }
 
     /// Returns missing chunk indices in ascending order.
@@ -1176,5 +1245,77 @@ mod tests {
         );
         assert_eq!(receiver.received_count(), 2);
         assert_eq!(receiver.bytes_received(), 192);
+    }
+
+    fn descriptor() -> OfferDescriptor {
+        OfferDescriptor {
+            transfer: ResourceId::from_bytes(core::array::from_fn(|i| u8::try_from(i).unwrap())),
+            purpose: TransferPurpose::VoiceNote,
+            name: String::from("note.ogg"),
+            mime: String::from("audio/ogg; codecs=opus"),
+            message_id: String::from("abc123"),
+        }
+    }
+
+    #[test]
+    fn consent_frames_round_trip_and_reject_damage() {
+        let offer = ResourceOffer::new(&content(), 128).unwrap();
+        let target = TransferRef {
+            id: offer.id,
+            transfer: descriptor().transfer,
+        };
+        let frames = [
+            ResourceFrame::DescribedOffer {
+                offer,
+                descriptor: descriptor(),
+            },
+            ResourceFrame::OfferReceived(target),
+            ResourceFrame::Accept(target),
+            ResourceFrame::Decline {
+                target,
+                reason: EndReason::Expired,
+            },
+            ResourceFrame::Cancel {
+                target,
+                reason: EndReason::Verification,
+            },
+            ResourceFrame::CancelAck(target),
+        ];
+        for frame in frames {
+            let mut bytes = frame.encode().unwrap();
+            assert_eq!(ResourceFrame::decode(&bytes).unwrap(), frame);
+            assert!(ResourceFrame::decode(&bytes[..bytes.len() - 1]).is_err());
+            bytes.push(0);
+            assert!(ResourceFrame::decode(&bytes).is_err());
+        }
+    }
+
+    #[test]
+    fn descriptors_reject_unsafe_text() {
+        for name in ["", "..", "../x", "a\\b", "a\nb", "x\u{202e}gpj.exe"] {
+            let mut bad = descriptor();
+            bad.name = String::from(name);
+            assert!(bad.validate().is_err(), "{name:?}");
+        }
+        let mut long = descriptor();
+        long.name = "n".repeat(MAX_DESCRIPTOR_NAME_BYTES + 1);
+        assert!(long.validate().is_err());
+        assert!(!valid_mime("text"));
+        assert!(!valid_mime("text/html\r\n"));
+        assert!(!valid_message_id("a b"));
+        for purpose in ["file", "attachment", "voice_note", "video_note"] {
+            assert_eq!(TransferPurpose::parse(purpose).unwrap().as_str(), purpose);
+        }
+    }
+
+    #[test]
+    fn verification_covers_size_digest_and_identifier() {
+        let data = content();
+        let offer = ResourceOffer::new(&data, 128).unwrap();
+        assert!(offer.verify(&data).is_ok());
+        assert!(offer.verify(&data[1..]).is_err());
+        let mut forged = offer;
+        forged.id = ResourceId::from_content(b"other").unwrap();
+        assert_eq!(forged.verify(&data), Err(ResourceError::DigestMismatch));
     }
 }

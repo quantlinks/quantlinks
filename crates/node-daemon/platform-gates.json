@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "platforms": {
+    "linux": {
+      "vpn": {
+        "open": false,
+        "reason": "VPN tunnels have not been verified on packaged Linux builds yet.",
+        "evidence": null
+      },
+      "media": {
+        "open": false,
+        "reason": "Live audio and video capture has not been verified on packaged Linux builds yet.",
+        "evidence": null
+      }
+    },
+    "macos": {
+      "vpn": {
+        "open": false,
+        "reason": "VPN tunnels have not been verified on packaged macOS builds yet.",
+        "evidence": null
+      },
+      "media": {
+        "open": false,
+        "reason": "Live audio and video capture has not been verified on packaged macOS builds yet.",
+        "evidence": null
+      }
+    },
+    "windows": {
+      "vpn": {
+        "open": false,
+        "reason": "VPN tunnels have not been verified on packaged Windows builds yet.",
+        "evidence": null
+      },
+      "media": {
+        "open": false,
+        "reason": "Live audio and video capture has not been verified on packaged Windows builds yet.",
+        "evidence": null
+      }
+    }
+  }
+}

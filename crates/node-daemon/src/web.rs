@@ -599,7 +599,7 @@ impl WebApiBackend for NodeWebBackend {
     ) -> Result<net_api::SupportAgentBundleInfo, String> {
         self.api
             .read_support_bundle_as_agent(ReadSupportBundleAsAgentRequest {
-                session_chain: self.read_chain(),
+                session_chain: self.admin_chain(),
                 reader_hex: String::from(reader_hex),
                 bundle_id_hex: String::from(bundle_id_hex),
             })
@@ -756,6 +756,29 @@ impl WebApiBackend for NodeWebBackend {
                 session_chain: self.admin_chain(),
                 destination_hex: String::from(destination_hex),
                 content: content.to_vec(),
+            })
+            .map_err(|error| error.to_string())
+    }
+
+    fn workflow_call(
+        &self,
+        operation: &str,
+        args_json: &str,
+        payload: &[u8],
+        idempotency_key: &str,
+    ) -> Result<net_api::WorkflowCallResponse, String> {
+        let chain = if net_api::workflow_operation_is_read_only(operation) {
+            self.read_chain()
+        } else {
+            self.admin_chain()
+        };
+        self.api
+            .workflow_call(net_api::WorkflowCallRequest {
+                session_chain: chain,
+                operation: String::from(operation),
+                args_json: String::from(args_json),
+                payload: payload.to_vec(),
+                idempotency_key: String::from(idempotency_key),
             })
             .map_err(|error| error.to_string())
     }

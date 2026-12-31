@@ -183,6 +183,11 @@ pub const COMMAND_SPECS: &[CommandSpec] = &[
         summary: "Start an outbound constrained resource transfer to a mesh endpoint",
     },
     CommandSpec {
+        command: "workflow",
+        api_methods: &["WorkflowCall"],
+        summary: "Invoke a daemon workflow: <operation> [--args JSON | --args-file PATH] [--payload-file PATH] [--out PATH] [--idempotency-key KEY]",
+    },
+    CommandSpec {
         command: "fastpath-rendezvous",
         api_methods: &["BeginFastPathRendezvous", "ApplyFastPathRendezvous"],
         summary: "Begin or apply a fast-path direct-versus-relay rendezvous exchange",
@@ -770,6 +775,19 @@ pub enum Command {
         /// Content bytes.
         content: Vec<u8>,
     },
+    /// Invoke one named daemon workflow operation.
+    Workflow {
+        /// Dotted operation name.
+        operation: String,
+        /// JSON-encoded operation arguments.
+        args_json: String,
+        /// Optional binary request payload.
+        payload: Vec<u8>,
+        /// Optional destination file for the response payload.
+        out: Option<PathBuf>,
+        /// Idempotency key.
+        idempotency_key: String,
+    },
     /// Begin a fast-path rendezvous exchange.
     FastPathRendezvousBegin {
         /// Session identifier in hex (empty generates one).
@@ -885,6 +903,7 @@ impl Command {
             Self::RevokeDelegation { .. } => "revoke-delegation",
             Self::EnqueueDelegation { .. } => "enqueue-delegation",
             Self::ResourceTransfer { .. } => "resource-transfer",
+            Self::Workflow { .. } => "workflow",
             Self::FastPathRendezvousBegin { .. } | Self::FastPathRendezvousApply { .. } => {
                 "fastpath-rendezvous"
             }
@@ -1102,6 +1121,7 @@ fn parse_command(
         "revoke-delegation" => parse_revoke_delegation(cursor, globals),
         "enqueue-delegation" => parse_enqueue_delegation(cursor, globals),
         "resource-transfer" => parse_resource_transfer(cursor, globals),
+        "workflow" => parse_workflow(cursor, globals),
         "fastpath-rendezvous" => parse_fastpath_rendezvous(cursor, globals),
         "leak-test" => {
             drain_only_globals(cursor, globals)?;
@@ -2040,6 +2060,103 @@ fn parse_resource_transfer(
             .ok_or_else(|| CliError::usage("resource-transfer requires --to HEX"))?,
         content: content.unwrap_or_default(),
     })
+}
+
+fn parse_workflow(
+    cursor: &mut ArgCursor,
+    globals: &mut GlobalOptions,
+) -> Result<Command, CliError> {
+    let mut operation: Option<String> = None;
+    let mut args_json: Option<String> = None;
+    let mut payload = Vec::new();
+    let mut out: Option<PathBuf> = None;
+    let mut idempotency_key: Option<String> = None;
+    while let Some(token) = cursor.peek().map(String::from) {
+        if cursor.try_global(globals)? {
+            if globals.help {
+                return Ok(Command::Help);
+            }
+            continue;
+        }
+        let _consumed = cursor.take();
+        match token.as_str() {
+            "--args" | "--args-file" => {
+                if args_json.is_some() {
+                    return Err(CliError::usage(
+                        "workflow accepts only one of --args JSON or --args-file PATH",
+                    ));
+                }
+                let value = cursor.value(&token)?;
+                args_json = Some(if token == "--args" {
+                    value
+                } else {
+                    read_bounded_text(
+                        &PathBuf::from(value),
+                        net_api::MAX_WORKFLOW_ARGS_BYTES,
+                        "workflow args",
+                    )?
+                });
+            }
+            "--payload-file" => {
+                let path = PathBuf::from(cursor.value("--payload-file")?);
+                let metadata = std::fs::metadata(&path).map_err(|error| {
+                    CliError::usage(format!(
+                        "cannot read payload file {}: {error}",
+                        path.display()
+                    ))
+                })?;
+                let limit = u64::try_from(net_api::MAX_WORKFLOW_PAYLOAD_BYTES).unwrap_or(u64::MAX);
+                if metadata.len() > limit {
+                    return Err(CliError::usage("payload file exceeds 16 MiB limit"));
+                }
+                payload = std::fs::read(&path).map_err(|error| {
+                    CliError::usage(format!(
+                        "cannot read payload file {}: {error}",
+                        path.display()
+                    ))
+                })?;
+            }
+            "--out" => out = Some(PathBuf::from(cursor.value("--out")?)),
+            "--idempotency-key" => {
+                let value = cursor.value("--idempotency-key")?;
+                if value.is_empty() {
+                    return Err(CliError::usage("--idempotency-key must be non-empty"));
+                }
+                idempotency_key = Some(value);
+            }
+            other if operation.is_none() && !other.starts_with('-') => {
+                operation = Some(String::from(other));
+            }
+            other => return Err(CliError::usage(format!("unexpected argument {other}"))),
+        }
+    }
+    let operation = operation.ok_or_else(|| CliError::usage("workflow requires an <operation>"))?;
+    let args_json = args_json.unwrap_or_else(|| String::from("{}"));
+    if args_json.len() > net_api::MAX_WORKFLOW_ARGS_BYTES {
+        return Err(CliError::usage("workflow args exceed 1 MiB limit"));
+    }
+    let _parsed: serde_json::Value = serde_json::from_str(&args_json)
+        .map_err(|error| CliError::usage(format!("invalid workflow args JSON: {error}")))?;
+    Ok(Command::Workflow {
+        operation,
+        args_json,
+        payload,
+        out,
+        idempotency_key: idempotency_key.unwrap_or_else(generate_workflow_key),
+    })
+}
+
+/// Generates a unique idempotency key for one workflow invocation.
+fn generate_workflow_key() -> String {
+    use core::hash::BuildHasher;
+    use core::sync::atomic::{AtomicU64, Ordering};
+    static SEQUENCE: AtomicU64 = AtomicU64::new(0);
+    let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    // `RandomState` is seeded from OS randomness once per thread.
+    let state = std::hash::RandomState::new();
+    let high = state.hash_one((std::process::id(), sequence, 0_u8));
+    let low = state.hash_one((std::process::id(), sequence, 1_u8));
+    format!("netctl-workflow-{high:016x}{low:016x}")
 }
 
 fn parse_fastpath_rendezvous(

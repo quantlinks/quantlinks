@@ -27,7 +27,8 @@ use net_api::{
     SaveProfileRequest, SendMessageRequest, SetConnectivityPausedRequest,
     ShareSupportBundleRequest, StartResourceTransferRequest, SubmitSupportSubmissionRequest,
     SubscribeRequest, SyncFolderExchangeRequest, TransmitMessagesRequest,
-    UpdateDnsBlocklistRequest, WorkloadActionRequest, WriteSupportBundleRequest, to_json,
+    UpdateDnsBlocklistRequest, WorkflowCallRequest, WorkloadActionRequest,
+    WriteSupportBundleRequest, to_json,
 };
 use tokio_stream::Stream;
 
@@ -49,6 +50,8 @@ pub struct LocalServer<S: ApiStateSource + 'static> {
     token: SessionToken,
     /// Shared API implementation.
     api: Arc<NodeApi<S>>,
+    /// Coordinated process shutdown signal, when serving a foreground daemon.
+    shutdown: Option<Arc<crate::web::ShutdownController>>,
 }
 
 impl<S: ApiStateSource + 'static> fmt::Debug for LocalServer<S> {
@@ -77,7 +80,16 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
             validator,
             token,
             api,
+            shutdown: None,
         })
+    }
+
+    /// Attaches the coordinated process shutdown signal so a shutdown response
+    /// is acknowledged once written to the socket.
+    #[must_use]
+    pub fn with_shutdown(mut self, shutdown: Arc<crate::web::ShutdownController>) -> Self {
+        self.shutdown = Some(shutdown);
+        self
     }
 
     /// Returns the bound endpoint.
@@ -176,6 +188,14 @@ impl<S: ApiStateSource + 'static> LocalServer<S> {
         }
         let response = dispatch_call(&self.api, request.call);
         connection.write_json_line(&response)?;
+        if self
+            .shutdown
+            .as_ref()
+            .is_some_and(|shutdown| shutdown.is_requested())
+            && let Some(shutdown) = &self.shutdown
+        {
+            shutdown.mark_response_flushed();
+        }
         Ok(())
     }
 }
@@ -720,6 +740,22 @@ fn dispatch_call<S: ApiStateSource>(api: &NodeApi<S>, call: LocalCall) -> LocalR
                 session_chain,
                 destination_hex,
                 content,
+            })
+            .map_err(|error| error.to_string())
+            .and_then(|response| to_json(&response).map_err(|error| error.to_string())),
+        LocalCall::WorkflowCall {
+            session_chain,
+            operation,
+            args_json,
+            payload,
+            idempotency_key,
+        } => api
+            .workflow_call(WorkflowCallRequest {
+                session_chain,
+                operation,
+                args_json,
+                payload,
+                idempotency_key,
             })
             .map_err(|error| error.to_string())
             .and_then(|response| to_json(&response).map_err(|error| error.to_string())),

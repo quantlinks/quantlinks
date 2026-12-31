@@ -497,6 +497,41 @@ jobs:
       - name: ThreadSanitizer over IPC, API, observability, and supervisor worker pools
         run: ./scripts/verify/thread-sanitizer.sh
 
+  tun:
+    name: privileged TUN hardware (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.privileged_network == 'true' || needs.changes.outputs.full == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install pinned Rust toolchain
+        shell: bash
+        run: rustup show
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          shared-key: tun-${{ matrix.os }}
+      - name: Provision Wintun for Windows TUN lane
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP "wintun-0.14.1.zip"
+          Invoke-WebRequest -Uri "https://www.wintun.net/builds/wintun-0.14.1.zip" -OutFile $zip
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51") {
+            throw "wintun archive SHA-256 mismatch: $digest"
+          }
+          $extract = Join-Path $env:RUNNER_TEMP "wintun"
+          Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
+          Copy-Item -LiteralPath (Join-Path $extract "wintun\bin\amd64\wintun.dll") -Destination (Join-Path $env:RUNNER_TEMP "wintun.dll")
+          Write-Output "WINTUN_DLL_PATH=$env:RUNNER_TEMP\wintun.dll" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Require real TUN open and packet round trip
+        shell: bash
+        run: ./scripts/verify/tun-integration.sh
+
   privileged-network:
     name: privileged Linux netns/TUN/resolver integration
     needs: changes
@@ -661,6 +696,7 @@ jobs:
       - kani
       - memory-safety
       - privileged-network
+      - tun
       - ast-grep
       - semgrep
       - deny

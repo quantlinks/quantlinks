@@ -147,7 +147,9 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#telemetry-public-publish").check();
     await expect(page.locator("#telemetry-public-fields")).toHaveValue(/protocol_version/);
     await expect(page.locator("#telemetry-expires-at")).not.toHaveValue("0");
-    await expect(page.locator("#telemetry-authorization-expires-at")).not.toHaveValue("0");
+    await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
+    await page.locator("#telemetry-step-up-enroll").click();
+    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
     const grantButton = page.locator("#telemetry-consent-grant");
     await expect(grantButton).toBeEnabled();
     await grantButton.click();
@@ -160,7 +162,9 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#telemetry-public-publish").check();
     await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
     await page.locator("#telemetry-expires-at").fill("1800000000000");
-    await page.locator("#telemetry-authorization-expires-at").fill("1800000000000");
+    await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
+    await page.locator("#telemetry-step-up-enroll").click();
+    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
     const grantButton = page.getByRole("button", { name: /Grant consent/i });
     await expect(grantButton).toBeEnabled();
     await grantButton.click();
@@ -328,15 +332,17 @@ test.describe("control-plane surfaces", () => {
 
   test("telemetry consent drafts survive an action error and grant directly", async ({ page }) => {
     let grantCalls = 0;
-    await page.route("**/api/telemetry_consent_grant", async (route) => {
-      grantCalls += 1;
-      if (grantCalls === 1) {
-        await route.fulfill({
-          status: 200,
-          contentType: "application/json",
-          body: JSON.stringify({ ok: false, error: "consent rejected" }),
-        });
-        return;
+    await page.route("**/api/workflow_call", async (route) => {
+      if (route.request().postData()?.includes('"telemetry.grant"') === true) {
+        grantCalls += 1;
+        if (grantCalls === 1) {
+          await route.fulfill({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ ok: false, error: "consent rejected" }),
+          });
+          return;
+        }
       }
       await route.continue();
     });
@@ -344,14 +350,16 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#telemetry-public-publish").check();
     await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
     await page.locator("#telemetry-expires-at").fill("1800000000000");
-    await page.locator("#telemetry-authorization-expires-at").fill("1800000000000");
+    await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
+    await page.locator("#telemetry-step-up-enroll").click();
+    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
     await page.locator("#telemetry-consent-grant").click();
     await expect(page.locator("#error-region")).toContainText(/consent rejected/i);
     await expect(page.locator("#telemetry-public-publish")).toBeChecked();
     await expect(page.locator("#telemetry-public-fields")).toHaveValue(
       "protocol_version,platform_family",
     );
-    await expect(page.locator("#telemetry-authorization-expires-at")).toHaveValue("1800000000000");
+    await expect(page.locator("#telemetry-step-up-passphrase")).toHaveValue("test passphrase 123");
     await page.locator("#telemetry-consent-grant").click();
     await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
   });

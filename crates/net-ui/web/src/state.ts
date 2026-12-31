@@ -42,14 +42,15 @@ import {
 import {
   type Contact,
   type SavedProfile,
+  clearLegacyContactEndpoints,
   contactsFromRecords,
-  loadContactEndpoints,
+  loadLegacyContactEndpoints,
   loadSetupDismissed,
   loadSetupGuideHidden,
   profilesFromRecords,
-  saveContactEndpoint,
   saveSetupDismissed,
 } from "./workspace";
+import { configureWorkflowSync, refreshWorkflowState } from "./workflows";
 
 export interface DelegationRequest {
   id: string;
@@ -74,8 +75,7 @@ export interface TelemetryConsentDraft {
   publicPublish: boolean;
   publicFields: string;
   expiresAtMs: string;
-  authorizationExpiresAtMs: string;
-  ownerStepUp: boolean;
+  passphrase: string;
 }
 
 export interface SupportInboxDraft {
@@ -234,7 +234,6 @@ export interface AppState {
   supportBundlePath: string;
   supportBundleReviewed: boolean;
   contacts: Contact[];
-  contactEndpoints: Record<string, string>;
   resourcePreviews: Record<string, ResourcePreview>;
   profiles: SavedProfile[];
   shareLinks: WorkspaceShareLinkRecord[];
@@ -463,7 +462,6 @@ export function createState(): AppState {
     supportBundleReviewed: false,
     supportBundlePath: "",
     contacts: [],
-    contactEndpoints: loadContactEndpoints(),
     resourcePreviews: {},
     profiles: [],
     shareLinks: [],
@@ -635,8 +633,24 @@ export function vpnDraftHasChanges(state: AppState): boolean {
   );
 }
 
+async function migrateLegacyContactEndpoints(client: NetApiClient): Promise<void> {
+  const endpoints = loadLegacyContactEndpoints();
+  if (Object.keys(endpoints).length === 0) {
+    clearLegacyContactEndpoints();
+    return;
+  }
+  try {
+    await client.workflowCall("contacts.migrate", { endpoints });
+    clearLegacyContactEndpoints();
+  } catch {
+    // Keep the cache until a daemon that supports migration is reachable.
+  }
+}
+
 export async function loadState(client: NetApiClient, state: AppState): Promise<void> {
   state.error = "";
+  configureWorkflowSync(client);
+  await migrateLegacyContactEndpoints(client);
   const results = await Promise.allSettled([
     client.getNodeStatus(),
     client.explainConfig(),
@@ -700,32 +714,6 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   if (shell.status === "fulfilled") state.shellDiagnostics = shell.value;
   if (workspace.status === "fulfilled") {
     state.contacts = contactsFromRecords(workspace.value.contacts);
-    for (const record of workspace.value.contacts) {
-      const endpoint = (record.endpoint ?? "").trim().toLowerCase();
-      if (endpoint.length > 0) {
-        state.contactEndpoints = saveContactEndpoint(record.peer, endpoint, state.contactEndpoints);
-      }
-    }
-    const endpointUpdates = state.contacts.flatMap((contact) => {
-      const endpoint = (state.contactEndpoints[contact.peer] ?? "").trim().toLowerCase();
-      const stored = (workspace.value.contacts.find((record) => record.peer === contact.peer)?.endpoint ?? "")
-        .trim()
-        .toLowerCase();
-      if (endpoint.length === 0 || endpoint === stored) return [];
-      return [
-        client
-          .mutateContact(
-            "upsert",
-            contact.peer,
-            contact.petname,
-            contact.claimedName,
-            `contact-endpoint-${contact.peer}-${endpoint}`,
-            endpoint,
-          )
-          .catch(() => undefined),
-      ];
-    });
-    await Promise.all(endpointUpdates);
     state.profiles = profilesFromRecords(workspace.value.profiles);
     state.shareLinks = workspace.value.share_links;
     state.syncFolders = workspace.value.sync_folders;
@@ -842,6 +830,7 @@ export async function loadState(client: NetApiClient, state: AppState): Promise<
   } else {
     setKillSwitch(state, state.killSwitch);
   }
+  await refreshWorkflowState();
   const failures = results.filter((result): result is PromiseRejectedResult => result.status === "rejected");
   if (failures.length > 0) {
     const errorMessages = new Set(failures.map((failure) => String(failure.reason)));
@@ -894,17 +883,12 @@ export async function refreshLiveState(
       state.messages = messages.value;
       changed = true;
     }
+    await refreshWorkflowState();
     if (workspace.status === "fulfilled") {
       const nextContacts = contactsFromRecords(workspace.value.contacts);
       if (JSON.stringify(nextContacts) !== JSON.stringify(state.contacts)) {
         state.contacts = nextContacts;
         changed = true;
-      }
-      for (const record of workspace.value.contacts) {
-        const endpoint = (record.endpoint ?? "").trim().toLowerCase();
-        if (endpoint.length > 0) {
-          state.contactEndpoints = saveContactEndpoint(record.peer, endpoint, state.contactEndpoints);
-        }
       }
       const nextAttachments = mergeAttachmentRecords(
         workspace.value.attachments,
