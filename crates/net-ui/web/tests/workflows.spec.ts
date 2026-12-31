@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from "@playwright/test";
-import { E2E_TOKEN, openAllPageSections, openApp, openSection } from "./helpers";
+import { E2E_TOKEN, navigate, openAllPageSections, openApp, openSection } from "./helpers";
 
 test.describe("incoming workflows", () => {
   test("incoming transfers notify, route to the transfers page, and can be cancelled", async ({ page }) => {
-    await openApp(page, { route: "workloads" });
+    await openApp(page, { route: "transfers" });
     await expect(page.locator("#workflow-notifications-button")).toBeVisible();
     await page.locator("#workflow-notifications-button").click();
     await expect(page.locator("#notification-center-panel")).toContainText("Incoming transfer");
     await page.locator("#notification-transfer-accept-res-001").click();
-    await openSection(page, "workloads-transfers");
+    await openSection(page, "activity-transfers");
     const row = page.locator('#workflow-transfers-card [data-resource-id="res-001"]');
     await expect(row).toContainText("Accepted");
     await page.locator("#transfer-cancel-res-001").click();
@@ -48,7 +48,7 @@ test.describe("incoming workflows", () => {
     await page.evaluate(() => {
       window.location.hash = "#/media";
     });
-    await openSection(page, "workloads-media");
+    await openSection(page, "activity-media");
     await expect(page.locator("#media-sessions-console")).toBeVisible();
     await expect(page.locator("#media-platform-gate")).toContainText("Media capture needs packaged verification.");
   });
@@ -116,7 +116,7 @@ test.describe("incoming workflows", () => {
     await page.evaluate(() => {
       window.location.hash = "#/media";
     });
-    await openSection(page, "workloads-media");
+    await openSection(page, "activity-media");
     await page.locator("#media-session-mode").selectOption("ptt");
     await page.locator("#media-session-request").click();
     await expect(page.locator("#media-session-list [data-media-session-id]")).toHaveCount(2);
@@ -153,7 +153,7 @@ test.describe("incoming workflows", () => {
       if (!response.ok) throw new Error("seed failed");
     }, E2E_TOKEN);
     await page.reload();
-    await openSection(page, "workloads-media");
+    await openSection(page, "activity-media");
     const mode = page.locator("#media-session-mode");
     await expect(mode.locator('option[value="ptt"]')).toContainText("Media and call controls");
     await expect(mode.locator('option[value="video-note"]')).toContainText("Media and call controls");
@@ -221,7 +221,7 @@ test.describe("incoming workflows", () => {
     await page.locator("#messages-body-peer-files").fill("with the file");
     await page.locator("#messages-send-peer-files").click();
     await expect(page.locator("#notice-region")).toContainText("Message queued");
-    await page.locator('.app-nav a[data-route="files"]').click();
+    await navigate(page, "files");
     await expect(page.locator(".shared-file-row")).toContainText("plan.txt");
     await page.locator(".shared-file-row input[type=checkbox]").first().check();
     page.once("dialog", (dialog) => dialog.accept());
@@ -267,12 +267,12 @@ test.describe("incoming workflows", () => {
     expect(prompts.length).toBe(2);
     expect(prompts[1]).toContain("Also remove its");
     expect(prompts[1]).toContain("attached file(s) from Shared Files");
-    await page.locator('.app-nav a[data-route="files"]').click();
+    await navigate(page, "files");
     await expect(page.locator(".shared-file-row")).toHaveCount(0);
   });
 
   test("site hosting can choose a directory through the daemon picker", async ({ page }) => {
-    await openApp(page, { route: "workloads" });
+    await openApp(page, { route: "sites" });
     await openSection(page, "workloads-sites");
     await page.locator("#site-host-target").fill("");
     await page.locator("#site-host-choose").click();
@@ -308,7 +308,7 @@ test.describe("incoming workflows", () => {
   });
 
   test("site hosting produces a site address and an isolated preview", async ({ page }) => {
-    await openApp(page, { route: "workloads" });
+    await openApp(page, { route: "sites" });
     await openSection(page, "workloads-sites");
     await page.locator("#site-host-target").fill("~/repos/quantlinks-page");
     await page.locator("#site-host-label").fill("Project page");

@@ -9,6 +9,7 @@ export interface TranslateArgs {
 
 export class I18n {
   private bundle: FluentBundle;
+  private readonly fallbackBundle: FluentBundle;
   private current: LocaleMetadata;
   private readonly numberFormats = new Map<string, Intl.NumberFormat>();
   private readonly dateFormats = new Map<string, Intl.DateTimeFormat>();
@@ -18,6 +19,7 @@ export class I18n {
   constructor(localeId: string) {
     this.current = lookupLocale(localeId);
     this.bundle = buildBundle(this.current.id);
+    this.fallbackBundle = buildBundle("en");
   }
 
   get locale(): LocaleMetadata {
@@ -41,7 +43,7 @@ export class I18n {
     const cacheKey = argKeys.length === 0 ? id : `${id}|${JSON.stringify(args)}`;
     const cached = this.translations.get(cacheKey);
     if (cached !== undefined) return cached;
-    const message = this.bundle.getMessage(id);
+    const message = this.bundle.getMessage(id) ?? this.fallbackBundle.getMessage(id);
     if (!message) return id;
     const errors: Error[] = [];
     const value = this.bundle.formatPattern(message.value ?? "", args, errors);

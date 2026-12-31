@@ -89,9 +89,12 @@ export const SECONDARY_NAV_ROUTES = [
 ] as const;
 
 export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; anchor: string }> = [
-  { route: "overview", navKey: "nav-overview", titleKey: "overview-title", anchor: "overview" },
+  { route: "overview", navKey: "nav-home", titleKey: "overview-title", anchor: "overview" },
   { route: "setup", navKey: "nav-setup", titleKey: "setup-wizard-title", anchor: "setup" },
   { route: "connect", navKey: "nav-connect", titleKey: "connect-title", anchor: "connect" },
+  { route: "peers", navKey: "nav-peers", titleKey: "peers-all-title", anchor: "delegation" },
+  { route: "peer", navKey: "nav-peers", titleKey: "peer-detail-title", anchor: "delegation" },
+  { route: "activity", navKey: "nav-activity", titleKey: "activity-title", anchor: "workloads" },
   {
     route: "peers-requests",
     navKey: "nav-peers-requests",
@@ -270,6 +273,7 @@ export function renderSurface(
   route: string,
   docAnchor: string | null,
   ctx: ViewContext,
+  routeParam = "",
 ): HTMLElement {
   switch (route) {
     case "overview":
@@ -280,14 +284,22 @@ export function renderSurface(
       return renderConnect(ctx);
     case "messages":
       return renderMessagesSurface(ctx);
+    case "peers":
+      return renderPeersDirectory(ctx);
+    case "peer":
+      return renderPeerDetail(ctx, routeParam);
+    case "activity":
+      return renderPeerActivity(ctx, "all");
     case "files":
-      return renderSharedFiles(ctx);
+      return renderPeerActivity(ctx, "files");
+    case "transfers":
+      return renderPeerActivity(ctx, "transfers");
+    case "media":
+      return renderPeerActivity(ctx, "media");
     case "peers-requests":
       return renderPeersRequests(ctx);
     case "workloads":
-    case "transfers":
     case "sites":
-    case "media":
     case "plugins":
       return renderWorkloadsPage(ctx, route);
     case "network":
@@ -319,7 +331,7 @@ function surfaceAnchor(i18n: I18n, route: string, labelKey: string): HTMLAnchorE
   );
 }
 
-async function performConnectionCheck(ctx: ViewContext): Promise<void> {
+export async function performConnectionCheck(ctx: ViewContext): Promise<void> {
   const result = await runConnectionCheck(ctx.client, ctx.state);
   ctx.state.connectionCheck = result;
   ctx.setNotice(
@@ -1240,7 +1252,13 @@ function renderOverview(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "overview-title", "overview"));
   section.append(el("p", { class: "intro" }, [i18n.t("overview-intro")]));
-  section.append(renderDashboard(ctx));
+  section.append(pageSection({
+    id: "overview-summary",
+    title: i18n.t("overview-summary-title"),
+    description: i18n.t("overview-summary-desc"),
+    openByDefault: true,
+    children: [renderDashboard(ctx)],
+  }));
 
   const setupChildren: Array<Node | string | null | undefined> = [];
   if (!state.onboardingDismissed && !state.setupGuideHidden) {
@@ -1546,6 +1564,7 @@ function renderConnect(ctx: ViewContext): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "connect-title", "connect"));
   section.append(el("p", { class: "intro" }, [i18n.t("connect-description")]));
+  section.append(networkTabs(i18n, "connect"));
 
   const selectId = "connect-preset";
   const select = el("select", {
@@ -2095,12 +2114,318 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
   return card(i18n.t("workspace-extras-card"), children, "card workspace-extras-card");
 }
 
+export interface PeerDirectoryEntry {
+  peer: string;
+  label: string;
+  saved: boolean;
+  blocked: boolean;
+  connected: boolean;
+}
+
+export function collectPeerDirectory(ctx: ViewContext): PeerDirectoryEntry[] {
+  const { state } = ctx;
+  const peers = new Set<string>();
+  for (const contact of state.contacts) peers.add(contact.peer);
+  for (const message of state.messages?.messages ?? []) {
+    const peer = message.direction === "outbound" ? message.destination : message.source;
+    if (peer) peers.add(peer);
+  }
+  for (const attachment of state.attachments) {
+    if (attachment.peer) peers.add(attachment.peer);
+  }
+  for (const path of latestPaths(state)) {
+    if (path.peerId) peers.add(path.peerId);
+  }
+  const connected = new Set(latestPaths(state).map((path) => path.peerId));
+  return Array.from(peers)
+    .filter((peer) => peer.trim().length > 0)
+    .map((peer) => {
+      const contact = state.contacts.find((entry) => entry.peer === peer);
+      return {
+        peer,
+        label: contact ? contactLabel(state.contacts, peer) : shortPeerIdentifier(peer),
+        saved: contact !== undefined,
+        blocked: contact?.blocked ?? false,
+        connected: connected.has(peer),
+      };
+    })
+    .sort((left, right) => {
+      if (left.blocked !== right.blocked) return left.blocked ? 1 : -1;
+      if (left.connected !== right.connected) return left.connected ? -1 : 1;
+      return left.label.localeCompare(right.label);
+    });
+}
+
+function peerStateLabel(ctx: ViewContext, peer: PeerDirectoryEntry): string {
+  if (peer.blocked) return ctx.i18n.t("peers-state-blocked");
+  if (peer.connected) return ctx.i18n.t("peers-state-connected");
+  return ctx.i18n.t(peer.saved ? "peers-state-saved" : "peers-state-known");
+}
+
+function openPeerConversation(ctx: ViewContext, peer: string): void {
+  ctx.state.selectedConversation = peer;
+  ctx.state.messageDraftDestination = peer;
+  if (window.location.hash === "#/messages") ctx.rerender();
+  else window.location.hash = "#/messages";
+}
+
+let activePeerMenu: HTMLElement | null = null;
+
+export function closePeerContextMenu(): void {
+  activePeerMenu?.remove();
+  activePeerMenu = null;
+}
+
+function openPeerContextMenu(
+  ctx: ViewContext,
+  peer: PeerDirectoryEntry,
+  x: number,
+  y: number,
+): void {
+  closePeerContextMenu();
+  const { i18n } = ctx;
+  const menu = el("div", { class: "context-menu", role: "menu", ariaLabel: peer.label });
+  const entries: Array<{ label: string; run: () => void }> = [
+    {
+      label: i18n.t("peers-open"),
+      run: () => {
+        window.location.hash = `#/peer/${encodeURIComponent(peer.peer)}`;
+      },
+    },
+    { label: i18n.t("peers-message"), run: () => openPeerConversation(ctx, peer.peer) },
+    {
+      label: i18n.t("peers-transfer"),
+      run: () => {
+        window.location.hash = `#/peer/${encodeURIComponent(peer.peer)}`;
+      },
+    },
+  ];
+  for (const entry of entries) {
+    const button = el("button", { type: "button", role: "menuitem", class: "context-menu-item" }, [entry.label]);
+    button.addEventListener("click", () => {
+      closePeerContextMenu();
+      entry.run();
+    });
+    menu.append(button);
+  }
+  const dismiss = (event: Event) => {
+    if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+    if (event.type === "pointerdown" && event.target instanceof Node && menu.contains(event.target)) return;
+    closePeerContextMenu();
+    document.removeEventListener("pointerdown", dismiss);
+    document.removeEventListener("keydown", dismiss);
+  };
+  document.addEventListener("pointerdown", dismiss);
+  document.addEventListener("keydown", dismiss);
+  menu.style.position = "fixed";
+  menu.style.left = `${Math.min(x, window.innerWidth - 200)}px`;
+  menu.style.top = `${Math.min(y, window.innerHeight - 140)}px`;
+  menu.addEventListener("keydown", (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const buttons = Array.from(menu.querySelectorAll<HTMLButtonElement>("button"));
+    const active = document.activeElement;
+    const index = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
+    const next = event.key === "ArrowDown" ? index + 1 : index - 1;
+    buttons[(next + buttons.length) % buttons.length]?.focus();
+  });
+  document.body.append(menu);
+  activePeerMenu = menu;
+  menu.querySelector<HTMLButtonElement>("button")?.focus();
+}
+
+function peerTabs(i18n: I18n, active: "peers" | "peers-requests" | "activity"): HTMLElement {
+  return surfaceTabs(
+    i18n,
+    "nav-peers",
+    [
+      { route: "peers", labelKey: "peers-tab-all" },
+      { route: "peers-requests", labelKey: "peers-tab-requests" },
+      { route: "activity", labelKey: "peers-tab-activity" },
+    ],
+    active,
+  );
+}
+
+function renderPeersDirectory(ctx: ViewContext): HTMLElement {
+  const { i18n } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "peers-all-title", "delegation"));
+  section.append(el("p", { class: "intro" }, [i18n.t("peers-all-intro")]));
+  section.append(peerTabs(i18n, "peers"));
+  const peers = collectPeerDirectory(ctx);
+  if (peers.length === 0) {
+    section.append(el("p", { class: "empty" }, [i18n.t("peers-empty")]));
+    return section;
+  }
+  const rows: Array<Array<string | Node>> = peers.map((peer) => {
+    const name = el("div", { class: "peer-identity" }, [
+      el("strong", {}, [peer.label]),
+      el("code", { class: "peer-id" }, [shortPeerIdentifier(peer.peer)]),
+    ]);
+    const status = el("span", {
+      class: `status-pill ${peer.blocked ? "status-failed" : peer.connected ? "status-ok" : "status-pending"}`,
+    }, [peerStateLabel(ctx, peer)]);
+    const open = el("a", {
+      class: "secondary-button peer-action",
+      href: `#/peer/${encodeURIComponent(peer.peer)}`,
+      ariaLabel: `${i18n.t("peers-open")} ${peer.label}`,
+    }, [i18n.t("peers-open")]);
+    const message = el("button", {
+      type: "button",
+      class: "peer-action",
+      ariaLabel: `${i18n.t("peers-message")} ${peer.label}`,
+    }, [i18n.t("peers-message")]);
+    message.addEventListener("click", () => openPeerConversation(ctx, peer.peer));
+    const actions = el("div", { class: "inline-actions peer-row-actions" }, [open, message]);
+    return [name, status, actions];
+  });
+  const peerTable = table(
+    i18n.t("peers-all-title"),
+    [i18n.t("peers-column-peer"), i18n.t("peers-column-state"), i18n.t("peers-column-actions")],
+    rows,
+  );
+  const bodyRows = Array.from(peerTable.querySelectorAll<HTMLTableRowElement>("tbody tr"));
+  bodyRows.forEach((row, index) => {
+    const peer = peers[index];
+    if (!peer) return;
+    row.dataset["peer"] = peer.peer;
+    row.addEventListener("contextmenu", (event) => {
+      event.preventDefault();
+      openPeerContextMenu(ctx, peer, event.clientX, event.clientY);
+    });
+  });
+  section.append(peerTable);
+  return section;
+}
+
+function renderPeerActivity(
+  ctx: ViewContext,
+  filter: "all" | "transfers" | "media" | "files",
+  peer = "",
+): HTMLElement {
+  const { i18n } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "activity-title", "workloads"));
+  section.append(el("p", { class: "intro" }, [i18n.t("activity-intro")]));
+  if (peer) {
+    section.append(el("p", { class: "explainer" }, [
+      i18n.t("activity-peer-context", { peer: contactLabel(ctx.state.contacts, peer) }),
+    ]));
+  }
+  section.append(
+    surfaceTabs(
+      i18n,
+      "activity-filter-label",
+      [
+        { route: "activity", labelKey: "activity-filter-all" },
+        { route: "transfers", labelKey: "activity-filter-transfers" },
+        { route: "media", labelKey: "activity-filter-media" },
+        { route: "files", labelKey: "activity-filter-files" },
+      ],
+      filter === "all" ? "activity" : filter,
+    ),
+  );
+  if (filter === "all" || filter === "transfers") {
+    section.append(pageSection({
+      id: "activity-transfers",
+      title: i18n.t("transfers-title"),
+      description: i18n.t("section-workloads-desc"),
+      openByDefault: true,
+      children: transferActivityChildren(ctx, peer),
+    }));
+  }
+  if (filter === "all" || filter === "media") {
+    section.append(pageSection({
+      id: "activity-media",
+      title: i18n.t("media-title"),
+      description: i18n.t("section-workloads-desc"),
+      openByDefault: true,
+      children: mediaActivityChildren(ctx, peer),
+    }));
+  }
+  if (filter === "all" || filter === "files") {
+    section.append(pageSection({
+      id: "activity-files",
+      title: i18n.t("activity-filter-files"),
+      description: i18n.t("files-intro"),
+      openByDefault: true,
+      children: [renderSharedFiles(ctx, peer)],
+    }));
+  }
+  return section;
+}
+
+function renderPeerDetail(ctx: ViewContext, rawPeer: string): HTMLElement {
+  const { i18n, state } = ctx;
+  const peer = rawPeer.trim().slice(0, 128);
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  if (peer.length === 0) {
+    section.append(heading(i18n, "surface-heading", "peer-detail-title", "delegation"));
+    section.append(el("p", { class: "empty" }, [i18n.t("peer-detail-missing")]));
+    return section;
+  }
+  const contact = state.contacts.find((entry) => entry.peer === peer);
+  const label = contact ? contactLabel(state.contacts, peer) : shortPeerIdentifier(peer);
+  section.append(
+    el("p", {}, [
+      el("a", { class: "inline-link", href: "#/peers" }, [i18n.t("peer-detail-back")]),
+    ]),
+    el("h1", { id: "surface-heading", class: "section-title" }, [
+      `${label} `,
+      helpLink(i18n, "peer-detail-title", "delegation"),
+    ]),
+    el("p", { class: "peer-id-line" }, [el("code", {}, [peer])]),
+  );
+  if (!contact) section.append(el("p", { class: "explainer" }, [i18n.t("peer-detail-unknown")]));
+  const message = el("button", { type: "button", id: "peer-open-message" }, [i18n.t("peers-message")]);
+  message.addEventListener("click", () => openPeerConversation(ctx, peer));
+  const focusTransfer = el("button", {
+    type: "button",
+    id: "peer-focus-transfer",
+    class: "secondary-button",
+  }, [i18n.t("peers-transfer")]);
+  focusTransfer.addEventListener("click", () => {
+    const details = document.getElementById("section-peer-transfers");
+    if (details instanceof HTMLDetailsElement) details.open = true;
+    document.getElementById("transfer-destination")?.focus();
+  });
+  section.append(el("div", { class: "action-row peer-actions", ariaLabel: i18n.t("peer-detail-actions") }, [
+    message,
+    focusTransfer,
+  ]));
+  section.append(pageSection({
+    id: "peer-transfers",
+    title: i18n.t("peer-detail-transfer-title"),
+    description: i18n.t("transfer-start-desc"),
+    openByDefault: true,
+    children: transferActivityChildren(ctx, peer),
+  }));
+  section.append(pageSection({
+    id: "peer-files",
+    title: i18n.t("peer-detail-shared-title"),
+    description: i18n.t("files-intro"),
+    children: [renderSharedFiles(ctx, peer)],
+  }));
+  section.append(pageSection({
+    id: "peer-media",
+    title: i18n.t("peer-detail-media-title"),
+    description: i18n.t("media-control-desc"),
+    children: mediaActivityChildren(ctx, peer),
+  }));
+  return section;
+}
+
 function renderPeersRequests(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "peers-title", "delegation"));
   section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
+  section.append(peerTabs(i18n, "peers-requests"));
   section.append(pageSection({
     id: "contacts-pairing",
     title: i18n.t("people-title"),
@@ -2256,7 +2581,7 @@ function workloadRows(
   ]);
 }
 
-function renderTransferStartCard(ctx: ViewContext): HTMLElement {
+function renderTransferStartCard(ctx: ViewContext, peer = ""): HTMLElement {
   const { i18n, state, client } = ctx;
   const destinationId = "transfer-destination";
   const destination = el("input", {
@@ -2267,7 +2592,7 @@ function renderTransferStartCard(ctx: ViewContext): HTMLElement {
   });
   destination.setAttribute("placeholder", i18n.t("transfer-destination-placeholder"));
   destination.setAttribute("list", "transfer-destination-options");
-  bindTextDraft(destination, state.formDrafts.transferDestination, (value) => {
+  bindTextDraft(destination, peer || state.formDrafts.transferDestination, (value) => {
     state.formDrafts.transferDestination = value;
   });
   const destinations = el("datalist", { id: "transfer-destination-options" });
@@ -2823,49 +3148,63 @@ function renderMediaControlCard(ctx: ViewContext): HTMLElement {
   return panel;
 }
 
-function renderWorkloadsPage(ctx: ViewContext, _route: string): HTMLElement {
-  const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
-  section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "workloads-title", "workloads"));
-  section.append(el("p", { class: "intro" }, [i18n.t("section-workloads-desc")]));
-
-  section.append(pageSection({
-    id: "workloads-transfers",
-    title: i18n.t("transfers-title"),
-    description: i18n.t("section-workloads-desc"),
-    children: [
-      card(i18n.t("transfers-title"), [
-        workloadRows(ctx, workloadsOfKind(state.workloads, "transfer")),
-      ]),
-      renderTransferStartCard(ctx),
-      renderActiveTransfersCard(ctx),
-    ],
-  }));
-
-  const siteChildren: Array<Node | string | null | undefined> = [
-    card(i18n.t("sites-title"), [
-      workloadRows(ctx, workloadsOfKind(state.workloads, "site")),
-    ]),
-    renderSiteBrowserCard(ctx),
-    renderSiteHostCard(ctx),
-  ];
-  const sites = explainEntry(state, "sites.aliases");
-  if (sites) {
-    siteChildren.push(card(i18n.t("sites-config-card"), [provenanceBlock(i18n, "sites.aliases", sites)]));
+function surfaceTabs(
+  i18n: I18n,
+  labelKey: string,
+  items: Array<{ route: string; labelKey: string }>,
+  activeRoute: string,
+): HTMLElement {
+  const nav = el("nav", { class: "surface-tabs", ariaLabel: i18n.t(labelKey) });
+  for (const item of items) {
+    const active = item.route === activeRoute;
+    nav.append(
+      el(
+        "a",
+        {
+          href: `#/${item.route}`,
+          class: active ? "surface-tab active" : "surface-tab",
+          ...(active ? { ariaCurrent: "page" as const } : {}),
+          data: { surfaceTab: item.route },
+        },
+        [i18n.t(item.labelKey)],
+      ),
+    );
   }
-  section.append(pageSection({
-    id: "workloads-sites",
-    title: i18n.t("sites-title"),
-    description: i18n.t("section-workloads-desc"),
-    children: siteChildren,
-  }));
+  return nav;
+}
 
-  const mediaChildren: Array<Node | string | null | undefined> = [
+function networkTabs(i18n: I18n, active: "connect" | "network" | "policy" | "resilience"): HTMLElement {
+  return surfaceTabs(
+    i18n,
+    "nav-network",
+    [
+      { route: "connect", labelKey: "network-tab-connection" },
+      { route: "network", labelKey: "network-tab-routing" },
+      { route: "policy", labelKey: "network-tab-policy" },
+      { route: "resilience", labelKey: "network-tab-recovery" },
+    ],
+    active,
+  );
+}
+
+function transferActivityChildren(ctx: ViewContext, peer = ""): Array<Node | string | null | undefined> {
+  const { i18n, state } = ctx;
+  return [
+    card(i18n.t("transfers-title"), [
+      workloadRows(ctx, workloadsOfKind(state.workloads, "transfer")),
+    ]),
+    renderTransferStartCard(ctx, peer),
+    renderActiveTransfersCard(ctx),
+  ];
+}
+
+function mediaActivityChildren(ctx: ViewContext, peer = ""): Array<Node | string | null | undefined> {
+  const { i18n, state } = ctx;
+  const children: Array<Node | string | null | undefined> = [
     card(i18n.t("media-title"), [
       workloadRows(ctx, workloadsOfKind(state.workloads, "media")),
     ]),
-    renderMediaSessionsCard(ctx),
+    renderMediaSessionsCard(ctx, peer),
     renderMediaControlCard(ctx),
   ];
   const mediaEvents = state.events.filter((event) => event.media);
@@ -2876,7 +3215,7 @@ function renderWorkloadsPage(ctx: ViewContext, _route: string): HTMLElement {
       event.media?.state ?? "",
       event.media?.bitrate_bps ? i18n.richNumber(event.media.bitrate_bps) : "—",
     ]);
-    mediaChildren.push(card(i18n.t("media-sessions-card"), [
+    children.push(card(i18n.t("media-sessions-card"), [
       table(
         i18n.t("media-sessions-caption"),
         [
@@ -2889,33 +3228,72 @@ function renderWorkloadsPage(ctx: ViewContext, _route: string): HTMLElement {
       ),
     ]));
   }
-  section.append(pageSection({
-    id: "workloads-media",
-    title: i18n.t("media-title"),
-    description: i18n.t("section-workloads-desc"),
-    children: mediaChildren,
-  }));
+  return children;
+}
+
+function renderWorkloadsPage(ctx: ViewContext, route: string): HTMLElement {
+  const { i18n, state } = ctx;
+  const section = el("section", { class: "surface" });
+  section.setAttribute("aria-labelledby", "surface-heading");
+  section.append(heading(i18n, "surface-heading", "services-title", "workloads"));
+  section.append(el("p", { class: "intro" }, [i18n.t("section-workloads-desc")]));
+  section.append(
+    surfaceTabs(
+      i18n,
+      "services-title",
+      [
+        { route: "workloads", labelKey: "services-tab-running" },
+        { route: "sites", labelKey: "services-tab-sites" },
+        { route: "plugins", labelKey: "services-tab-plugins" },
+      ],
+      route,
+    ),
+  );
+
+  if (route === "workloads") {
+    const otherWorkloads = state.workloads.filter(
+      (workload) => !["transfer", "site", "media", "plugin"].includes(workload.kind),
+    );
+    section.append(pageSection({
+      id: "workloads-other",
+      title: i18n.t("services-running-title"),
+      description: i18n.t("services-running-desc"),
+      openByDefault: true,
+      children: [
+        card(i18n.t("workloads-other-title"), [workloadRows(ctx, otherWorkloads)]),
+      ],
+    }));
+    return section;
+  }
+
+  if (route === "sites") {
+    const siteChildren: Array<Node | string | null | undefined> = [
+      card(i18n.t("sites-title"), [
+        workloadRows(ctx, workloadsOfKind(state.workloads, "site")),
+      ]),
+      renderSiteBrowserCard(ctx),
+      renderSiteHostCard(ctx),
+    ];
+    const sites = explainEntry(state, "sites.aliases");
+    if (sites) {
+      siteChildren.push(card(i18n.t("sites-config-card"), [provenanceBlock(i18n, "sites.aliases", sites)]));
+    }
+    section.append(pageSection({
+      id: "workloads-sites",
+      title: i18n.t("sites-title"),
+      description: i18n.t("section-workloads-desc"),
+      openByDefault: true,
+      children: siteChildren,
+    }));
+    return section;
+  }
 
   section.append(pageSection({
     id: "workloads-plugins",
     title: i18n.t("plugins-title"),
     description: i18n.t("section-workloads-desc"),
+    openByDefault: true,
     children: [renderPlugins(ctx, true)],
-    collapsed: true,
-  }));
-
-  const otherWorkloads = state.workloads.filter(
-    (workload) => !["transfer", "site", "media", "plugin"].includes(workload.kind),
-  );
-  section.append(pageSection({
-    id: "workloads-other",
-    title: i18n.t("workloads-other-title"),
-    description: i18n.t("workloads-other-desc"),
-    children: [
-      card(i18n.t("workloads-other-title"), [
-        workloadRows(ctx, otherWorkloads),
-      ]),
-    ],
   }));
   return section;
 }
@@ -3288,6 +3666,7 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
   const section = el("section", { class: "surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "network-title", "network"));
+  section.append(networkTabs(i18n, "network"));
 
   const entries = state.explain?.entries ?? [];
   const networkEntries = entries.filter(
@@ -3494,6 +3873,7 @@ function renderPolicyResilience(ctx: ViewContext, route: string): HTMLElement {
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "policy-resilience-title", route === "resilience" ? "resilience" : "policy"));
   section.append(el("p", { class: "intro" }, [i18n.t("policy-intro")]));
+  section.append(networkTabs(i18n, route === "resilience" ? "resilience" : "policy"));
 
   const suiteChildren: Array<Node | string | null | undefined> = [];
   if (state.status) {
@@ -5007,6 +5387,24 @@ function renderSettings(ctx: ViewContext): HTMLElement {
   section.append(heading(i18n, "surface-heading", "settings-title", "settings"));
   section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
 
+  const filterInput = el("input", {
+    id: "settings-filter",
+    type: "search",
+    class: "settings-filter-input",
+    ariaLabel: i18n.t("settings-filter-label"),
+    data: { focusKey: "settings-filter" },
+  });
+  filterInput.placeholder = i18n.t("settings-filter-placeholder");
+  filterInput.autocomplete = "off";
+  const filterStatus = el("p", { class: "explainer settings-filter-status", id: "settings-filter-status", role: "status" });
+  section.append(
+    el("div", { class: "settings-filter", role: "search" }, [
+      el("label", { class: "field-label", for: "settings-filter" }, [i18n.t("settings-filter-label")]),
+      filterInput,
+      filterStatus,
+    ]),
+  );
+
   const resolverLabels: Record<string, string> = {
     "dns.stub_enabled": "resolver-stub-enabled",
     "dns.stub_listen": "resolver-stub-listen",
@@ -5379,9 +5777,53 @@ function renderSettings(ctx: ViewContext): HTMLElement {
     );
   }
 
+  const applySettingsFilter = (): void => {
+    const query = filterInput.value.trim().toLowerCase();
+    let shown = 0;
+    for (const groupNode of Array.from(form.querySelectorAll<HTMLDetailsElement>("details.page-section"))) {
+      const fields = Array.from(groupNode.querySelectorAll<HTMLElement>("[data-setting-key]"));
+      let groupShown = 0;
+      for (const field of fields) {
+        const key = field.dataset["settingKey"] ?? "";
+        const text = field.textContent.toLowerCase();
+        const matches = query.length === 0 || key.toLowerCase().includes(query) || text.includes(query);
+        field.hidden = !matches;
+        if (matches) {
+          groupShown += 1;
+          shown += 1;
+        }
+      }
+      groupNode.hidden = query.length > 0 && fields.length > 0 && groupShown === 0;
+      if (query.length > 0 && groupShown > 0) groupNode.open = true;
+    }
+    filterStatus.textContent =
+      query.length === 0
+        ? i18n.t("settings-filter-count", { count: shown })
+        : shown === 0
+          ? i18n.t("settings-filter-empty", { query: filterInput.value.trim() })
+          : i18n.t("settings-filter-count", { count: shown });
+  };
+  filterInput.addEventListener("input", applySettingsFilter);
+
   refreshStagedBar();
+  applySettingsFilter();
   section.append(form);
   section.append(...accessPanels(ctx.i18n, ctx.client));
+
+  const pendingFocus = state.settingsFocusKey;
+  if (pendingFocus.length > 0) {
+    state.settingsFocusKey = "";
+    const field = Array.from(form.querySelectorAll<HTMLElement>("[data-setting-key]")).find(
+      (node) => node.dataset["settingKey"] === pendingFocus,
+    );
+    if (field) {
+      const details = field.closest("details");
+      if (details) details.open = true;
+      field.scrollIntoView({ block: "center" });
+      const control = field.querySelector<HTMLElement>("input, select, textarea");
+      queueMicrotask(() => control?.focus());
+    }
+  }
   return section;
 }
 

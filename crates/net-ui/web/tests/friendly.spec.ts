@@ -73,7 +73,8 @@ test.describe("friendly control-plane workspace", () => {
     await expect.poll(() => regionText(page, "#notice-region")).toMatch(/Message queued\. It will send when you are connected\./i);
 
     // Duplicate adds update the existing contact rather than creating a second one.
-    await page.locator('.app-nav a[data-route="peers-requests"]').click();
+    await page.locator('.app-nav a[data-route="peers"]').click();
+    await page.locator('.surface-tab[data-surface-tab="peers-requests"]').click();
     await expect(page.locator("#section-contacts-pairing")).toHaveCount(1);
     await openAllPageSections(page);
     await page.locator("#contact-add-input").fill("peer-mira");

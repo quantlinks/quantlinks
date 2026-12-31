@@ -80,12 +80,20 @@ export function navLink(page: Page, route: string) {
 }
 
 export const LEGACY_NAV_ALIASES: Record<string, string> = {
-  transfers: "workloads",
+  setup: "overview",
+  connect: "network",
+  "peers-requests": "peers",
+  activity: "peers",
+  peer: "peers",
+  transfers: "peers",
+  media: "peers",
+  files: "peers",
   sites: "workloads",
-  media: "workloads",
   plugins: "workloads",
-  policy: "policy-resilience",
-  resilience: "policy-resilience",
+  policy: "network",
+  resilience: "network",
+  "policy-resilience": "network",
+  docs: "",
 };
 
 export function canonicalNavRoute(route: string): string {
@@ -94,6 +102,10 @@ export function canonicalNavRoute(route: string): string {
 
 export async function clickNav(page: Page, route: string): Promise<void> {
   const canonical = canonicalNavRoute(route);
+  if (canonical === "") {
+    await navigate(page, route);
+    return;
+  }
   if (canonical !== route) {
     await navigate(page, route);
     await expect(navLink(page, canonical)).toHaveAttribute("aria-current", "page");

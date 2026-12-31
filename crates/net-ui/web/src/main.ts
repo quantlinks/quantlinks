@@ -17,16 +17,32 @@ import { chatUnreadCount, flushReadReceipts } from "./chat";
 import { renderNotificationBell } from "./workflowUi";
 import {
   SURFACES,
+  closePeerContextMenu,
+  collectPeerDirectory,
   ensureSurfaceHelpAnchor,
   isSiteBrowserOpen,
+  performConnectionCheck,
   renderSurface,
   type ViewContext,
 } from "./views";
 import { BUILD_VERSION, SUPPORTED_LOCALES } from "../.generated/content";
 import {
+  checkForUpdates,
   createVersionControl,
   maybeAutoCheckUpdates,
 } from "./updates";
+import {
+  closeOverlays,
+  isOverlayOpen,
+  openPalette,
+  openShortcuts,
+  renderCommandOverlays,
+  runCommandById,
+  shortcutMatches,
+  syncNativeMenu,
+  type PaletteCommand,
+} from "./commands";
+import { SETTING_FIELDS } from "./settings";
 
 const STORAGE_LOCALE_KEY = "quantlinks.ui.locale";
 const root = document.getElementById("app");
@@ -58,6 +74,7 @@ const client = createClient();
 let loaded = false;
 let lastRenderedRoute = "";
 let shutdownInProgress = false;
+let activeCommands: PaletteCommand[] = [];
 
 const NAV_ITEMS: Array<{
   route: string;
@@ -65,29 +82,36 @@ const NAV_ITEMS: Array<{
   match: string[];
   icon: NavIconName;
 }> = [
-  { route: "overview", labelKey: "nav-overview", match: ["overview"], icon: "layout-dashboard" },
-  { route: "peers-requests", labelKey: "nav-peers-requests", match: ["peers-requests"], icon: "users" },
+  { route: "overview", labelKey: "nav-home", match: ["overview", "setup"], icon: "layout-dashboard" },
   { route: "messages", labelKey: "nav-messages", match: ["messages"], icon: "message-square" },
-  { route: "files", labelKey: "nav-files", match: ["files"], icon: "folder" },
-  { route: "connect", labelKey: "nav-connect", match: ["connect"], icon: "plug" },
-  { route: "network", labelKey: "nav-network", match: ["network"], icon: "network" },
-  { route: "workloads", labelKey: "nav-workloads", match: ["workloads", "transfers", "sites", "media", "plugins"], icon: "layers" },
-  { route: "policy-resilience", labelKey: "nav-policy-resilience", match: ["policy-resilience", "policy", "resilience"], icon: "shield-check" },
+  { route: "peers", labelKey: "nav-peers", match: ["peers", "peer", "peers-requests", "activity", "transfers", "media", "files"], icon: "users" },
+  { route: "network", labelKey: "nav-network", match: ["network", "connect", "policy", "resilience", "policy-resilience"], icon: "network" },
+  { route: "workloads", labelKey: "nav-services", match: ["workloads", "sites", "plugins"], icon: "layers" },
   { route: "diagnostics", labelKey: "nav-diagnostics", match: ["diagnostics"], icon: "activity" },
   { route: "settings", labelKey: "nav-settings", match: ["settings"], icon: "settings" },
-  { route: "setup", labelKey: "nav-setup", match: ["setup"], icon: "rocket" },
-  { route: "docs", labelKey: "nav-docs", match: ["docs"], icon: "book-open" },
 ];
 
-function currentRoute(): { route: string; docAnchor: string | null } {
+function safeDecodeHash(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+function currentRoute(): { route: string; docAnchor: string | null; routeParam: string } {
   const hash = window.location.hash.replace(/^#/, "");
   const path = hash.startsWith("/") ? hash.slice(1) : hash;
-  const [route, extra] = path.split("/");
+  const [route, ...rest] = path.split("/");
+  const extra = rest.join("/");
   if (route === "docs") {
-    return { route: "docs", docAnchor: extra && extra.length > 0 ? extra : null };
+    return { route: "docs", docAnchor: extra.length > 0 ? safeDecodeHash(extra) : null, routeParam: "" };
+  }
+  if (route === "peer") {
+    return { route: "peer", docAnchor: null, routeParam: safeDecodeHash(extra) };
   }
   const known = SURFACES.find((surface) => surface.route === route);
-  return { route: known?.route ?? "overview", docAnchor: null };
+  return { route: known?.route ?? "overview", docAnchor: null, routeParam: "" };
 }
 
 async function waitForAppsToStop(deadline = Date.now() + 15_000): Promise<boolean> {
@@ -176,6 +200,168 @@ function updateUnreadIndicators(): void {
   }
 }
 
+function navigateTo(route: string, rerender: () => void): void {
+  const target = `#/${route}`;
+  if (window.location.hash === target) rerender();
+  else window.location.hash = target;
+}
+
+function buildCommands(context: ViewContext, currentRouteId: string): PaletteCommand[] {
+  const tr = context.i18n;
+  const appState = context.state;
+  const api = context.client;
+  const commands: PaletteCommand[] = [];
+  const add = (command: PaletteCommand) => commands.push(command);
+  for (const item of NAV_ITEMS) {
+    add({
+      id: `view.${item.route}`,
+      label: tr.t(item.labelKey),
+      keywords: ["go to", "open", "view", item.route],
+      group: "views",
+      icon: item.icon,
+      menu: "view",
+      run: () => navigateTo(item.route, render),
+    });
+  }
+  add({
+    id: "view.docs",
+    label: tr.t("docs-help"),
+    keywords: ["help", "documentation", "docs"],
+    group: "views",
+    icon: "book-open",
+    menu: "help",
+    run: () => navigateTo("docs", render),
+  });
+  add({
+    id: "action.check-updates",
+    label: tr.t("palette-command-check-updates"),
+    keywords: ["updates", "release", "version", "upgrade"],
+    group: "commands",
+    icon: "refresh-cw",
+    menu: "help",
+    run: async () => {
+      appState.settingsFocusKey = "";
+      navigateTo("settings", render);
+      await checkForUpdates(api, tr, true);
+      render();
+    },
+  });
+  add({
+    id: "action.refresh",
+    label: tr.t("palette-command-refresh"),
+    keywords: ["reload", "status", "refresh"],
+    group: "commands",
+    icon: "refresh-cw",
+    shortcut: "Mod+R",
+    menu: "file",
+    run: async () => {
+      await loadState(api, appState);
+      if (appState.error) throw new Error(appState.error);
+      context.setNotice(tr.t("refreshed"));
+    },
+  });
+  add({
+    id: "action.connection-check",
+    label: tr.t("palette-command-connection-check"),
+    keywords: ["network", "diagnose", "connectivity"],
+    group: "commands",
+    icon: "activity",
+    menu: "help",
+    run: () => performConnectionCheck(context),
+  });
+  add({
+    id: "action.open-palette",
+    label: tr.t("palette-title"),
+    keywords: ["command", "search", "actions", "palette"],
+    group: "commands",
+    icon: "command",
+    shortcut: "Mod+K",
+    menu: "view",
+    run: () => openPalette(render),
+  });
+  add({
+    id: "help.github",
+    label: tr.t("menu-github"),
+    keywords: ["github", "repository", "source", "issues"],
+    group: "commands",
+    icon: "github",
+    menu: "help",
+    run: () => {
+      const anchor = document.createElement("a");
+      anchor.href = ["https:", "", "github.com", "quantlinks", "quantlinks"].join("/");
+      anchor.target = "_blank";
+      anchor.rel = "noopener noreferrer";
+      anchor.click();
+    },
+  });
+  add({
+    id: "help.shortcuts",
+    label: tr.t("palette-command-shortcuts"),
+    keywords: ["keyboard", "keys", "shortcut", "help"],
+    group: "commands",
+    icon: "keyboard",
+    shortcut: "Shift+?",
+    menu: "help",
+    run: () => openShortcuts(render),
+  });
+  add({
+    id: "settings.open",
+    label: tr.t("nav-settings"),
+    keywords: ["preferences", "configuration"],
+    group: "views",
+    icon: "settings",
+    shortcut: "Mod+,",
+    menu: "file",
+    run: () => navigateTo("settings", render),
+  });
+  for (const field of SETTING_FIELDS) {
+    add({
+      id: `setting.${field.key}`,
+      label: `${tr.t("settings-title")}: ${field.key}`,
+      keywords: [field.key, field.section, field.description],
+      group: "settings",
+      icon: "settings",
+      run: () => {
+        appState.settingsFocusKey = field.key;
+        navigateTo("settings", render);
+      },
+    });
+  }
+  for (const peer of collectPeerDirectory(context)) {
+    add({
+      id: `peer.open.${peer.peer}`,
+      label: `${tr.t("peers-open")} ${peer.label}`,
+      keywords: ["peer", "contact", peer.peer],
+      group: "views",
+      icon: "users",
+      run: () => navigateTo(`peer/${encodeURIComponent(peer.peer)}`, render),
+    });
+    add({
+      id: `peer.message.${peer.peer}`,
+      label: `${tr.t("peers-message")} ${peer.label}`,
+      keywords: ["peer", "chat", "message", peer.peer],
+      group: "commands",
+      icon: "message-square",
+      run: () => {
+        appState.selectedConversation = peer.peer;
+        appState.messageDraftDestination = peer.peer;
+        navigateTo("messages", render);
+      },
+    });
+  }
+  if (currentRouteId === "setup") {
+    commands.push({
+      id: "view.setup",
+      label: tr.t("setup-title"),
+      keywords: ["wizard", "onboarding", "first run"],
+      group: "views",
+      icon: "rocket",
+      run: () => navigateTo("setup", render),
+    });
+  }
+  return commands;
+}
+
 async function acknowledgeOpenConversations(ctx: ViewContext): Promise<void> {
   const peers = Array.from(
     document.querySelectorAll<HTMLDetailsElement>('details[id^="section-messages-contact-"]'),
@@ -248,6 +434,7 @@ function dismissalButton(target: "notice" | "error"): HTMLButtonElement {
 }
 
 function render(): void {
+  closePeerContextMenu();
   persistLaunchToken();
   const scrollState = new Map<string, { top: number; left: number }>();
   for (const node of document.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
@@ -259,7 +446,7 @@ function render(): void {
   const activeId = activeElement?.id ?? "";
   const activeFocusKey = activeElement?.dataset["focusKey"] ?? "";
   const hadFocus = activeElement !== null && activeElement !== document.body;
-  const { route, docAnchor: requestedDocAnchor } = currentRoute();
+  const { route, docAnchor: requestedDocAnchor, routeParam } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
   if (routeChanged) clearActionErrors();
   const chatLog = document.getElementById("chat-log");
@@ -282,6 +469,9 @@ function render(): void {
     },
   };
 
+  const commands = buildCommands(context, route);
+  activeCommands = commands;
+  syncNativeMenu(commands, i18n);
   const skip = el("a", { class: "skip-link", href: "#main-content" }, [i18n.t("skip-content")]);
   skip.addEventListener("click", (event) => {
     event.preventDefault();
@@ -370,9 +560,43 @@ function render(): void {
     void shutdownAll();
   });
 
+  const paletteButton = el(
+    "button",
+    {
+      type: "button",
+      id: "command-palette-open",
+      class: "header-tool",
+      ariaLabel: i18n.t("palette-title"),
+      title: `${i18n.t("palette-title")} (${i18n.locale.id === "en" && navigator.platform.includes("Mac") ? "⌘" : "Ctrl"}+K)`,
+      data: { focusKey: "command-palette-open" },
+    },
+    [lucideIcon("command", 18), el("span", { class: "header-tool-label" }, [i18n.t("palette-title")])],
+  );
+  paletteButton.addEventListener("click", () => {
+    paletteButton.focus();
+    openPalette(render);
+  });
+  const helpButton = el(
+    "button",
+    {
+      type: "button",
+      id: "help-open",
+      class: "header-tool",
+      ariaLabel: i18n.t("nav-help"),
+      title: `${i18n.t("shortcuts-title")} (?)`,
+      data: { focusKey: "help-open" },
+    },
+    [lucideIcon("keyboard", 18), el("span", { class: "header-tool-label" }, [i18n.t("nav-help")])],
+  );
+  helpButton.addEventListener("click", () => {
+    helpButton.focus();
+    openShortcuts(render);
+  });
   const header = el("header", { class: "app-header" }, [
     connectionBadge,
     el("div", { class: "header-status" }, [
+      paletteButton,
+      helpButton,
       renderNotificationBell(context),
       createVersionControl(i18n, client, () => render()),
       localeWrap,
@@ -428,7 +652,7 @@ function render(): void {
   if (!loaded) {
     main.append(el("p", { class: "loading" }, [i18n.t("loading")]));
   } else {
-    main.append(renderSurface(route, docAnchor, context));
+    main.append(renderSurface(route, docAnchor, context, routeParam));
     void maybeAutoCheckUpdates(client, i18n);
   }
 
@@ -467,6 +691,10 @@ function render(): void {
   ]);
   clear(rootNode);
   rootNode.append(skip, rail, workspace);
+  const overlay = renderCommandOverlays(commands, i18n, render, (message) => {
+    state.error = message;
+  });
+  if (overlay) rootNode.append(overlay);
   applyActionFeedback();
   for (const node of rootNode.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
     const key = node.dataset["scrollKey"];
@@ -485,6 +713,12 @@ function render(): void {
     composer.setSelectionRange(state.messageComposerCaretStart, state.messageComposerCaretEnd);
   }
 
+  if (isOverlayOpen()) {
+    // Overlay rendering owns initial focus; do not pull it back to the page.
+    lastRenderedRoute = route;
+    updateUnreadIndicators();
+    return;
+  }
   let restored = false;
   if (activeFocusKey) {
     const target = Array.from(document.querySelectorAll<HTMLElement>("[data-focus-key]")).find(
@@ -520,6 +754,53 @@ function render(): void {
     void acknowledgeOpenConversations(context);
   }
 }
+
+function commandSetError(message: string): void {
+  state.error = friendlyErrorMessage(message, i18n);
+  render();
+}
+
+window.addEventListener("keydown", (event) => {
+  if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.altKey) {
+    event.preventDefault();
+    if (isOverlayOpen()) closeOverlays(render);
+    else openPalette(render);
+    return;
+  }
+  if (event.key === "Escape" && isOverlayOpen()) {
+    event.preventDefault();
+    closeOverlays(render);
+    return;
+  }
+  if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditableFocus()) {
+    event.preventDefault();
+    if (isOverlayOpen()) closeOverlays(render);
+    else openShortcuts(render);
+    return;
+  }
+  if (isEditableFocus() && !event.metaKey && !event.ctrlKey) return;
+  for (const command of activeCommands) {
+    if (!command.shortcut || command.id === "help.shortcuts") continue;
+    if (shortcutMatches(command.shortcut, event)) {
+      event.preventDefault();
+      runCommandById(activeCommands, command.id, i18n, render, commandSetError);
+      return;
+    }
+  }
+});
+
+declare global {
+  interface Window {
+    quantlinksMenuCommand?: (id: string) => void;
+  }
+}
+
+window.quantlinksMenuCommand = (id: string) => {
+  if (!runCommandById(activeCommands, id, i18n, render, commandSetError)) {
+    state.error = `Unknown menu command: ${id}`;
+    render();
+  }
+};
 
 window.addEventListener("hashchange", () => {
   state.error = "";

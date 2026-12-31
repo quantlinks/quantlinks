@@ -1,5 +1,11 @@
+
 # Machine-generated translation; pending human review.
 # quantlinks control plane UI catalog (ar)
+nav-home = الرئيسية
+nav-peers = الأقران
+nav-services = خدمات العقدة
+nav-activity = النشاط
+nav-help = المساعدة
 app-title = Quantlinks
 skip-content = انتقل إلى المحتوى الرئيسي
 nav-label = التنقل الرئيسي
@@ -1512,3 +1518,178 @@ media-fps-invalid = يجب أن يكون معدل إطارات الفيديو ع
 media-bitrate-invalid = يجب أن يكون معدل بت الفيديو بين 100000 و2000000 بت/ث.
 site-browser-maximize = تكبير
 site-browser-restore = استعادة
+
+menu-file = ملف
+
+menu-edit = تحرير
+
+menu-view = عرض
+
+menu-window = نافذة
+
+menu-help = مساعدة
+
+menu-undo = تراجع
+
+menu-redo = إعادة
+
+menu-cut = قص
+
+menu-copy = نسخ
+
+menu-paste = لصق
+
+menu-select-all = تحديد الكل
+
+menu-minimize = تصغير
+
+menu-zoom = تكبير
+
+menu-close-window = إغلاق النافذة
+
+menu-quit = إنهاء quantlinks
+
+menu-github = quantlinks على GitHub
+
+
+nav-shortcuts = اختصارات لوحة المفاتيح
+
+peers-all-title = كل الأقران
+
+peers-all-intro = كل من يمكنك الوصول إليه أو مراسلته أو المشاركة معه. اختر قرينًا لبدء إجراء.
+
+peers-empty = لا يوجد أقران بعد. أضف جهة اتصال أو ابدأ محادثة.
+
+peers-tab-all = كل الأقران
+
+peers-tab-requests = الطلبات
+
+peers-tab-activity = النشاط
+
+peers-column-peer = القرين
+
+peers-column-state = الحالة
+
+peers-column-actions = الإجراءات
+
+peers-open = فتح
+
+peers-message = مراسلة
+
+peers-transfer = إرسال نقل
+
+peers-state-connected = مسار نشط
+
+peers-state-saved = قرين محفوظ
+
+peers-state-blocked = محظور
+
+peers-state-known = ظهر في النشاط
+
+activity-title = نشاط الأقران
+
+activity-intro = عمليات النقل والوسائط والملفات المشتركة بين جميع الأقران.
+
+activity-filter-label = عرض
+
+activity-filter-all = الكل
+
+activity-filter-transfers = عمليات النقل
+
+activity-filter-media = الوسائط
+
+activity-filter-files = الملفات المشتركة
+
+activity-peer-context = عرض النشاط الخاص بـ { $peer }.
+
+peer-detail-title = القرين
+
+peer-detail-back = كل الأقران
+
+peer-detail-actions = إجراءات هذا القرين
+
+peer-detail-transfer-title = عمليات النقل
+
+peer-detail-shared-title = الملفات المشتركة
+
+peer-detail-media-title = الوسائط
+
+peer-detail-unknown = هذا القرين ليس في جهات اتصالك لكنه يظهر في النشاط الأخير.
+
+peer-detail-missing = لم يتم اختيار قرين.
+
+services-title = خدمات العقدة
+
+services-tab-running = الخدمات قيد التشغيل
+
+services-tab-sites = المواقع
+
+services-tab-plugins = الإضافات
+
+services-running-title = الخدمات قيد التشغيل
+
+services-running-desc = خدمات محلية يديرها هذا العقد.
+
+network-tab-connection = الاتصال
+
+network-tab-routing = التوجيه
+
+network-tab-policy = قواعد الوصول
+
+network-tab-recovery = الاستعادة
+
+docs-help = مساعدة
+
+palette-title = لوحة الأوامر
+
+palette-placeholder = ابحث في الأوامر والعروض والإعدادات والأقران
+
+palette-empty = لا توجد أوامر مطابقة
+
+palette-group-commands = الأوامر
+
+palette-group-views = العروض
+
+palette-group-settings = الإعدادات
+
+palette-group-recent = الأخيرة
+
+palette-hint = اكتب للبحث · الأسهم للتنقل · Enter للتشغيل · Escape للإغلاق
+
+shortcuts-title = اختصارات لوحة المفاتيح
+
+shortcuts-intro = تفتح هذه الاختصارات الإجراءات نفسها الموجودة في القوائم ولوحة الأوامر.
+
+shortcuts-close = إغلاق
+
+shortcut-open-palette = فتح لوحة الأوامر
+
+shortcut-help = إظهار قائمة الاختصارات
+
+shortcut-close = إغلاق مربع الحوار الحالي
+
+palette-command-check-updates = التحقق من التحديثات
+
+palette-command-refresh = تحديث الحالة
+
+palette-command-connection-check = تشغيل فحص الاتصال
+
+palette-command-shortcuts = إظهار اختصارات لوحة المفاتيح
+
+palette-command-theme = تبديل سمة اللون
+
+settings-filter-label = تصفية الإعدادات
+
+settings-filter-placeholder = التصفية بالاسم أو المفتاح
+
+settings-filter-empty = لا توجد إعدادات تطابق «{ $query }».
+
+settings-filter-count = { $count ->
+    [one] عرض إعداد واحد
+   *[other] عرض { $count } إعدادات
+}
+
+overview-summary-title = نظرة عامة
+
+overview-summary-desc = ما يفعله هذا العقد الآن.
+activity-empty = لم يحدث أي نشاط مع الأقران بعد.

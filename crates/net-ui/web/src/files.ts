@@ -17,13 +17,14 @@ import { autoAcceptsFrom, loadWorkflowState, setAutoAcceptPeer } from "./workflo
 let activeScope: "outbound" | "received" = "outbound";
 const selected = new Set<string>();
 
-function scopeEntries(state: AppState, scope: "outbound" | "received"): ChatAttachment[] {
+function scopeEntries(state: AppState, scope: "outbound" | "received", peer = ""): ChatAttachment[] {
   return state.attachments
     .filter(
       (entry) =>
         entry.direction === scope &&
         entry.state !== "deleted" &&
-        (scope === "outbound" || entry.state === "received" || entry.state === "sent"),
+        (scope === "outbound" || entry.state === "received" || entry.state === "sent") &&
+        (peer === "" || entry.peer === peer || entry.conversation === peer),
     )
     .sort((left, right) => right.id.localeCompare(left.id));
 }
@@ -118,10 +119,10 @@ function fileRow(ctx: ViewContext, entry: ChatAttachment): HTMLElement {
   return row;
 }
 
-export function renderSharedFiles(ctx: ViewContext): HTMLElement {
+export function renderSharedFiles(ctx: ViewContext, peer = ""): HTMLElement {
   const { i18n, state, client } = ctx;
-  const outbound = scopeEntries(state, "outbound");
-  const received = scopeEntries(state, "received");
+  const outbound = scopeEntries(state, "outbound", peer);
+  const received = scopeEntries(state, "received", peer);
   const entries = activeScope === "outbound" ? outbound : received;
   for (const id of Array.from(selected)) {
     if (!entries.some((entry) => entry.id === id)) selected.delete(id);
