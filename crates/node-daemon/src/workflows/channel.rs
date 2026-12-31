@@ -413,9 +413,7 @@ impl Driver {
                     && link.hello_transfer == Some(id)
                 {
                     link.hello_transfer = None;
-                    if failure.is_none() {
-                        link.hello_acked = true;
-                    } else {
+                    if failure.is_some() {
                         link.hello_sent = 0;
                     }
                 }
@@ -433,11 +431,11 @@ impl Driver {
                     continue;
                 };
                 link.rtt_ms = observed.rtt_ms;
-                // Keep retrying until the peer confirms our hello, even if
-                // their hello reached us first; the two directions are
-                // independent when one arrives before the link state exists.
-                if !link.hello_acked
-                    && link.hello_transfer.is_none()
+                // Refresh hello periodically on every live link. Either side
+                // can rebuild its link after a reconnect or generation
+                // change, and the peer must notice compatibility again even
+                // if its earlier hello was already acknowledged.
+                if link.hello_transfer.is_none()
                     && (link.hello_sent == 0
                         || mono.saturating_sub(link.hello_sent) >= HELLO_RETRY_MS)
                 {
