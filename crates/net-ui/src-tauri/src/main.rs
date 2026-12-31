@@ -1600,12 +1600,10 @@ fn main() {
             if let Some(command) = id.strip_prefix("cmd:")
                 && let Some(window) = app.get_webview_window("main")
                 && let Ok(payload) = serde_json::to_string(command)
+                && let Err(error) =
+                    window.eval(format!("window.quantlinksMenuCommand?.({payload})"))
             {
-                if let Err(error) =
-                    window.eval(&format!("window.quantlinksMenuCommand?.({payload})"))
-                {
-                    eprintln!("native menu command could not reach the renderer: {error}");
-                }
+                eprintln!("native menu command could not reach the renderer: {error}");
             }
         })
         .setup(|app| {

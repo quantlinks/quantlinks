@@ -570,7 +570,7 @@ function render(): void {
       title: `${i18n.t("palette-title")} (${i18n.locale.id === "en" && navigator.platform.includes("Mac") ? "⌘" : "Ctrl"}+K)`,
       data: { focusKey: "command-palette-open" },
     },
-    [lucideIcon("command", 18), el("span", { class: "header-tool-label" }, [i18n.t("palette-title")])],
+    [lucideIcon("command", 18)],
   );
   paletteButton.addEventListener("click", () => {
     paletteButton.focus();
@@ -586,7 +586,7 @@ function render(): void {
       title: `${i18n.t("shortcuts-title")} (?)`,
       data: { focusKey: "help-open" },
     },
-    [lucideIcon("keyboard", 18), el("span", { class: "header-tool-label" }, [i18n.t("nav-help")])],
+    [lucideIcon("keyboard", 18)],
   );
   helpButton.addEventListener("click", () => {
     helpButton.focus();

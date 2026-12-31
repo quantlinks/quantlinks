@@ -1680,4 +1680,7 @@ settings-filter-count = { $count ->
 overview-summary-title = Aperçu
 
 overview-summary-desc = Ce que fait ce nœud en ce moment.
+
+
+
 activity-empty = Aucune activité avec des pairs pour le moment.

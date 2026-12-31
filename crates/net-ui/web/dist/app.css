@@ -3830,17 +3830,6 @@ body.site-browser-maximized-open { overflow: hidden; }
   block-size: 1.1rem;
 }
 
-@media (max-width: 760px) {
-  .header-tool-label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-}
 
 .peer-identity {
   display: flex;

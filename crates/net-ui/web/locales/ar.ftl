@@ -1692,4 +1692,7 @@ settings-filter-count = { $count ->
 overview-summary-title = نظرة عامة
 
 overview-summary-desc = ما يفعله هذا العقد الآن.
+
+
+
 activity-empty = لم يحدث أي نشاط مع الأقران بعد.
