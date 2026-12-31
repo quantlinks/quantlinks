@@ -155,8 +155,8 @@ test.describe("incoming workflows", () => {
     await page.reload();
     await openSection(page, "workloads-media");
     const mode = page.locator("#media-session-mode");
-    await expect(mode.locator('option[value="ptt"]')).toContainText("media.ptt_enabled");
-    await expect(mode.locator('option[value="video-note"]')).toContainText("media.video_enabled");
+    await expect(mode.locator('option[value="ptt"]')).toContainText("Media and call controls");
+    await expect(mode.locator('option[value="video-note"]')).toContainText("Media and call controls");
     await expect(mode.locator('option[value="ptt"]')).toBeDisabled();
     await expect(mode.locator('option[value="voice-note"]')).toBeEnabled();
   });
@@ -176,6 +176,11 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#site-browser-current")).toContainText(
       "file:///Users/joey/repos/quantlinks-page/index.html",
     );
+    await page.locator("#site-browser-maximize").click();
+    await expect(page.locator(".site-browser-card")).toHaveClass(/site-browser-maximized/);
+    await expect(page.locator("#site-browser-maximize")).toHaveText("Restore");
+    await page.locator("#site-browser-maximize").click();
+    await expect(page.locator(".site-browser-card")).not.toHaveClass(/site-browser-maximized/);
     await address.fill("https://example.invalid/");
     await page.locator("#site-browser-go").click();
     await expect(page.locator('[data-action-error="site-browser-go"]')).toContainText(

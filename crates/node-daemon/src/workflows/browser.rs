@@ -244,10 +244,11 @@ fn respond(
         ),
         origin = origin
     );
+    let referrer = "unsafe-url";
     let head = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n\
          Content-Security-Policy: {csp}\r\nX-Content-Type-Options: nosniff\r\n\
-         Referrer-Policy: no-referrer\r\nX-DNS-Prefetch-Control: off\r\n\
+         Referrer-Policy: {referrer}\r\nX-DNS-Prefetch-Control: off\r\n\
          Cache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len()
     );
@@ -304,10 +305,12 @@ fn handle(preview: &FilePreview, mut stream: TcpStream) -> std::io::Result<()> {
         );
     }
     let mut host = None;
+    let mut referer = None;
     for line in lines {
-        if let Some((name, value)) = line.split_once(':')
-            && name.eq_ignore_ascii_case("host")
-        {
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
+        if name.eq_ignore_ascii_case("host") {
             if host.replace(value.trim().to_owned()).is_some() {
                 return respond(
                     &mut stream,
@@ -318,6 +321,8 @@ fn handle(preview: &FilePreview, mut stream: TcpStream) -> std::io::Result<()> {
                     false,
                 );
             }
+        } else if name.eq_ignore_ascii_case("referer") {
+            referer = Some(value.trim().to_owned());
         }
     }
     if host.as_deref() != Some(preview.host.as_str()) {
@@ -331,7 +336,18 @@ fn handle(preview: &FilePreview, mut stream: TcpStream) -> std::io::Result<()> {
         );
     }
     let raw = target.split(['?', '#']).next().unwrap_or("/");
-    let Some(encoded) = raw.strip_prefix(&format!("/{}", preview.token)) else {
+    let token_prefix = format!("/{}", preview.token);
+    let encoded = if let Some(rest) = raw.strip_prefix(&token_prefix) {
+        rest
+    } else if referer.as_deref().is_some_and(|value| {
+        value.strip_prefix(&preview.origin).is_some_and(|path| {
+            let path = path.split(['?', '#']).next().unwrap_or("");
+            path == format!("/{}", preview.token)
+                || path.starts_with(&format!("/{}/", preview.token))
+        })
+    }) {
+        raw
+    } else {
         return respond(
             &mut stream,
             &preview.origin,

@@ -2385,6 +2385,11 @@ let browserIndex = -1;
 let browserViewUrl = "";
 let browserAddress = "";
 let browserSandbox = "allow-scripts";
+let browserMaximized = false;
+
+export function isSiteBrowserOpen(): boolean {
+  return browserViewUrl.length > 0;
+}
 
 function renderSiteBrowserCard(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
@@ -2426,6 +2431,13 @@ function renderSiteBrowserCard(ctx: ViewContext): HTMLElement {
     ariaLabel: i18n.t("site-browser-close"),
   }, [i18n.t("site-browser-close")]);
   close.disabled = browserAddress.length === 0;
+  const maximize = el("button", {
+    type: "button",
+    id: "site-browser-maximize",
+    class: "secondary-button",
+    ariaLabel: i18n.t(browserMaximized ? "site-browser-restore" : "site-browser-maximize"),
+  }, [i18n.t(browserMaximized ? "site-browser-restore" : "site-browser-maximize")]);
+  maximize.disabled = browserAddress.length === 0;
 
   const load = async (url: string, push: boolean): Promise<void> => {
     if (!url.startsWith("p2p://") && !url.startsWith("file://")) {
@@ -2491,6 +2503,8 @@ function renderSiteBrowserCard(ctx: ViewContext): HTMLElement {
       browserAddress = "";
       browserHistory = [];
       browserIndex = -1;
+      browserMaximized = false;
+      document.body.classList.remove("site-browser-maximized-open");
       state.formDrafts.browserUrl = "";
     });
   });
@@ -2504,7 +2518,7 @@ function renderSiteBrowserCard(ctx: ViewContext): HTMLElement {
       input,
       go,
     ]),
-    el("div", { class: "action-row" }, [back, forward, reload, close]),
+    el("div", { class: "action-row" }, [back, forward, reload, maximize, close]),
   ];
   if (browserViewUrl.length > 0) {
     children.push(
@@ -2522,7 +2536,17 @@ function renderSiteBrowserCard(ctx: ViewContext): HTMLElement {
   } else {
     children.push(el("p", { class: "empty", id: "site-browser-empty" }, [i18n.t("site-browser-empty")]));
   }
-  return card(i18n.t("site-browser-title"), children, "card site-browser-card");
+  const panel = card(i18n.t("site-browser-title"), children, "card site-browser-card");
+  panel.classList.toggle("site-browser-maximized", browserMaximized && browserViewUrl.length > 0);
+  maximize.addEventListener("click", () => {
+    browserMaximized = !browserMaximized;
+    panel.classList.toggle("site-browser-maximized", browserMaximized);
+    document.body.classList.toggle("site-browser-maximized-open", browserMaximized);
+    const key = browserMaximized ? "site-browser-restore" : "site-browser-maximize";
+    maximize.textContent = i18n.t(key);
+    maximize.setAttribute("aria-label", i18n.t(key));
+  });
+  return panel;
 }
 
 function renderSiteHostCard(ctx: ViewContext): HTMLElement {
@@ -2755,9 +2779,11 @@ function renderMediaControlCard(ctx: ViewContext): HTMLElement {
     void runAction(ctx, async () => {
       const fpsValue = Number.parseInt(fps.value, 10);
       const bitrateValue = Number.parseInt(bitrate.value, 10);
-      if (!Number.isFinite(fpsValue) || fpsValue < 1 || fpsValue > 5 ||
-          !Number.isFinite(bitrateValue) || bitrateValue < 100_000 || bitrateValue > 2_000_000) {
-        throw new Error(i18n.t("media-invalid"));
+      if (!Number.isFinite(fpsValue) || fpsValue < 1 || fpsValue > 5) {
+        throw new Error(i18n.t("media-fps-invalid"));
+      }
+      if (!Number.isFinite(bitrateValue) || bitrateValue < 100_000 || bitrateValue > 2_000_000) {
+        throw new Error(i18n.t("media-bitrate-invalid"));
       }
       const patch = renderSettingsPatch({
         "media.ptt_enabled": ptt.checked ? "true" : "false",
@@ -2783,10 +2809,12 @@ function renderMediaControlCard(ctx: ViewContext): HTMLElement {
       el("label", { class: "field-label", for: fpsId }, [i18n.t("media-fps-label")]),
       fps,
     ]),
+    el("p", { class: "explainer" }, [i18n.t("media-fps-hint")]),
     el("div", { class: "form-row" }, [
       el("label", { class: "field-label", for: bitrateId }, [i18n.t("media-bitrate-label")]),
       bitrate,
     ]),
+    el("p", { class: "explainer" }, [i18n.t("media-bitrate-hint")]),
     el("div", { class: "action-row" }, [
       buttonWithHelp(stageButton, helpLink(i18n, "media-stage-button", "control-media-controls")),
     ]),

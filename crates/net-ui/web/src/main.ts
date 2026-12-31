@@ -18,6 +18,7 @@ import { renderNotificationBell } from "./workflowUi";
 import {
   SURFACES,
   ensureSurfaceHelpAnchor,
+  isSiteBrowserOpen,
   renderSurface,
   type ViewContext,
 } from "./views";
@@ -601,7 +602,9 @@ function startLiveRefresh(): void {
   if (liveTimer !== null) return;
   liveTimer = window.setInterval(() => {
     if (isShutdownInProgress()) return;
-    const composingOnMessages = currentRoute().route === "messages" && isEditableFocus();
+    const route = currentRoute().route;
+    if ((route === "sites" || route === "workloads") && isSiteBrowserOpen()) return;
+    const composingOnMessages = route === "messages" && isEditableFocus();
     if (state.setupBusy || state.dashboardBusy || (isEditableFocus() && !composingOnMessages)) return;
     void (async () => {
       const result = await refreshLiveState(client, state);

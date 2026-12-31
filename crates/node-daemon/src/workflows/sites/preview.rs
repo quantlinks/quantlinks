@@ -262,6 +262,7 @@ struct Request {
     head_only: bool,
     target: String,
     range: Option<String>,
+    referer: Option<String>,
 }
 
 fn read_head(ctx: &Ctx, stream: &mut TcpStream) -> Option<String> {
@@ -295,6 +296,7 @@ fn parse_request(head: &str, host: &str) -> Result<Request, u16> {
     }
     let mut seen_host = None;
     let mut range = None;
+    let mut referer = None;
     for line in lines {
         let (name, value) = line.split_once(':').ok_or(400_u16)?;
         let value = value.trim();
@@ -304,6 +306,8 @@ fn parse_request(head: &str, host: &str) -> Result<Request, u16> {
             }
         } else if name.eq_ignore_ascii_case("range") {
             range = Some(value.to_owned());
+        } else if name.eq_ignore_ascii_case("referer") {
+            referer = Some(value.to_owned());
         }
     }
     if !seen_host.is_some_and(|seen| seen.eq_ignore_ascii_case(host)) {
@@ -321,7 +325,16 @@ fn parse_request(head: &str, host: &str) -> Result<Request, u16> {
         head_only,
         target: target.to_owned(),
         range,
+        referer,
     })
+}
+
+fn referer_has_token(referer: Option<&str>, origin: &str, token: &str) -> bool {
+    let Some(rest) = referer.and_then(|value| value.strip_prefix(origin)) else {
+        return false;
+    };
+    let path = rest.split(['?', '#']).next().unwrap_or("");
+    path == format!("/{token}") || path.starts_with(&format!("/{token}/"))
 }
 
 fn policy(origin: &str) -> String {
@@ -418,7 +431,7 @@ fn defang(html: &[u8]) -> Vec<u8> {
                 || has(b"compression")
                 || !(has(b"stylesheet") || has(b"icon"))
         } else {
-            has(b"http-equiv")
+            has(b"http-equiv") || has(b"referrer")
         };
         if unsafe_tag {
             // Leave an empty, inert element of the same length.
@@ -508,10 +521,11 @@ fn respond(
     response: &Response<'_>,
     head_only: bool,
 ) -> std::io::Result<()> {
+    let referrer = "unsafe-url";
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
          Content-Security-Policy: {}\r\nX-Content-Type-Options: nosniff\r\n\
-         Referrer-Policy: no-referrer\r\nX-DNS-Prefetch-Control: off\r\n\
+         Referrer-Policy: {referrer}\r\nX-DNS-Prefetch-Control: off\r\n\
          Cross-Origin-Opener-Policy: same-origin\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Permissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=(), \
@@ -557,7 +571,12 @@ fn handle(preview: &Preview, mut stream: TcpStream) -> std::io::Result<()> {
         Err(status) => return plain(&mut stream, origin, status),
     };
     let raw = request.target.split(['?', '#']).next().unwrap_or("/");
-    let Some(mut path_raw) = raw.strip_prefix(&format!("/{}", preview.token)) else {
+    let token_prefix = format!("/{}", preview.token);
+    let mut path_raw = if let Some(rest) = raw.strip_prefix(&token_prefix) {
+        rest
+    } else if referer_has_token(request.referer.as_deref(), origin, &preview.token) {
+        raw
+    } else {
         return plain(&mut stream, origin, 404);
     };
     if path_raw.is_empty() {
@@ -671,6 +690,19 @@ mod tests {
         assert_eq!(parse_request(twice, host).err(), Some(400));
         let post = "POST / HTTP/1.1\r\nHost: 127.0.0.1:4000";
         assert_eq!(parse_request(post, host).err(), Some(405));
+    }
+
+    #[test]
+    fn root_relative_assets_accept_the_page_token_referer() {
+        let origin = "http://127.0.0.1:4000";
+        let page = "http://127.0.0.1:4000/abc123/index.html";
+        assert!(referer_has_token(Some(page), origin, "abc123"));
+        assert!(!referer_has_token(
+            Some("http://127.0.0.1:4000/other/index.html"),
+            origin,
+            "abc123"
+        ));
+        assert!(!referer_has_token(None, origin, "abc123"));
     }
 
     #[test]
