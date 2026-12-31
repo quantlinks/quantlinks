@@ -244,10 +244,11 @@ fn respond(
         ),
         origin = origin
     );
+    let referrer = "unsafe-url";
     let head = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n\
          Content-Security-Policy: {csp}\r\nX-Content-Type-Options: nosniff\r\n\
-         Referrer-Policy: unsafe-url\r\nX-DNS-Prefetch-Control: off\r\n\
+         Referrer-Policy: {referrer}\r\nX-DNS-Prefetch-Control: off\r\n\
          Cache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len()
     );

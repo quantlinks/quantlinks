@@ -521,10 +521,11 @@ fn respond(
     response: &Response<'_>,
     head_only: bool,
 ) -> std::io::Result<()> {
+    let referrer = "unsafe-url";
     let head = format!(
         "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
          Content-Security-Policy: {}\r\nX-Content-Type-Options: nosniff\r\n\
-         Referrer-Policy: unsafe-url\r\nX-DNS-Prefetch-Control: off\r\n\
+         Referrer-Policy: {referrer}\r\nX-DNS-Prefetch-Control: off\r\n\
          Cross-Origin-Opener-Policy: same-origin\r\n\
          Access-Control-Allow-Origin: *\r\n\
          Permissions-Policy: camera=(), microphone=(), geolocation=(), display-capture=(), \

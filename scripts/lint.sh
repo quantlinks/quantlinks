@@ -785,7 +785,7 @@ for directive in csp.split(";"):
     if parts:
         require(parts[0] not in directives, f"Tauri CSP repeats {parts[0]}")
         directives[parts[0]] = parts[1:]
-require(directives.get("frame-src") == ["http://*.preview.localhost:*"],
+require(directives.get("frame-src") == ["http://127.0.0.1:*"],
         "Tauri CSP frame-src must allow only the loopback site preview origin")
 require("child-src" not in directives, "Tauri CSP must not set child-src")
 for name, sources in directives.items():
