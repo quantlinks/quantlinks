@@ -51,10 +51,25 @@ fn read(node: &Node, folder: &Value, path: &str) -> Option<String> {
 }
 
 #[track_caller]
-fn expect(node: &Node, folder: &Value, path: &str, text: &str) {
-    wait(&format!("{path} = {text}"), || {
-        (read(node, folder, path).as_deref() == Some(text)).then_some(())
-    });
+fn expect(net: &Net, index: usize, folder: &Value, path: &str, text: &str) {
+    let node = &net[index];
+    let peer = usize::from(index == 0);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+    loop {
+        if read(node, folder, path).as_deref() == Some(text) {
+            return;
+        }
+        if std::time::Instant::now() >= deadline {
+            panic!(
+                "timed out waiting for {path} = {text} on node {index}; status={}; folder={}; peer_folder={}; peer_status={}",
+                node.call("system.status", json!({})),
+                folder_state(node, folder),
+                folder_state(&net[peer], folder),
+                net[peer].call("system.status", json!({})),
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 fn folder_state(node: &Node, folder: &Value) -> Value {
@@ -76,14 +91,31 @@ fn join(owner: &Node, guest: &Node, folder: &Value) {
 }
 
 #[track_caller]
-fn conflict(node: &Node) -> Value {
-    wait("conflict", || {
-        node.call("sync.conflict.list", json!({}))["conflicts"]
+fn conflict(net: &Net, index: usize) -> Value {
+    let node = &net[index];
+    let peer = usize::from(index == 0);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(40);
+    loop {
+        if let Some(first) = node.call("sync.conflict.list", json!({}))["conflicts"]
             .as_array()
             .unwrap()
             .first()
             .cloned()
-    })
+        {
+            return first;
+        }
+        if std::time::Instant::now() >= deadline {
+            panic!(
+                "timed out waiting for conflict on node {index}; status={}; folder={}; peer_folder={}; peer_status={}; peer_conflicts={}",
+                node.call("system.status", json!({})),
+                node.call("sync.list", json!({})),
+                net[peer].call("sync.list", json!({})),
+                net[peer].call("system.status", json!({})),
+                net[peer].call("sync.conflict.list", json!({})),
+            );
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 fn offline(node: &Node) {
@@ -153,7 +185,7 @@ fn members_join_exchange_catch_up_and_leave() {
     assert_eq!(preview["owner"], net[0].id.as_str());
     net[1].call("sync.join", json!({ "link": invite["link"] }));
     joined(&net[1], &f);
-    expect(&net[1], &f, "plan/a.txt", "one");
+    expect(&net, 1, &f, "plan/a.txt", "one");
     net[2].call("sync.join", json!({ "link": invite["link"] }));
     wait("reuse refused", || {
         (net[2].call("sync.list", json!({}))["joins"][0]["state"] == "refused").then_some(())
@@ -204,10 +236,10 @@ fn members_join_exchange_catch_up_and_leave() {
         "sync.document.delete",
         json!({ "folder": f, "path": "big.bin" }),
     );
-    expect(&net[0], &f, "plan/a.txt", "two");
+    expect(&net, 0, &f, "plan/a.txt", "two");
     net[0].restart();
     net[2].start();
-    expect(&net[2], &f, "plan/a.txt", "two");
+    expect(&net, 2, &f, "plan/a.txt", "two");
     wait("deleted", || {
         read(&net[2], &f, "big.bin").is_none().then_some(())
     });
@@ -254,7 +286,7 @@ fn conflict_policies_converge() {
         .clone();
     write(&net[0], &f, "d.txt", "base");
     join(&net[0], &net[1], &f);
-    expect(&net[1], &f, "d.txt", "base");
+    expect(&net, 1, &f, "d.txt", "base");
 
     let diverge = |owner: &str, member: &str| {
         offline(&net[1]);
@@ -263,14 +295,14 @@ fn conflict_policies_converge() {
         online(&net[1]);
     };
     diverge("owner-1", "member-1");
-    expect(&net[1], &f, "d.txt", "owner-1");
+    expect(&net, 1, &f, "d.txt", "owner-1");
 
     net[0].call(
         "sync.set_policy",
         json!({ "folder": f, "conflict_policy": "prefer-remote" }),
     );
     diverge("owner-2", "member-2");
-    expect(&net[0], &f, "d.txt", "member-2");
+    expect(&net, 0, &f, "d.txt", "member-2");
     let history = net[0].call("sync.conflict.list", json!({ "folder": f }));
     assert_eq!(history["history"].as_array().unwrap().len(), 2);
 
@@ -282,26 +314,26 @@ fn conflict_policies_converge() {
         (folder_state(&net[1], &f)["conflict_policy"] == "prompt").then_some(())
     });
     diverge("owner-3", "member-3");
-    let held = conflict(&net[0]);
+    let held = conflict(&net, 0);
     let (_, remote) = net[0].call_bytes(
         "sync.conflict.read",
         json!({ "conflict": held["id"], "side": "remote" }),
         &[],
     );
     assert_eq!(remote, b"member-3");
-    let theirs = conflict(&net[1]);
+    let theirs = conflict(&net, 1);
     net[1].call(
         "sync.conflict.resolve",
         json!({ "conflict": theirs["id"], "resolution": "local" }),
     );
-    expect(&net[0], &f, "d.txt", "member-3");
+    expect(&net, 0, &f, "d.txt", "member-3");
     wait("settled", || {
         (folder_state(&net[1], &f)["conflict_count"] == 0).then_some(())
     });
 
     // The workspace API settles the same conflicts.
     diverge("owner-4", "member-4");
-    conflict(&net[0]);
+    conflict(&net, 0);
     let daemon = net[0].daemon();
     let workspace = daemon
         .api()
@@ -321,8 +353,8 @@ fn conflict_policies_converge() {
         "",
         "prefer-remote",
     );
-    expect(&net[0], &f, "d.txt", "member-4");
-    expect(&net[1], &f, "d.txt", "member-4");
+    expect(&net, 0, &f, "d.txt", "member-4");
+    expect(&net, 1, &f, "d.txt", "member-4");
 
     // Blocking the owner detaches the member.
     net[1].call("policy.block", json!({ "peer": net[0].id }));
@@ -430,11 +462,11 @@ fn directories_and_legacy_documents_sync() {
     assert_eq!(view["storage"], "managed");
     let g = view["shared_id"].clone();
     join(&net[0], &net[1], &g);
-    expect(&net[1], &g, "notes", "hello");
+    expect(&net, 1, &g, "notes", "hello");
     write(&net[1], &g, "notes", "world");
-    expect(&net[0], &g, "notes", "world");
+    expect(&net, 0, &g, "notes", "world");
     assert_eq!(legacy(&net[0], &local, "append_text", ">", "k3"), ">world");
-    expect(&net[1], &g, "notes", ">world");
+    expect(&net, 1, &g, "notes", ">world");
     extras(&net[0], "sync_delete", &local, "", "");
     wait("closed", || {
         (folder_state(&net[1], &g)["state"] == "closed").then_some(())

@@ -424,6 +424,8 @@ fn exchange_bundles_tombstones_and_legacy_threads() {
     let (a, b) = (net[0].id.clone(), net[1].id.clone());
     // Take the nodes off the network so messages wait for hand delivery.
     for index in 0..2 {
+        let other = if index == 0 { b.clone() } else { a.clone() };
+        net[index].call("contacts.remove", json!({ "id": other }));
         net[index].stop();
         net[index].config.messaging.udp_bind = None;
         net[index].config.messaging.udp_peers.clear();
