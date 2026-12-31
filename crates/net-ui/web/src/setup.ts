@@ -21,8 +21,8 @@ import {
 } from "./onboarding";
 import { renderQrSvg } from "./qr";
 import { PRESETS, derivedConnectionKind } from "./state";
+import { loadWorkflowState } from "./workflows";
 import {
-  buildContactLink,
   computeIdentitySafetyNumber,
   saveSetupDismissed,
   workspaceIdempotencyKey,
@@ -551,10 +551,7 @@ export function renderSetupWizard(ctx: ViewContext): HTMLElement {
     );
   } else {
     const localId = state.messages?.local_id.trim() ?? "";
-    const invite =
-      localId.length > 0
-        ? buildContactLink(localId, localId, state.status?.local_endpoint_hex ?? "")
-        : null;
+    const invite = loadWorkflowState().selfLink || null;
     const inviteWrap = el("div", { class: "setup-invite" });
     if (invite) {
       const input = el("input", {

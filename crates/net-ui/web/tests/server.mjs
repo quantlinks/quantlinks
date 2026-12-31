@@ -638,7 +638,19 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
   const findTransfer = (id) => wf.transfers.find((t) => t.id === id || t.resource_id === id);
   switch (operation) {
     case "system.snapshot":
-      return { endpoint: me, vpn: { me }, media: {}, sites: {}, shares: {}, gates: structuredClone(wf.gates ?? {}) };
+      return {
+        endpoint: me,
+        vpn: { me },
+        media: {},
+        sites: {},
+        shares: {},
+        contacts: {
+          self_link:
+            "p2p://contact?peer=lunar-ops&name=Local%20operator&endpoint=2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+          self_endpoint: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+        },
+        gates: structuredClone(wf.gates ?? {}),
+      };
     case "requests.list":
       return {
         requests: structuredClone(wf.requests.filter((r) => !r.dismissed)),
@@ -909,6 +921,7 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
     case "media.status": {
       const gate = wf.gates?.media?.open !== false;
       const flags = wf.media?.flags ?? { ptt_enabled: true, video_enabled: true };
+      const reason = wf.gates?.media?.reason || "Media is unavailable on this node.";
       return {
         state: "inactive",
         process: { available: true, alive: false, error: "" },
@@ -919,8 +932,42 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
           ptt: gate && flags.ptt_enabled !== false,
           live_video: gate && flags.video_enabled !== false,
         },
+        reasons: {
+          "voice-note": gate ? "" : reason,
+          "video-note": !gate
+            ? reason
+            : flags.video_enabled === false
+              ? "Video is off; enable media.video_enabled in Settings."
+              : "",
+          ptt: !gate
+            ? reason
+            : flags.ptt_enabled === false
+              ? "Push-to-talk is off; enable media.ptt_enabled in Settings."
+              : "",
+          "live-video": !gate
+            ? reason
+            : flags.video_enabled === false
+              ? "Video is off; enable media.video_enabled in Settings."
+              : "",
+        },
       };
     }
+    case "browser.open": {
+      const url = String(args.url ?? "").trim();
+      if (!url.startsWith("p2p://site/") && !url.startsWith("file://")) {
+        throw new Error("the viewer accepts p2p://site links and local file:// paths");
+      }
+      return {
+        session: "browser-preview",
+        address: url,
+        url: "http://127.0.0.1:9443/browser-preview/index.html",
+        origin: "http://127.0.0.1:9443",
+        sandbox: "allow-scripts",
+        kind: url.startsWith("file://") ? "file" : "site",
+      };
+    }
+    case "browser.close":
+      return { closed: true };
     case "links.open": {
       const link = String(args.link ?? "");
       if (!link.startsWith("p2p://share/")) {
@@ -988,8 +1035,8 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
         preview_id: `preview-${Date.now()}`,
         site_id: String(args.id ?? ""),
         sequence: 1,
-        origin: "http://abc123.preview.localhost:51234",
-        url: "http://abc123.preview.localhost:51234/",
+        origin: "http://127.0.0.1:51234",
+        url: "http://127.0.0.1:51234/view-token/",
         path: "/index.html",
         sandbox: "allow-scripts",
         expires_ms: Date.now() + 600000,
@@ -1100,6 +1147,24 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
           peer: endpoint,
           petname,
           claimed_name: String(args.claimed_name ?? ""),
+          note: "",
+          verified: false,
+          blocked: false,
+          created_at_ms: Date.now(),
+          services: [],
+        });
+      }
+      return { added: true };
+    }
+    case "chat.add_contact": {
+      const message = workspace.messages.find((entry) => entry.id === String(args.message_id ?? ""));
+      if (!message || message.direction !== "inbound") throw new Error("message not found");
+      const endpoint = String(message.source ?? "");
+      if (!workspace.contacts.some((c) => c.peer === endpoint)) {
+        workspace.contacts.push({
+          peer: endpoint,
+          petname: String(args.petname ?? endpoint.slice(0, 16)),
+          claimed_name: "",
           note: "",
           verified: false,
           blocked: false,

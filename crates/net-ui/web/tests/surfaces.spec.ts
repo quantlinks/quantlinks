@@ -354,7 +354,9 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#telemetry-step-up-enroll").click();
     await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
     await page.locator("#telemetry-consent-grant").click();
-    await expect(page.locator("#error-region")).toContainText(/consent rejected/i);
+    await expect(page.locator('[data-action-error="telemetry-consent-grant"]')).toContainText(
+      /consent rejected/i,
+    );
     await expect(page.locator("#telemetry-public-publish")).toBeChecked();
     await expect(page.locator("#telemetry-public-fields")).toHaveValue(
       "protocol_version,platform_family",
@@ -452,10 +454,15 @@ test.describe("control-plane surfaces", () => {
   });
 
   test("error banners can be dismissed", async ({ page }) => {
-    await openApp(page, { route: "peers-requests" });
-    await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
-    await page.locator("#contact-add-button").click();
-    await expect.poll(async () => stripIsolation(await page.locator("#error-region").innerText())).toContain("not a p2p contact link");
+    await page.route("**/api/status", async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: "banner failure" }),
+      });
+    });
+    await openApp(page, { route: "overview" });
+    await expect(page.locator("#error-region")).toContainText("banner failure");
     await expect(page.locator("#error-dismiss")).toBeVisible();
     await page.locator("#error-dismiss").click();
     await expect(page.locator("#error-region")).toHaveClass(/empty/);

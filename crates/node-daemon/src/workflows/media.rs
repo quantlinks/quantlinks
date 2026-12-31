@@ -796,6 +796,11 @@ impl Feature for Media {
             "status" => {
                 self.check_process(ctx);
                 let gate = ctx.gate("media");
+                let gate_reason = if gate.reason.is_empty() {
+                    "Media is unavailable on this node."
+                } else {
+                    gate.reason.as_str()
+                };
                 let runtime = locked(&self.runtime);
                 let active = saved
                     .sessions
@@ -833,6 +838,30 @@ impl Feature for Media {
                         "live_video": gate.open && config.media.video_enabled,
                         "push_to_talk": gate.open && config.media.ptt_enabled,
                         "one_way_video": gate.open && config.media.video_enabled,
+                    },
+                    "reasons": {
+                        "voice-note": if gate.open { "" } else { gate_reason },
+                        "video-note": if !gate.open {
+                            gate_reason
+                        } else if !config.media.video_enabled {
+                            "Video is off; enable media.video_enabled in Settings."
+                        } else {
+                            ""
+                        },
+                        "ptt": if !gate.open {
+                            gate_reason
+                        } else if !config.media.ptt_enabled {
+                            "Push-to-talk is off; enable media.ptt_enabled in Settings."
+                        } else {
+                            ""
+                        },
+                        "live-video": if !gate.open {
+                            gate_reason
+                        } else if !config.media.video_enabled {
+                            "Video is off; enable media.video_enabled in Settings."
+                        } else {
+                            ""
+                        },
                     },
                 })
             }

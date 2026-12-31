@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { NetApiClient, WorkloadStatus } from "./api";
+import { actionAnchorId, clearActionError, setActionError } from "./actionFeedback";
 import { accessPanels } from "./access";
 import { applyDesiredConfig } from "./configActions";
 import { runConnectionCheck } from "./health";
@@ -49,7 +50,6 @@ import {
   settingDisplayValue,
 } from "./settings";
 import {
-  buildContactLink,
   computeIdentitySafetyNumber,
   contactLabel,
   contactsFromRecords,
@@ -250,16 +250,18 @@ async function runAction(
   ctx: ViewContext,
   action: () => Promise<void> | void,
 ): Promise<void> {
+  const anchor = actionAnchorId();
+  clearActionError(anchor);
   try {
     await action();
     ctx.rerender();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    ctx.setError(
-      message.startsWith("validation-")
-        ? ctx.i18n.t(message)
-        : friendlyErrorMessage(message, ctx.i18n),
-    );
+    const text = message.startsWith("validation-")
+      ? ctx.i18n.t(message)
+      : friendlyErrorMessage(message, ctx.i18n);
+    if (anchor) setActionError(anchor, text);
+    else ctx.setError(text);
     ctx.rerender();
   }
 }
@@ -580,10 +582,7 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
     el("p", { class: "intro" }, [i18n.t("people-intro")]),
   ];
 
-  const link =
-    localId.length > 0
-      ? buildContactLink(localId, localId, state.status?.local_endpoint_hex ?? "")
-      : null;
+  const link = loadWorkflowState().selfLink || null;
   if (link) {
     const linkInput = el("input", {
       id: "contact-link-value",
@@ -2381,6 +2380,151 @@ function renderActiveTransfersCard(ctx: ViewContext): HTMLElement {
   return renderIncomingTransfersCard(ctx);
 }
 
+let browserHistory: string[] = [];
+let browserIndex = -1;
+let browserViewUrl = "";
+let browserAddress = "";
+let browserSandbox = "allow-scripts";
+
+function renderSiteBrowserCard(ctx: ViewContext): HTMLElement {
+  const { i18n, state } = ctx;
+  const input = el("input", {
+    id: "site-browser-address",
+    type: "text",
+    ariaLabel: i18n.t("site-browser-address-label"),
+  });
+  input.setAttribute("placeholder", i18n.t("site-browser-placeholder"));
+  bindTextDraft(input, state.formDrafts.browserUrl, (value) => {
+    state.formDrafts.browserUrl = value;
+  });
+  const go = el("button", { type: "button", id: "site-browser-go" }, [i18n.t("site-browser-go")]);
+  const back = el("button", {
+    type: "button",
+    id: "site-browser-back",
+    class: "secondary-button",
+    ariaLabel: i18n.t("site-browser-back"),
+  }, [i18n.t("site-browser-back")]);
+  back.disabled = browserIndex <= 0;
+  const forward = el("button", {
+    type: "button",
+    id: "site-browser-forward",
+    class: "secondary-button",
+    ariaLabel: i18n.t("site-browser-forward"),
+  }, [i18n.t("site-browser-forward")]);
+  forward.disabled = browserIndex < 0 || browserIndex >= browserHistory.length - 1;
+  const reload = el("button", {
+    type: "button",
+    id: "site-browser-reload",
+    class: "secondary-button",
+    ariaLabel: i18n.t("site-browser-reload"),
+  }, [i18n.t("site-browser-reload")]);
+  reload.disabled = browserAddress.length === 0;
+  const close = el("button", {
+    type: "button",
+    id: "site-browser-close",
+    class: "secondary-button",
+    ariaLabel: i18n.t("site-browser-close"),
+  }, [i18n.t("site-browser-close")]);
+  close.disabled = browserAddress.length === 0;
+
+  const load = async (url: string, push: boolean): Promise<void> => {
+    if (!url.startsWith("p2p://") && !url.startsWith("file://")) {
+      throw new Error(i18n.t("site-browser-unsupported"));
+    }
+    const opened = await workflowCall<{
+      session?: string;
+      url?: string;
+      address?: string;
+      origin?: string;
+      sandbox?: string;
+    }>("browser.open", { url });
+    if (!opened.url) throw new Error(opened.address || i18n.t("site-browser-unavailable"));
+    const address = opened.address || url;
+    if (push) {
+      browserHistory = browserHistory.slice(0, browserIndex + 1);
+      if (browserHistory[browserHistory.length - 1] !== address) browserHistory.push(address);
+      browserIndex = browserHistory.length - 1;
+    }
+    browserViewUrl = opened.url;
+    browserAddress = address;
+    browserSandbox = opened.sandbox || "allow-scripts";
+    state.formDrafts.browserUrl = address;
+  };
+
+  go.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      const url = input.value.trim();
+      if (url.length === 0) throw new Error(i18n.t("site-browser-required"));
+      await load(url, true);
+    });
+  });
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      go.click();
+    }
+  });
+  back.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (browserIndex <= 0) return;
+      browserIndex -= 1;
+      await load(browserHistory[browserIndex] ?? "", false);
+    });
+  });
+  forward.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (browserIndex < 0 || browserIndex >= browserHistory.length - 1) return;
+      browserIndex += 1;
+      await load(browserHistory[browserIndex] ?? "", false);
+    });
+  });
+  reload.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      if (browserAddress.length === 0) return;
+      await load(browserAddress, false);
+    });
+  });
+  close.addEventListener("click", () => {
+    void runAction(ctx, async () => {
+      await workflowAction("browser.close", {});
+      browserViewUrl = "";
+      browserAddress = "";
+      browserHistory = [];
+      browserIndex = -1;
+      state.formDrafts.browserUrl = "";
+    });
+  });
+
+  const children: Array<Node | string | null | undefined> = [
+    el("p", { class: "intro" }, [i18n.t("site-browser-desc")]),
+    el("div", { class: "form-row" }, [
+      el("label", { class: "field-label", for: "site-browser-address" }, [
+        i18n.t("site-browser-address-label"),
+      ]),
+      input,
+      go,
+    ]),
+    el("div", { class: "action-row" }, [back, forward, reload, close]),
+  ];
+  if (browserViewUrl.length > 0) {
+    children.push(
+      el("p", { class: "explainer", id: "site-browser-current", role: "status" }, [browserAddress]),
+    );
+    const frame = el("iframe", {
+      class: "site-preview-frame site-browser-frame",
+      id: "site-browser-frame",
+      title: i18n.t("site-browser-frame-title"),
+    });
+    frame.setAttribute("sandbox", browserSandbox);
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.setAttribute("src", browserViewUrl);
+    children.push(frame);
+  } else {
+    children.push(el("p", { class: "empty", id: "site-browser-empty" }, [i18n.t("site-browser-empty")]));
+  }
+  return card(i18n.t("site-browser-title"), children, "card site-browser-card");
+}
+
 function renderSiteHostCard(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const targetId = "site-host-target";
@@ -2532,9 +2676,8 @@ function renderSiteHostCard(ctx: ViewContext): HTMLElement {
       });
       linksBlock.append(
         el("article", { class: "site-link-card", data: { siteId: link.id } }, [
-          el("p", {}, [el("strong", {}, [link.title || shareValue])]),
+          el("p", {}, [el("strong", {}, [link.title || link.id])]),
           el("code", { class: "share-link-value" }, [shareValue]),
-          el("p", { class: "explainer" }, [link.address]),
           renderHostedSiteControls(ctx, link.id, link.title || shareValue),
           el("div", { class: "action-row" }, [copy, preview, remove]),
         ]),
@@ -2676,6 +2819,7 @@ function renderWorkloadsPage(ctx: ViewContext, _route: string): HTMLElement {
     card(i18n.t("sites-title"), [
       workloadRows(ctx, workloadsOfKind(state.workloads, "site")),
     ]),
+    renderSiteBrowserCard(ctx),
     renderSiteHostCard(ctx),
   ];
   const sites = explainEntry(state, "sites.aliases");

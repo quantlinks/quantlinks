@@ -58,18 +58,23 @@ function transferLabel(state: string, i18n: ViewContext["i18n"]): string {
   return i18n.t("workflow-transfer-failed");
 }
 
+import { actionAnchorId, clearActionError, setActionError } from "./actionFeedback";
 async function runWorkflow(
   ctx: ViewContext,
   work: () => Promise<void>,
   noticeKey?: string,
   errorPrefix = "",
 ): Promise<void> {
+  const anchor = actionAnchorId();
+  clearActionError(anchor);
   try {
     await work();
     if (noticeKey) ctx.setNotice(ctx.i18n.t(noticeKey));
     else ctx.setNotice("");
   } catch (error) {
-    ctx.setError(`${errorPrefix}${errorText(error)}`);
+    const text = `${errorPrefix}${errorText(error)}`;
+    if (anchor) setActionError(anchor, text);
+    else ctx.setError(text);
   }
   ctx.rerender();
 }
@@ -716,14 +721,27 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
     MEDIA_MODES.find((mode) => mediaAvailable[mode]) ??
     "voice-note";
   for (const mode of MEDIA_MODES) {
-    const option = el("option", { value: mode }, [i18n.t(`workflow-media-mode-${mode}`)]);
+    const reason = workflow.mediaReasons[mode];
+    const label = i18n.t(`workflow-media-mode-${mode}`);
+    const text = mediaAvailable[mode] || reason.length === 0 ? label : `${label} — ${reason}`;
+    const option = el("option", { value: mode }, [text]);
     option.disabled = !mediaAvailable[mode];
+    if (reason.length > 0) option.title = reason;
     if (mode === selectedMode) option.selected = true;
     modes.append(option);
   }
   modes.value = selectedMode;
+  const modeReason = el("p", { class: "explainer", id: "media-session-mode-reason", role: "status" });
+  const updateModeReason = (): void => {
+    const selected = MEDIA_MODES.find((entry) => entry === modes.value);
+    const reason = selected ? workflow.mediaReasons[selected] : "";
+    modeReason.textContent = reason;
+    modeReason.hidden = reason.length === 0;
+  };
+  updateModeReason();
   modes.addEventListener("change", () => {
     state.formDrafts.mediaSessionMode = modes.value;
+    updateModeReason();
   });
   const request = el("button", { type: "button", id: "media-session-request" }, [i18n.t("workflow-media-request")]);
   request.disabled = !mediaAvailable[selectedMode];
@@ -745,6 +763,7 @@ export function renderMediaSessionsCard(ctx: ViewContext): HTMLElement {
       el("label", { class: "field-label", for: "media-session-mode" }, [i18n.t("workflow-media-mode")]),
       modes,
     ]),
+    modeReason,
     el("div", { class: "action-row" }, [request]),
   );
 

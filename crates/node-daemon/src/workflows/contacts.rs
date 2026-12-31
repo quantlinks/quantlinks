@@ -23,14 +23,6 @@ const MAX_CATALOG_BYTES: usize = 256 * 1024;
 const CATALOG_COOLDOWN_MS: u64 = 5_000;
 const SAFETY_SCHEME: &str = "quantlinks.contact.safety-number.v2";
 
-fn did_endpoint(value: &str) -> Option<String> {
-    if !value.starts_with("did:key:") {
-        return None;
-    }
-    let did = net_auth::DidKey::parse(value).ok()?;
-    endpoint_of(did.verifying_key().as_bytes()).ok()
-}
-
 fn rebind_required() -> crate::error::DaemonError {
     denied(
         "rebind_required: this contact is bound to another endpoint; confirm the change explicitly",
@@ -519,14 +511,17 @@ impl Contacts {
 
     fn add(&self, ctx: &Ctx, args: AddArgs) -> WfResult<Reply> {
         let mut link = if args.link.trim().is_empty() {
-            Link {
-                endpoint: endpoint(&args.endpoint)?,
-                ..Link::default()
+            if args.endpoint.trim().is_empty() {
+                return Err(invalid("a contact link or endpoint is required"));
             }
+            parse_link(&args.endpoint)?
         } else {
             let link = parse_link(&args.link)?;
-            if !args.endpoint.trim().is_empty() && endpoint(&args.endpoint)? != link.endpoint {
-                return Err(invalid("link and endpoint name different identities"));
+            if !args.endpoint.trim().is_empty() {
+                let named = parse_link(&args.endpoint)?;
+                if named.endpoint != link.endpoint {
+                    return Err(invalid("link and endpoint name different identities"));
+                }
             }
             link
         };
@@ -801,6 +796,7 @@ impl Feature for Contacts {
     fn snapshot(&self, ctx: &Ctx) -> Value {
         let online = ctx.online_peers();
         let migrated = locked(&self.doc).migrated;
+        let me = ctx.me();
         let store = locked(&ctx.daemon.contacts);
         let contacts = store.contacts();
         json!({
@@ -809,6 +805,8 @@ impl Feature for Contacts {
             "unbound": contacts.iter().filter(|c| c.identity().is_none()).count(),
             "online": online.iter().filter(|id| store.find_identity(id).is_some()).count(),
             "migrated": migrated,
+            "self_link": (!me.is_empty()).then(|| build_link(&me, &local_name(ctx))),
+            "self_endpoint": me,
         })
     }
 

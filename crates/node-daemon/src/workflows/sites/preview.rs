@@ -25,12 +25,14 @@ const HEAD_TIMEOUT_MS: u64 = 5_000;
 const FETCH_TIMEOUT_MS: u64 = 20_000;
 
 /// The iframe sandbox the client should apply. Scripts stay disabled.
-const SANDBOX: &str = "";
+const SANDBOX: &str = "allow-scripts";
 
 struct Preview {
     id: String,
     host: String,
     origin: String,
+    base: String,
+    token: String,
     revision: Arc<Revision>,
     opened: u64,
     expires: AtomicU64,
@@ -173,11 +175,16 @@ impl Sites {
         // Load the first document now so failures reach the caller.
         self.asset(ctx, &revision, index, true, deadline)?;
         let (listeners, port) = bind()?;
-        let host = format!("{}.{PREVIEW_DOMAIN}:{port}", random_id()?);
+        let token = random_id()?;
+        let host = format!("127.0.0.1:{port}");
+        let origin = format!("http://{host}");
+        let base = format!("{origin}/{token}");
         let now = ctx.mono();
         let preview = Arc::new(Preview {
             id: random_id()?,
-            origin: format!("http://{host}"),
+            origin,
+            base,
+            token,
             host,
             revision: Arc::clone(&revision),
             opened: now,
@@ -206,14 +213,11 @@ impl Sites {
         } else {
             entry.as_str()
         };
-        view["url"] = json!(format!("{}{}", preview.origin, encode_path(start)));
+        view["url"] = json!(format!("{}{}", preview.base, encode_path(start)));
         view["path"] = json!(revision.assets()[index].path);
         Ok(view)
     }
 }
-
-/// Parent domain of preview hosts. The app CSP allows only this domain.
-const PREVIEW_DOMAIN: &str = "preview.localhost";
 
 fn alive(preview: &Preview) -> Option<Arc<Ctx>> {
     let ctx = preview.ctx.upgrade()?;
@@ -323,9 +327,9 @@ fn parse_request(head: &str, host: &str) -> Result<Request, u16> {
 fn policy(origin: &str) -> String {
     format!(
         concat!(
-            "sandbox; default-src 'none'; img-src {origin} data:; ",
+            "sandbox allow-scripts; default-src 'none'; img-src {origin} data: blob:; ",
             "style-src {origin} 'unsafe-inline'; font-src {origin} data:; ",
-            "media-src {origin}; frame-src {origin}; script-src 'none'; ",
+            "media-src {origin}; frame-src {origin}; script-src {origin} 'unsafe-inline'; ",
             "connect-src 'none'; object-src 'none'; worker-src 'none'; ",
             "manifest-src 'none'; form-action 'none'; base-uri 'none'"
         ),
@@ -553,7 +557,13 @@ fn handle(preview: &Preview, mut stream: TcpStream) -> std::io::Result<()> {
         Err(status) => return plain(&mut stream, origin, status),
     };
     let raw = request.target.split(['?', '#']).next().unwrap_or("/");
-    let Ok(path) = decode_path(raw) else {
+    let Some(mut path_raw) = raw.strip_prefix(&format!("/{}", preview.token)) else {
+        return plain(&mut stream, origin, 404);
+    };
+    if path_raw.is_empty() {
+        path_raw = "/";
+    }
+    let Ok(path) = decode_path(path_raw) else {
         return plain(&mut stream, origin, 400);
     };
     if validate_published_path(&path).is_err() {
@@ -566,7 +576,7 @@ fn handle(preview: &Preview, mut stream: TcpStream) -> std::io::Result<()> {
             let response = Response {
                 status: 308,
                 mime: "text/plain; charset=utf-8",
-                extra: format!("Location: {}\r\n", encode_path(&nested)),
+                extra: format!("Location: /{}{}\r\n", preview.token, encode_path(&nested)),
                 body: b"",
             };
             return respond(&mut stream, origin, &response, request.head_only);
@@ -647,19 +657,19 @@ mod tests {
 
     #[test]
     fn host_must_match_exactly() {
-        let host = "abc.localhost:4000";
-        let ok = "GET / HTTP/1.1\r\nHost: abc.localhost:4000";
+        let host = "127.0.0.1:4000";
+        let ok = "GET / HTTP/1.1\r\nHost: 127.0.0.1:4000";
         assert!(parse_request(ok, host).is_ok());
         for bad in [
-            "GET / HTTP/1.1\r\nHost: 127.0.0.1:4000",
-            "GET / HTTP/1.1\r\nHost: abc.localhost",
+            "GET / HTTP/1.1\r\nHost: abc.localhost:4000",
+            "GET / HTTP/1.1\r\nHost: 127.0.0.1",
             "GET / HTTP/1.1",
         ] {
             assert_eq!(parse_request(bad, host).err(), Some(421));
         }
-        let twice = "GET / HTTP/1.1\r\nHost: abc.localhost:4000\r\nhost: abc.localhost:4000";
+        let twice = "GET / HTTP/1.1\r\nHost: 127.0.0.1:4000\r\nhost: 127.0.0.1:4000";
         assert_eq!(parse_request(twice, host).err(), Some(400));
-        let post = "POST / HTTP/1.1\r\nHost: abc.localhost:4000";
+        let post = "POST / HTTP/1.1\r\nHost: 127.0.0.1:4000";
         assert_eq!(parse_request(post, host).err(), Some(405));
     }
 

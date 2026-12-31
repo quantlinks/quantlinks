@@ -104,6 +104,9 @@ fn contacts_links_rebinding_and_verification() {
     assert_eq!(link["endpoint"], b.as_str());
     let link = link["link"].as_str().unwrap().to_owned();
     assert!(link.starts_with("p2p://contact?"));
+    let snapshot = net[1].call("system.snapshot", json!({}));
+    assert_eq!(snapshot["contacts"]["self_link"], link.as_str());
+    assert_eq!(snapshot["contacts"]["self_endpoint"], b.as_str());
     let preview = net[0].call("contacts.link.preview", json!({ "link": link }));
     assert_eq!(preview["endpoint"], b.as_str());
     assert_eq!(preview["claimed_name"], "node1");

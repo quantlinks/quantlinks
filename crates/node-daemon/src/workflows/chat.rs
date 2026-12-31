@@ -1682,18 +1682,37 @@ impl Feature for Chat {
                 Ok(json!({ "conversation_id": id, "expiry_secs": secs }).into())
             }
             "add_contact" => {
-                let id = conversation_arg(ctx, &args)?;
-                if kind(&id) != "direct" {
-                    return Err(invalid("this sender has no authenticated identity"));
-                }
+                let message_id = opt_arg(&args, "message_id");
                 let world = World::load(ctx)?;
-                let name = world
-                    .thread(&id)
-                    .iter()
-                    .rev()
-                    .find(|m| !outgoing(m))
-                    .and_then(|m| crate::workspace::validate_display_name(claimed(m), false).ok())
-                    .unwrap_or_default();
+                let (id, name) = if message_id.is_empty() {
+                    let id = conversation_arg(ctx, &args)?;
+                    if kind(&id) != "direct" {
+                        return Err(invalid("this sender has no authenticated identity"));
+                    }
+                    let name = world
+                        .thread(&id)
+                        .iter()
+                        .rev()
+                        .find(|m| !outgoing(m))
+                        .and_then(|m| {
+                            crate::workspace::validate_display_name(claimed(m), false).ok()
+                        })
+                        .unwrap_or_default();
+                    (id, name)
+                } else {
+                    let message = world
+                        .messages
+                        .iter()
+                        .find(|m| m.record.id == message_id && !outgoing(m))
+                        .ok_or_else(|| missing("message not found"))?;
+                    let endpoint = message.meta.endpoint.clone();
+                    if endpoint.is_empty() {
+                        return Err(invalid("this sender has no authenticated identity"));
+                    }
+                    let name = crate::workspace::validate_display_name(claimed(message), false)
+                        .unwrap_or_default();
+                    (endpoint, name)
+                };
                 ctx.invoke(
                     "contacts.add",
                     json!({ "endpoint": id, "petname": opt_arg(&args, "petname"), "claimed_name": name }),

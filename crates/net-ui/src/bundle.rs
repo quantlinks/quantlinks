@@ -28,11 +28,11 @@ include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 /// daemon's loopback site preview listeners.
 pub const WEB_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; \
     img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; \
-    frame-src http://*.preview.localhost:*; \
+    frame-src http://127.0.0.1:*; \
     base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 
-/// The only source allowed in `frame-src`: per-preview loopback listeners.
-pub const PREVIEW_FRAME_SOURCE: &str = "http://*.preview.localhost:*";
+/// The only source allowed in `frame-src`: per-session loopback viewers.
+pub const PREVIEW_FRAME_SOURCE: &str = "http://127.0.0.1:*";
 
 /// Checks that a policy confines framing to the preview source and names no
 /// other explicit HTTP origin. `ipc` lists sources allowed in `connect-src`.

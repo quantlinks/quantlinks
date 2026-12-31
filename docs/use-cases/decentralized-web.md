@@ -40,7 +40,9 @@ netctl --state-dir "$STATE" --role desktop workloads --json
   delegations are issued explicitly.
 - E0 plans enforce parcel budgets before bulk fetch begins; sites are not served
   on E0/field-relay roles.
-- The control plane does not include a built-in browser tab. Use a normal
-  browser against the local HTTP/3 gateway, `netctl sites`, or the `p2p://`
-  scheme handler on the desktop shell. See
-  [content-guide.md](../content-guide.md#decentralized-web-and-p2p-sites).
+- The renderer includes an isolated viewer under **Sites**. Enter a
+  `p2p://site/<id>/...` link to view a local or remote published site, or a
+  local `file:///...` path to view a page from this machine. Viewer sessions
+  run on an ephemeral loopback origin with scripts isolated from the app and
+  with network access disabled. Arbitrary public `http(s)` URLs are not
+  proxied; use a normal browser for those.

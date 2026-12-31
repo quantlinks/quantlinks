@@ -16,6 +16,7 @@ pub(crate) fn open(ctx: &Ctx) -> WfResult<Vec<Arc<dyn Feature>>> {
     list.extend(super::vpn::open(ctx)?);
     list.extend(super::media::open(ctx)?);
     list.extend(super::sites::open(ctx)?);
+    list.extend(super::browser::open(ctx)?);
     list.extend(super::settings::open(ctx)?);
     list.extend(super::status::open(ctx)?);
     list.extend(super::authz::open(ctx)?);

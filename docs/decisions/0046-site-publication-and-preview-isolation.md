@@ -53,6 +53,18 @@ recipients. Legacy `share-N` links resolve only on the local node. One
 stable error code. The desktop shell queues deep links until the renderer can
 take them. The API is described in [docs/workflows/sites.md](../workflows/sites.md).
 
+## Amendment: interactive viewer sessions (2026-12-31)
+
+The viewer was extended from static previews to an addressable browser for
+`p2p://site` links and local `file://` pages. Preview and local-file sessions
+now use an ephemeral `http://127.0.0.1:<port>/<token>/` origin rather than a
+`*.localhost` hostname, and allow the page's own scripts inside the sandbox so
+ordinary sites and local files render. Scripts still run in an opaque origin
+with no app APIs: connections, forms, popups, downloads, top-level navigation,
+workers, and objects remain blocked by the sandbox and content security policy.
+Local file sessions are read-only and are never advertised to peers. The
+application policy allows frames only from the loopback preview source.
+
 ## Consequences
 
 ### Positive
@@ -66,8 +78,9 @@ take them. The API is described in [docs/workflows/sites.md](../workflows/sites.
 
 - Sites and shares are reachable only while the publisher has a direct link
   to the viewer. There is no offline copy.
-- Previews show static content only. Scripts could reach the network through
-  channels that content security policy does not cover.
+- Viewer pages may execute their own scripts, so a hostile page can consume
+  CPU until the user closes the viewer. Scripts cannot reach the app, its APIs,
+  or the network.
 - Rollback protection starts with the first revision a viewer sees.
 - Revoking access cannot recall content a viewer already saved.
 - A site id reveals its publisher's endpoint.

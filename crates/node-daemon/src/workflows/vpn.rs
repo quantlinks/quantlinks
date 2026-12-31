@@ -130,6 +130,13 @@ fn parse_peer(text: &str) -> WfResult<Id> {
         .map_err(|_| invalid("a 32-character member id is required"))
 }
 
+fn resolve_peer(ctx: &Ctx, text: &str) -> WfResult<Id> {
+    let value = ctx.resolve_peer(text)?;
+    value
+        .parse::<Id>()
+        .map_err(|_| invalid("a 32-character member id is required"))
+}
+
 fn route_list(policy: &Policy) -> Vec<String> {
     let mut out = Vec::new();
     for gateway in &policy.gateways {
@@ -568,7 +575,7 @@ impl Vpn {
                 if let Some(peer_text) = args.get("peer").and_then(Value::as_str)
                     && !peer_text.trim().is_empty()
                 {
-                    let peer = parse_peer(peer_text)?;
+                    let peer = resolve_peer(ctx, peer_text)?;
                     if peer == me {
                         return Err(invalid("cannot invite this node"));
                     }
@@ -618,7 +625,7 @@ impl Vpn {
             "invite" => {
                 gate(ctx)?;
                 let id = arg(&args, "network")?;
-                let peer = parse_peer(arg(&args, "peer")?)?;
+                let peer = resolve_peer(ctx, arg(&args, "peer")?)?;
                 let grant = args
                     .get("grant")
                     .or_else(|| args.get("connect"))
@@ -697,7 +704,7 @@ impl Vpn {
                 gate(ctx)?;
                 let (network_id, action) = {
                     let id = arg(&args, "network")?;
-                    let peer = parse_peer(arg(&args, "peer")?)?;
+                    let peer = resolve_peer(ctx, arg(&args, "peer")?)?;
                     let (_, log) = require_net(st, id)?;
                     (log.network().to_string(), Action::Remove { member: peer })
                 };
@@ -735,7 +742,7 @@ impl Vpn {
             "set_grant" => {
                 gate(ctx)?;
                 let id = arg(&args, "network")?;
-                let peer = parse_peer(arg(&args, "peer")?)?;
+                let peer = resolve_peer(ctx, arg(&args, "peer")?)?;
                 let granted = args
                     .get("granted")
                     .or_else(|| args.get("connect"))
@@ -769,7 +776,7 @@ impl Vpn {
             }
             "set_admin" => {
                 let id = arg(&args, "network")?;
-                let peer = parse_peer(arg(&args, "peer")?)?;
+                let peer = resolve_peer(ctx, arg(&args, "peer")?)?;
                 let admin = args
                     .get("admin")
                     .and_then(Value::as_bool)
@@ -823,7 +830,7 @@ impl Vpn {
             "disconnect_member" => {
                 gate(ctx)?;
                 let id = arg(&args, "network")?;
-                let peer = parse_peer(arg(&args, "peer")?)?;
+                let peer = resolve_peer(ctx, arg(&args, "peer")?)?;
                 let log = st
                     .logs
                     .get_mut(id)
@@ -843,7 +850,7 @@ impl Vpn {
             }
             "propose_transfer" => {
                 let id = arg(&args, "network")?;
-                let successor = parse_peer(arg(&args, "successor")?)?;
+                let successor = resolve_peer(ctx, arg(&args, "successor")?)?;
                 let log = st
                     .logs
                     .get_mut(id)

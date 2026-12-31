@@ -161,12 +161,14 @@ export interface WorkflowState {
   transfers: DaemonTransfer[];
   sites: HostedSite[];
   self: string;
+  selfLink: string;
   unreadRequests: number;
   gates: {
     vpn: WorkflowGate;
     media: WorkflowGate;
   };
   mediaAvailable: Record<MediaMode, boolean>;
+  mediaReasons: Record<MediaMode, string>;
 }
 
 export function emptyWorkflowState(): WorkflowState {
@@ -186,6 +188,7 @@ export function emptyWorkflowState(): WorkflowState {
     transfers: [],
     sites: [],
     self: "",
+    selfLink: "",
     unreadRequests: 0,
     gates: {
       vpn: { open: true, platform: "", reason: "", development: false },
@@ -196,6 +199,12 @@ export function emptyWorkflowState(): WorkflowState {
       "video-note": true,
       ptt: true,
       "live-video": true,
+    },
+    mediaReasons: {
+      "voice-note": "",
+      "video-note": "",
+      ptt: "",
+      "live-video": "",
     },
   };
 }
@@ -395,6 +404,8 @@ function rebuildWorkflowState(
   state.unreadRequests = asNumber(requestsRaw["unread"]);
   const self = asString(asRecord(snapshotRaw["vpn"])["me"]) || asString(snapshotRaw["endpoint"]);
   state.self = self;
+  const contactsSnapshot = asRecord(snapshotRaw["contacts"]);
+  state.selfLink = asString(contactsSnapshot["self_link"]);
   const gates = asRecord(snapshotRaw["gates"]);
   for (const capability of ["vpn", "media"] as const) {
     const raw = asRecord(gates[capability]);
@@ -408,6 +419,13 @@ function rebuildWorkflowState(
     }
   }
   state.mediaAvailable = mediaAvailability(mediaStatusRaw);
+  const mediaReasons = asRecord(mediaStatusRaw["reasons"]);
+  state.mediaReasons = {
+    "voice-note": asString(mediaReasons["voice-note"]),
+    "video-note": asString(mediaReasons["video-note"]),
+    ptt: asString(mediaReasons["ptt"]),
+    "live-video": asString(mediaReasons["live-video"]),
+  };
   state.notifications = requests.map((request) => ({
     id: request.id,
     kind: requestKind(request),
