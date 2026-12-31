@@ -94,9 +94,13 @@ for unit in packaging/systemd/quantlinks-*.service; do
     install -m 0644 "$unit" "$pkgroot/lib/systemd/system/$(basename "$unit")"
   fi
 done
-install -d "$pkgroot/etc/systemd/system/multi-user.target.wants"
+install -d "$pkgroot/etc/systemd/system/multi-user.target.wants" "$pkgroot/etc/quantlinks"
+printf 'quantlinks\n' > "$pkgroot/etc/quantlinks/tun-helper.users"
+chmod 0644 "$pkgroot/etc/quantlinks/tun-helper.users"
 ln -sf /lib/systemd/system/quantlinks-netd.service \
   "$pkgroot/etc/systemd/system/multi-user.target.wants/quantlinks-netd.service"
+ln -sf /lib/systemd/system/quantlinks-tun-helper.service \
+  "$pkgroot/etc/systemd/system/multi-user.target.wants/quantlinks-tun-helper.service"
 arch="$(case "$target" in aarch64-*) echo arm64;; *) echo amd64;; esac)"
 cat > "$pkgroot/DEBIAN/control" <<CONTROL
 Package: quantlinks
@@ -126,7 +130,15 @@ if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
   touch /etc/resolv.conf.quantlinks-backup
   chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true
 fi
+mkdir -p /etc/quantlinks
+if [ ! -f /etc/quantlinks/tun-helper.users ]; then
+  printf 'quantlinks\n' > /etc/quantlinks/tun-helper.users
+fi
+if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ] && ! grep -qx "$SUDO_USER" /etc/quantlinks/tun-helper.users; then
+  echo "$SUDO_USER" >> /etc/quantlinks/tun-helper.users
+fi
 systemctl daemon-reload >/dev/null 2>&1 || true
+systemctl enable --now quantlinks-tun-helper.service >/dev/null 2>&1 || true
 if [ -f /run/quantlinks-netd-was-active ]; then
   rm -f /run/quantlinks-netd-was-active
   systemctl start quantlinks-netd.service >/dev/null 2>&1 || true
@@ -187,6 +199,10 @@ cp -a ${pkgroot}/usr/share/. %{buildroot}/usr/share/
 cp -a ${pkgroot}/lib/systemd/system/. %{buildroot}/lib/systemd/system/
 ln -sf /lib/systemd/system/quantlinks-netd.service \
   %{buildroot}/etc/systemd/system/multi-user.target.wants/quantlinks-netd.service
+ln -sf /lib/systemd/system/quantlinks-tun-helper.service \
+  %{buildroot}/etc/systemd/system/multi-user.target.wants/quantlinks-tun-helper.service
+mkdir -p %{buildroot}/etc/quantlinks
+printf 'quantlinks\n' > %{buildroot}/etc/quantlinks/tun-helper.users
 
 %post
 if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
@@ -194,6 +210,7 @@ if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
   chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true
 fi
 systemctl daemon-reload >/dev/null 2>&1 || :
+systemctl enable --now quantlinks-tun-helper.service >/dev/null 2>&1 || :
 
 %preun
 if [ "$1" = "0" ]; then
@@ -209,6 +226,8 @@ systemctl try-restart quantlinks-netd.service >/dev/null 2>&1 || :
 /usr/share/*
 /lib/systemd/system/*
 /etc/systemd/system/multi-user.target.wants/quantlinks-netd.service
+/etc/systemd/system/multi-user.target.wants/quantlinks-tun-helper.service
+/etc/quantlinks/tun-helper.users
 
 %changelog
 * Fri Dec 18 2026 quantlinks maintainers <maintainers@quantlinks.invalid> - ${version}-1

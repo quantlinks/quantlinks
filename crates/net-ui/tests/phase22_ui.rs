@@ -1684,6 +1684,15 @@ fn http_parser_and_serializer_roundtrip_and_reject_malformed_requests() {
         "{utf8_error}"
     );
 
+    struct Idle;
+    impl std::io::Read for Idle {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+        }
+    }
+    let idle = read_http_request(&mut Idle).unwrap_err();
+    assert!(matches!(idle, net_ui::HttpError::Closed), "{idle}");
+
     let mut out = Vec::new();
     let response = HttpResponse::json(200, &json!({"ok": true}));
     write_http_response(&mut out, &response).unwrap();

@@ -603,6 +603,16 @@ for arg in args:
             "launchd must not invoke an uninstalled Application Support netd binary")
 require("KeepAlive" in plist, "launchd KeepAlive must be configured")
 
+helper_plist_path = pathlib.Path("packaging/launchd/org.quantlinks.tun-helper.plist")
+require(helper_plist_path.exists(), f"missing {helper_plist_path}")
+with helper_plist_path.open("rb") as handle:
+    helper_plist = plistlib.load(handle)
+require(helper_plist.get("Label") == "org.quantlinks.tun-helper", "tun-helper launchd Label mismatch")
+require(helper_plist.get("BundleProgram") == "Contents/MacOS/quantlinks-tun-helper",
+        "tun-helper launchd BundleProgram must invoke bundled helper")
+require(helper_plist.get("RunAtLoad") is True, "tun-helper launchd RunAtLoad must be true")
+require("KeepAlive" in helper_plist, "tun-helper launchd KeepAlive must be configured")
+
 installer = pathlib.Path("packaging/windows/Install-NetdService.ps1")
 require(installer.exists(), f"missing {installer}")
 ps = installer.read_text(encoding="utf-8")

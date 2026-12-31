@@ -737,6 +737,7 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
         exit_node: "",
         epoch: 1,
         service_running: args.service_running === true,
+        auto_connect: args.auto_connect !== false,
         connected: false,
         transfer: null,
         created_ms: Date.now(),
@@ -773,6 +774,12 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
       const network = findNetwork(String(args.network ?? ""));
       if (network) network.invites = network.invites.filter((i) => i.id !== String(args.invite ?? ""));
       return { cancelled: true };
+    }
+    case "vpn.set_auto_connect": {
+      const network = findNetwork(String(args.network ?? ""));
+      if (!network) throw new Error("VPN network not found");
+      network.auto_connect = args.enabled === true;
+      return structuredClone(network);
     }
     case "vpn.set_service": {
       const network = findNetwork(String(args.network ?? ""));

@@ -186,7 +186,7 @@
 <li>Rust toolchain pinned by <code>rust-toolchain.toml</code> (<code>rustup show</code> installs it).</li>
 <li>Node.js 24 + pnpm for the shared frontend/Tauri desktop bundle.</li>
 <li>Python 3 and bash for the packaging scripts and local helper scripts (macOS/Linux; Windows contributors can use WSL or Git Bash for the scripts).</li>
-<li>Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>pnpm</code>. These dependencies are also required by <code>verify-reproducible.sh</code> when it builds the embedded desktop shell.</li>
+<li>Linux build deps: <code>libasound2-dev</code>, <code>libv4l-dev</code>, and <code>pkg-config</code> for the bundled media process. Linux Tauri deps: <code>libwebkit2gtk-4.1-dev</code>, <code>libgtk-3-dev</code>, <code>libayatana-appindicator3-dev</code>, <code>librsvg2-dev</code>, <code>patchelf</code>; optional <code>rpm</code>, <code>dpkg-dev</code>, <code>pnpm</code>. These dependencies are also required by <code>verify-reproducible.sh</code> when it builds the embedded desktop shell.</li>
 <li>Windows: MSVC build tools, NASM (<code>aws-lc-sys</code>), NSIS for the installer, and a provisioned <code>wintun.dll</code> for release packaging.</li>
 </ul>
 <p>Install the pinned development tools in one command:</p>

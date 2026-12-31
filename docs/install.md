@@ -144,7 +144,8 @@ Prerequisites:
 - Node.js 24 + pnpm for the shared frontend/Tauri desktop bundle.
 - Python 3 and bash for the packaging scripts and local helper scripts
   (macOS/Linux; Windows contributors can use WSL or Git Bash for the scripts).
-- Linux Tauri deps: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
+- Linux build deps: `libasound2-dev`, `libv4l-dev`, and `pkg-config` for the
+  bundled media process. Linux Tauri deps: `libwebkit2gtk-4.1-dev`, `libgtk-3-dev`,
   `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`; optional
   `rpm`, `dpkg-dev`, `pnpm`. These dependencies are also required by
   `verify-reproducible.sh` when it builds the embedded desktop shell.

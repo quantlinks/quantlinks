@@ -52,6 +52,7 @@ import {
 import {
   computeIdentitySafetyNumber,
   contactLabel,
+  type Contact,
   contactsFromRecords,
   parseContactLink,
   profilesFromRecords,
@@ -2124,36 +2125,65 @@ export interface PeerDirectoryEntry {
 
 export function collectPeerDirectory(ctx: ViewContext): PeerDirectoryEntry[] {
   const { state } = ctx;
-  const peers = new Set<string>();
-  for (const contact of state.contacts) peers.add(contact.peer);
+  const contacts = state.contacts;
+  const findContact = (raw: string): Contact | undefined => {
+    const lower = raw.trim().toLowerCase();
+    if (lower.length === 0) return undefined;
+    return (
+      contacts.find((entry) => entry.endpoint.toLowerCase() === lower) ??
+      contacts.find((entry) => entry.peer.toLowerCase() === lower) ??
+      contacts.find((entry) => entry.claimedName.toLowerCase() === lower) ??
+      contacts.find((entry) => entry.petname.toLowerCase() === lower)
+    );
+  };
+  const canonical = (raw: string): string => {
+    const trimmed = raw.trim();
+    const contact = findContact(trimmed);
+    return contact ? contact.endpoint || contact.peer : trimmed;
+  };
+  const connected = new Set(
+    latestPaths(state)
+      .map((path) => canonical(path.peerId).toLowerCase())
+      .filter((peer) => peer.length > 0),
+  );
+  const peers = new Map<string, PeerDirectoryEntry>();
+  const addPeer = (raw: string): void => {
+    const key = canonical(raw);
+    if (key.length === 0) return;
+    const contact = findContact(key) ?? findContact(raw);
+    const existing = peers.get(key);
+    if (existing) {
+      if (contact) {
+        existing.saved = true;
+        existing.label = contactLabel(contacts, contact.peer);
+        existing.blocked = contact.blocked;
+      }
+      return;
+    }
+    peers.set(key, {
+      peer: key,
+      label: contact ? contactLabel(contacts, contact.peer) : shortPeerIdentifier(key),
+      saved: contact !== undefined,
+      blocked: contact?.blocked ?? false,
+      connected: connected.has(key.toLowerCase()),
+    });
+  };
+  for (const contact of contacts) addPeer(contact.peer);
   for (const message of state.messages?.messages ?? []) {
     const peer = message.direction === "outbound" ? message.destination : message.source;
-    if (peer) peers.add(peer);
+    if (peer) addPeer(peer);
   }
   for (const attachment of state.attachments) {
-    if (attachment.peer) peers.add(attachment.peer);
+    if (attachment.peer) addPeer(attachment.peer);
   }
   for (const path of latestPaths(state)) {
-    if (path.peerId) peers.add(path.peerId);
+    if (path.peerId) addPeer(path.peerId);
   }
-  const connected = new Set(latestPaths(state).map((path) => path.peerId));
-  return Array.from(peers)
-    .filter((peer) => peer.trim().length > 0)
-    .map((peer) => {
-      const contact = state.contacts.find((entry) => entry.peer === peer);
-      return {
-        peer,
-        label: contact ? contactLabel(state.contacts, peer) : shortPeerIdentifier(peer),
-        saved: contact !== undefined,
-        blocked: contact?.blocked ?? false,
-        connected: connected.has(peer),
-      };
-    })
-    .sort((left, right) => {
-      if (left.blocked !== right.blocked) return left.blocked ? 1 : -1;
-      if (left.connected !== right.connected) return left.connected ? -1 : 1;
-      return left.label.localeCompare(right.label);
-    });
+  return Array.from(peers.values()).sort((left, right) => {
+    if (left.blocked !== right.blocked) return left.blocked ? 1 : -1;
+    if (left.connected !== right.connected) return left.connected ? -1 : 1;
+    return left.label.localeCompare(right.label);
+  });
 }
 
 function peerStateLabel(ctx: ViewContext, peer: PeerDirectoryEntry): string {
@@ -2267,11 +2297,14 @@ function renderPeersDirectory(ctx: ViewContext): HTMLElement {
     const status = el("span", {
       class: `status-pill ${peer.blocked ? "status-failed" : peer.connected ? "status-ok" : "status-pending"}`,
     }, [peerStateLabel(ctx, peer)]);
-    const open = el("a", {
+    const open = el("button", {
+      type: "button",
       class: "secondary-button peer-action",
-      href: `#/peer/${encodeURIComponent(peer.peer)}`,
       ariaLabel: `${i18n.t("peers-open")} ${peer.label}`,
     }, [i18n.t("peers-open")]);
+    open.addEventListener("click", () => {
+      window.location.hash = `#/peer/${encodeURIComponent(peer.peer)}`;
+    });
     const message = el("button", {
       type: "button",
       class: "peer-action",
@@ -3812,10 +3845,10 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     );
   }
   section.append(pageSection({
-    id: "network-status-config",
-    title: i18n.t("network-config-card"),
-    description: i18n.t("section-status-desc"),
-    children: [configCard],
+    id: "network-vpn-groups",
+    title: i18n.t("workflow-vpn-title"),
+    description: i18n.t("workflow-vpn-intro"),
+    children: [renderVpnNetworksCard(ctx)],
   }));
   section.append(pageSection({
     id: "network-plan-apply",
@@ -3851,10 +3884,10 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
     children: [dnsCard],
   }));
   section.append(pageSection({
-    id: "network-vpn-groups",
-    title: i18n.t("workflow-vpn-title"),
-    description: i18n.t("workflow-vpn-intro"),
-    children: [renderVpnNetworksCard(ctx)],
+    id: "network-status-config",
+    title: i18n.t("network-config-card"),
+    description: i18n.t("section-status-desc"),
+    children: [configCard],
   }));
   section.append(pageSection({
     id: "network-advanced-danger",

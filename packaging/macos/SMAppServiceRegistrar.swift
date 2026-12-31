@@ -11,19 +11,21 @@ struct QuantlinksDaemonRegistrar {
     static func main() {
         let args = CommandLine.arguments
         let action = args.count > 1 ? args[1] : "register"
-        let plist = "org.quantlinks.netd.plist"
-        let service = SMAppService.daemon(plistName: plist)
-        do {
-            if action == "unregister" {
-                try service.unregister()
-                print("unregistered \(plist)")
-            } else {
-                try service.register()
-                print("registered \(plist) status=\(service.status.rawValue)")
+        let plists = ["org.quantlinks.netd.plist", "org.quantlinks.tun-helper.plist"]
+        for plist in plists {
+            let service = SMAppService.daemon(plistName: plist)
+            do {
+                if action == "unregister" {
+                    try service.unregister()
+                    print("unregistered \(plist)")
+                } else {
+                    try service.register()
+                    print("registered \(plist) status=\(service.status.rawValue)")
+                }
+            } catch {
+                fputs("SMAppService \(action) failed for \(plist): \(error)\n", stderr)
+                exit(1)
             }
-        } catch {
-            fputs("SMAppService \(action) failed: \(error)\n", stderr)
-            exit(1)
         }
     }
 }
