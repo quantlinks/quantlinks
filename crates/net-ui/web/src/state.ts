@@ -318,19 +318,24 @@ function mergeAttachmentRecords(
   const previous = new Map(existing.map((entry) => [entry.id, entry]));
   return records.map((record) => {
     const old = previous.get(record.id);
+    const persistedState = attachmentState(record.state);
+    const keepLocalState =
+      old !== undefined &&
+      persistedState === "queued" &&
+      ["reading", "ready", "sending", "error"].includes(old.state);
     return {
       id: record.id,
       name: record.name,
       size: record.size,
       mime: record.mime,
       progress: old?.progress ?? (record.state === "queued" ? 100 : 0),
-      state: attachmentState(record.state),
+      state: keepLocalState ? old.state : persistedState,
       shareLink: record.share_link,
       resourceId: old?.resourceId ?? "",
       contentHex: old?.contentHex ?? "",
       previewUrl: old?.previewUrl ?? "",
       textPreview: old?.textPreview ?? "",
-      error: "",
+      error: keepLocalState ? old.error : "",
       peer: record.conversation,
       conversation: record.conversation,
       direction: record.direction === "received" ? "received" : "outbound",
