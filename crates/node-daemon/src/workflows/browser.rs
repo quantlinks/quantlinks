@@ -232,14 +232,23 @@ fn respond(
         421 => "Misdirected Request",
         _ => "Bad Request",
     };
+    let csp = format!(
+        concat!(
+            "sandbox allow-scripts; default-src 'none'; ",
+            "img-src {origin} data: blob:; ",
+            "style-src {origin} 'unsafe-inline'; ",
+            "font-src {origin} data:; media-src {origin}; ",
+            "script-src {origin} 'unsafe-inline'; ",
+            "connect-src 'none'; object-src 'none'; worker-src 'none'; ",
+            "form-action 'none'; base-uri 'none'"
+        ),
+        origin = origin
+    );
     let head = format!(
         "HTTP/1.1 {status} {reason}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\n\
-         Content-Security-Policy: sandbox allow-scripts; default-src 'none'; \
-         img-src {origin} data: blob:; style-src {origin} 'unsafe-inline'; \
-         font-src {origin} data:; media-src {origin}; script-src {origin} 'unsafe-inline'; \
-         connect-src 'none'; object-src 'none'; worker-src 'none'; form-action 'none'; \
-         base-uri 'none'\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n\
-         X-DNS-Prefetch-Control: off\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+         Content-Security-Policy: {csp}\r\nX-Content-Type-Options: nosniff\r\n\
+         Referrer-Policy: no-referrer\r\nX-DNS-Prefetch-Control: off\r\n\
+         Cache-Control: no-store\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream
