@@ -35,7 +35,7 @@ const DEFAULT_INVITE_MS: u64 = 24 * 3600 * 1000;
 const MIN_INVITE_MS: u64 = 1000;
 const MAX_INVITE_MS: u64 = 30 * 24 * 3600 * 1000;
 const SCAN_MS: u64 = 2000;
-const RESYNC_MS: u64 = 15_000;
+const RESYNC_MS: u64 = 5_000;
 const MANAGED: &str = "managed";
 
 pub(crate) fn open(ctx: &Ctx) -> WfResult<Vec<Arc<dyn Feature>>> {

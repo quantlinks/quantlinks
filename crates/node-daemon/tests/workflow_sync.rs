@@ -75,6 +75,7 @@ fn join(owner: &Node, guest: &Node, folder: &Value) {
     joined(guest, folder);
 }
 
+#[track_caller]
 fn conflict(node: &Node) -> Value {
     wait("conflict", || {
         node.call("sync.conflict.list", json!({}))["conflicts"]

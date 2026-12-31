@@ -22,7 +22,7 @@ const MAX_OFFERS: usize = 32;
 const MAX_OFFERS_PER_PEER: usize = 4;
 const BATCH_DOCS: usize = 16;
 const BATCH_BYTES: u64 = 1024 * 1024;
-const ACK_MS: u64 = 20_000;
+const ACK_MS: u64 = 5_000;
 const GAP_MS: u64 = 1000;
 
 #[derive(Deserialize)]
