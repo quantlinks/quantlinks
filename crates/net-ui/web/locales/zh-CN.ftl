@@ -1679,3 +1679,5 @@ overview-summary-desc = 此节点当前的活动。
 
 activity-empty = 暂无对等节点活动。
 workflow-vpn-auto-connect = 自动连接
+workflow-media-clear-history = 清除媒体历史
+workflow-media-history-cleared = 媒体历史已清除

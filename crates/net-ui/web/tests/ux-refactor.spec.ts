@@ -10,9 +10,9 @@ test.describe("task-oriented desktop layout", () => {
     await page.locator("#telemetry-public-fields").fill("protocol_version,platform_family");
     await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
     await page.locator("#telemetry-step-up-enroll").click();
-    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/passphrase enrolled/i);
     await page.locator("#telemetry-consent-grant").click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent granted/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
 
     await page.reload();
@@ -25,7 +25,7 @@ test.describe("task-oriented desktop layout", () => {
     );
 
     await page.locator("#telemetry-consent-revoke").click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent revoked/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent revoked/i);
     await page.reload();
     await openSection(page, "diagnostics-privacy");
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*No/i);
@@ -40,7 +40,7 @@ test.describe("task-oriented desktop layout", () => {
     await expect(page.locator("#settings-staged-changes")).toContainText(/network\.max_peers/);
     await expect(page.locator("#settings-apply-button")).toBeEnabled();
     await page.locator("#settings-apply-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#settings-staged-summary")).toContainText(/No staged settings changes/i);
     await expect(page.getByRole("button", { name: /Plan staged changes/i })).toHaveCount(0);
     await expect(page.getByRole("checkbox", { name: /I reviewed|I confirm/i })).toHaveCount(0);
@@ -82,7 +82,7 @@ test.describe("task-oriented desktop layout", () => {
     const allow = page.locator("#relay-allow-paths");
     await expect(allow).not.toBeChecked();
     await allow.check();
-    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#relay-allow-paths")).toBeChecked();
   });
 
@@ -200,13 +200,13 @@ test.describe("task-oriented desktop layout", () => {
     await page.locator("#transfer-destination").fill("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
     await page.locator("#transfer-payload").fill("hello transfer");
     await page.locator("#transfer-start-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Transfer .* started/);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Transfer .* started/);
     await expect(page.locator("#transfer-start-result")).toContainText(/Transfer .* started/);
 
     const transferStop = page.locator("#workload-transfer-001-stop");
     await expect(transferStop).toBeEnabled();
     await transferStop.click();
-    await expect(page.locator("#notice-region")).toContainText(/Workload .*transfer-001.*: .*Stop.* requested/);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Workload .*transfer-001.*: .*Stop.* requested/);
 
     await navigate(page, "sites");
     await openSection(page, "workloads-sites");
@@ -223,7 +223,7 @@ test.describe("task-oriented desktop layout", () => {
     await page.locator("#media-ptt-enabled").check();
     await page.locator("#media-video-enabled").check();
     await page.locator("#media-stage-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Media settings applied/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Media settings applied/i);
     await expect(page).toHaveURL(/#\/media$/);
   });
 
@@ -237,7 +237,7 @@ test.describe("task-oriented desktop layout", () => {
     await openSection(page, "diagnostics-advanced");
     await expect(page.locator("#message-transport-panel")).toContainText(/Manual transport exchange/i);
     await page.locator("#messages-transmit-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Drained .* frame/);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Drained .* frame/);
     await page.locator("#messages-transport-frames").fill(
       JSON.stringify([
         {
@@ -250,7 +250,7 @@ test.describe("task-oriented desktop layout", () => {
       ]),
     );
     await page.locator("#messages-ingest-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Accepted .*1.*, received .*1/);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Accepted .*1.*, received .*1/);
     await expect(page.locator("#chat-transport-result")).toBeVisible();
   });
 });

@@ -166,6 +166,53 @@ cmd_build() {
   fi
 }
 
+
+start_tun_helper() {
+  local profile="$1" target="$2"
+  local helper="$target/$profile/quantlinks-tun-helper$exe_suffix"
+  local socket="$root/.dev/tun-helper.sock"
+  local pidfile="$root/.dev/tun-helper.pid"
+  local log="$root/.dev/tun-helper.log"
+  mkdir -p "$root/.dev"
+  if [[ -S "$socket" && -f "$pidfile" ]]; then
+    local pid
+    pid="$(cat "$pidfile" 2>/dev/null || true)"
+    if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" >/dev/null 2>&1; then
+      export QUANTLINKS_TUN_HELPER="$socket"
+      return 0
+    fi
+  fi
+  if [[ ! -x "$helper" ]]; then
+    printf 'warning: %s is missing; VPN connect needs a running quantlinks-tun-helper at %s\n' "$helper" "$socket" >&2
+    return 0
+  fi
+  local -a runner=()
+  if [[ "$(id -u)" != "0" ]]; then
+    if ! command -v sudo >/dev/null 2>&1; then
+      printf 'warning: root or sudo is required to start quantlinks-tun-helper for VPN connect\n' >&2
+      return 0
+    fi
+    runner=(sudo)
+  fi
+  echo "dev: starting privileged TUN helper ($helper); sudo may prompt"
+  rm -f "$socket"
+  "${runner[@]}" "$helper" --endpoint "$socket" --allow "$(id -un)" >"$log" 2>&1 &
+  local helper_pid=$!
+  printf '%s\n' "$helper_pid" > "$pidfile"
+  for _attempt in $(seq 1 100); do
+    if [[ -S "$socket" ]]; then
+      export QUANTLINKS_TUN_HELPER="$socket"
+      return 0
+    fi
+    if ! kill -0 "$helper_pid" >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.1
+  done
+  printf 'warning: quantlinks-tun-helper did not start; see %s\n' "$log" >&2
+  return 0
+}
+
 cmd_run() {
   local release=0 no_build=0 web=1 open_browser=1 web_port=9443 role=desktop state_dir=""
   local -a passthrough=()
@@ -220,6 +267,7 @@ cmd_run() {
     exit 1
   fi
   mkdir -p "$state_dir"
+  start_tun_helper "$profile" "$target"
   local -a args=(--role "$role")
   if [[ "$release" == "0" ]]; then
     args+=(--dev-gates)
@@ -495,6 +543,20 @@ cmd_stop() {
   if [[ -n "$state_dir" ]]; then
     rm -f "$state_dir/netd.lock" "$state_dir"/netd-*.sock "$state_dir/netd-session.json"
   fi
+  local helper_pidfile="$root/.dev/tun-helper.pid"
+  if [[ -f "$helper_pidfile" ]]; then
+    local helper_pid
+    helper_pid="$(cat "$helper_pidfile" 2>/dev/null || true)"
+    if [[ "$helper_pid" =~ ^[0-9]+$ ]]; then
+      if [[ "$(id -u)" == "0" ]]; then
+        kill "$helper_pid" >/dev/null 2>&1 || true
+      elif command -v sudo >/dev/null 2>&1; then
+        sudo kill "$helper_pid" >/dev/null 2>&1 || true
+      fi
+    fi
+    rm -f "$helper_pidfile"
+  fi
+  rm -f "$root/.dev/tun-helper.sock"
   echo "dev: stopped netd"
 }
 

@@ -15,7 +15,7 @@ test.describe("incoming workflows", () => {
     await expect(row).toContainText("Accepted");
     await page.locator("#transfer-cancel-res-001").click();
     await expect(row).toHaveCount(0);
-    await expect(page.locator("#notice-region")).toContainText("Transfer cancelled");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Transfer cancelled");
   });
 
 
@@ -104,7 +104,15 @@ test.describe("incoming workflows", () => {
     await session.locator("#media-session-accept-media-incoming").click();
     await expect(session).toContainText("active");
     await session.locator("#media-session-stop-media-incoming").click();
-    await expect(session).toContainText("ended");
+    await expect(session).toHaveCount(0);
+    await page.evaluate(() => {
+      window.location.hash = "#/activity";
+    });
+    await openSection(page, "activity-media");
+    const ended = page.locator('[data-media-session-id="media-incoming"]');
+    await expect(ended).toContainText("ended");
+    await page.locator("#media-history-clear").click();
+    await expect(ended).toHaveCount(0);
   });
 
   test("media requests keep the selected mode after sending", async ({ page }) => {
@@ -112,7 +120,7 @@ test.describe("incoming workflows", () => {
     await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-member&name=Member");
     await page.locator("#contact-add-petname").fill("Member");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText("Contact added");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Contact added");
     await page.evaluate(() => {
       window.location.hash = "#/media";
     });
@@ -192,9 +200,9 @@ test.describe("incoming workflows", () => {
     await openApp(page, { route: "messages" });
     await expect(page.locator("#message-add-contact-msg-001")).toBeVisible();
     await page.locator("#message-add-contact-msg-001").click();
-    await expect(page.locator("#notice-region")).toContainText("Contact added");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Contact added");
     await page.locator("#message-block-msg-001").click();
-    await expect(page.locator("#notice-region")).toContainText("Sender blocked locally");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Sender blocked locally");
     await expect(page.locator('.chat-message[data-message-id="msg-001"]')).toHaveCount(0);
   });
 
@@ -208,7 +216,7 @@ test.describe("incoming workflows", () => {
     await expect(page).toHaveURL(/#\/peers-requests$/);
     await openAllPageSections(page);
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText("Contact added");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Contact added");
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#section-messages-contact-peer-files")).toHaveCount(1);
     await openAllPageSections(page);
@@ -220,7 +228,7 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#section-messages-contact-peer-files .chat-attachment")).toContainText("plan.txt");
     await page.locator("#messages-body-peer-files").fill("with the file");
     await page.locator("#messages-send-peer-files").click();
-    await expect(page.locator("#notice-region")).toContainText("Message queued");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Message queued");
     await navigate(page, "files");
     await expect(page.locator(".shared-file-row")).toContainText("plan.txt");
     await page.locator(".shared-file-row input[type=checkbox]").first().check();
@@ -244,7 +252,7 @@ test.describe("incoming workflows", () => {
     await expect(page).toHaveURL(/#\/peers-requests$/);
     await openAllPageSections(page);
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText("Contact added");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Contact added");
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#section-messages-contact-peer-delete")).toHaveCount(1);
     await openAllPageSections(page);
@@ -256,14 +264,14 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#section-messages-contact-peer-delete .chat-attachment")).toContainText("drop.txt");
     await page.locator("#messages-body-peer-delete").fill("delete with file");
     await page.locator("#messages-send-peer-delete").click();
-    await expect(page.locator("#notice-region")).toContainText("Message queued");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Message queued");
     const prompts: string[] = [];
     page.on("dialog", async (dialog) => {
       prompts.push(dialog.message());
       await dialog.accept();
     });
     await page.locator(".chat-outbound [id^=message-delete-]").last().click();
-    await expect(page.locator("#notice-region")).toContainText("Message deleted");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Message deleted");
     expect(prompts.length).toBe(2);
     expect(prompts[1]).toContain("Also remove its");
     expect(prompts[1]).toContain("attached file(s) from Shared Files");

@@ -205,12 +205,12 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#contact-add-input").fill("moon");
     await page.locator("#contact-add-petname").fill("Moon");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact (added|updated)/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact (added|updated)/i);
     await clickNav(page, "messages");
     await page.locator("#messages-body-moon").fill("live ui message from desktop");
     await page.locator("#messages-send-moon").click();
     await expect
-      .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
+      .poll(async () => stripIsolation(await page.locator("#notice-region:not(.empty), [data-action-notice]").innerText()))
       .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#main-content")).toContainText("live ui message from desktop");
     await expect(page.locator("#main-content")).toContainText(/moon/i);
@@ -241,11 +241,11 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     const errors = await openLive(page, "en", "diagnostics");
     expect(errors).toEqual([]);
     await page.locator("#leak-test-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Leak test passed/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Leak test passed/i);
     await expect(page.locator(".leak-detail")).toContainText(/kill_switch_firewall/);
 
     await page.locator("#doctor-inspect").click();
-    await expect(page.locator("#notice-region")).toContainText(/Doctor result updated/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Doctor result updated/i);
     await expect(page.locator("#main-content")).toContainText(/Healthy/);
 
     await page.locator("#support-bundle-prepare").click();
@@ -266,15 +266,15 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#telemetry-expires-at").fill("2000000000000");
     await page.locator("#telemetry-step-up-passphrase").fill("live passphrase 123");
     await page.locator("#telemetry-step-up-enroll").click();
-    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/passphrase enrolled/i);
     const grantButton = page.locator("#telemetry-consent-grant");
     await expect(grantButton).toBeEnabled();
     await grantButton.click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent granted/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
     await expect(page.locator("#main-content")).toContainText(/protocol_version,\s*platform_family/i);
     await page.locator("#telemetry-consent-revoke").click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent revoked/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent revoked/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*No/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
   });
@@ -288,17 +288,17 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#support-invite-code").fill("123456");
     await page.locator("#support-invite-ttl").fill("24");
     await page.locator("#support-invite-create").click();
-    await expect(page.locator("#notice-region")).toContainText(/Invite created/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Invite created/i);
 
     await page.locator("#support-reader-id").fill(reader);
     await page.locator("#support-reader-scopes").fill("list,read");
     await page.locator("#support-reader-ttl").fill("24");
     await page.locator("#support-reader-authorize").click();
-    await expect(page.locator("#notice-region")).toContainText(/Reader authorized/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Reader authorized/i);
     await page.locator("#support-bundle-list").click();
-    await expect(page.locator("#notice-region")).toContainText(/List bundles/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/List bundles/i);
     await page.locator("#support-reader-revoke").click();
-    await expect(page.locator("#notice-region")).toContainText(/Reader revoked/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Reader revoked/i);
     await expect(page.locator("#main-content")).toContainText(/Authorized readers\s*0/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
   });
@@ -310,7 +310,7 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#contact-add-input").fill(PEER_ENDPOINT);
     await page.locator("#contact-add-petname").fill("Live Peer");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact (added|updated)/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact (added|updated)/i);
     await expect(page.locator("#contact-list")).toContainText("Live Peer");
     await clickNav(page, "messages");
     await page.locator(`#messages-body-${PEER_ENDPOINT}`).fill("live two-node browser message");
@@ -348,20 +348,20 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await page.locator("#network-draft-toml").fill("[network]\nmax_peers = 40\n");
     await expect(page.getByRole("checkbox", { name: /I reviewed|I confirm/i })).toHaveCount(0);
     await page.locator("#network-apply-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
 
     await clickNav(page, "settings");
     await expect(page.locator("#main-content .surface")).toBeVisible();
     await page.locator("#setting-network-max_peers").fill("48");
     await page.locator("#settings-apply-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
 
     await clickNav(page, "network");
     await expect(page.locator("#main-content .surface")).toBeVisible();
     await page.locator("#network-emergency-stop").click();
-    await expect(page.locator("#notice-region")).toContainText(/Emergency stop completed/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Emergency stop completed/i);
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);
   });
 

@@ -967,13 +967,6 @@ impl Feature for Media {
                     &format!("media:request:{id}"),
                     ttl,
                 )?;
-                let _ignored = self.ensure_process(ctx);
-                if let Some(session) = saved.sessions.get_mut(&id)
-                    && let Ok(runtime) = self.runtime.lock()
-                    && !runtime.process_alive
-                {
-                    session.process_error = runtime.process_error.clone();
-                }
                 ctx.changed();
                 view
             }
@@ -1055,6 +1048,18 @@ impl Feature for Media {
                     drop(self.end(ctx, &mut saved, id, "cancelled", false));
                     view
                 }
+            }
+            "clear" | "dismiss" => {
+                let before = saved.sessions.len();
+                saved
+                    .sessions
+                    .retain(|_, session| matches!(session.state.as_str(), "pending" | "active"));
+                let active_ids: Vec<String> = saved.sessions.keys().cloned().collect();
+                saved.order.retain(|id| active_ids.contains(id));
+                let removed = before.saturating_sub(saved.sessions.len());
+                self.persist(ctx, &saved)?;
+                ctx.changed();
+                json!({ "removed": removed })
             }
             "stop" | "end" => {
                 let id = arg(&args, "session")?;
@@ -1639,7 +1644,7 @@ impl Feature for Media {
     fn allowed_when_stopped(&self, op: &str) -> bool {
         matches!(
             op,
-            "stop" | "end" | "decline" | "list" | "get" | "status" | "limits"
+            "stop" | "end" | "decline" | "clear" | "list" | "get" | "status" | "limits"
         )
     }
 

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { NetApiClient, WorkloadStatus } from "./api";
-import { actionAnchorId, clearActionError, setActionError } from "./actionFeedback";
+import { actionAnchorId, beginAction, endAction, setActionError } from "./actionFeedback";
 import { accessPanels } from "./access";
 import { applyDesiredConfig } from "./configActions";
 import { runConnectionCheck } from "./health";
@@ -255,11 +255,15 @@ async function runAction(
   action: () => Promise<void> | void,
 ): Promise<void> {
   const anchor = actionAnchorId();
-  clearActionError(anchor);
+  ctx.state.notice = "";
+  ctx.state.error = "";
+  beginAction(anchor);
   try {
     await action();
+    endAction();
     ctx.rerender();
   } catch (error) {
+    endAction();
     const message = error instanceof Error ? error.message : String(error);
     const text = message.startsWith("validation-")
       ? ctx.i18n.t(message)
@@ -2376,7 +2380,7 @@ function renderPeerActivity(
       title: i18n.t("media-title"),
       description: i18n.t("section-workloads-desc"),
       openByDefault: true,
-      children: mediaActivityChildren(ctx, peer),
+      children: mediaActivityChildren(ctx, peer, filter === "all"),
     }));
   }
   if (filter === "all" || filter === "files") {
@@ -3231,13 +3235,17 @@ function transferActivityChildren(ctx: ViewContext, peer = ""): Array<Node | str
   ];
 }
 
-function mediaActivityChildren(ctx: ViewContext, peer = ""): Array<Node | string | null | undefined> {
+function mediaActivityChildren(
+  ctx: ViewContext,
+  peer = "",
+  includeEnded = false,
+): Array<Node | string | null | undefined> {
   const { i18n, state } = ctx;
   const children: Array<Node | string | null | undefined> = [
     card(i18n.t("media-title"), [
       workloadRows(ctx, workloadsOfKind(state.workloads, "media")),
     ]),
-    renderMediaSessionsCard(ctx, peer),
+    renderMediaSessionsCard(ctx, peer, includeEnded),
     renderMediaControlCard(ctx),
   ];
   const mediaEvents = state.events.filter((event) => event.media);

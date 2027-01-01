@@ -58,7 +58,7 @@ function transferLabel(state: string, i18n: ViewContext["i18n"]): string {
   return i18n.t("workflow-transfer-failed");
 }
 
-import { actionAnchorId, clearActionError, setActionError } from "./actionFeedback";
+import { actionAnchorId, beginAction, endAction, setActionError, setActionNotice } from "./actionFeedback";
 async function runWorkflow(
   ctx: ViewContext,
   work: () => Promise<void>,
@@ -66,12 +66,21 @@ async function runWorkflow(
   errorPrefix = "",
 ): Promise<void> {
   const anchor = actionAnchorId();
-  clearActionError(anchor);
+  ctx.state.notice = "";
+  ctx.state.error = "";
+  beginAction(anchor);
   try {
     await work();
-    if (noticeKey) ctx.setNotice(ctx.i18n.t(noticeKey));
-    else ctx.setNotice("");
+    endAction();
+    if (noticeKey) {
+      const message = ctx.i18n.t(noticeKey);
+      if (anchor) setActionNotice(anchor, message);
+      else ctx.setNotice(message);
+    } else if (!anchor) {
+      ctx.setNotice("");
+    }
   } catch (error) {
+    endAction();
     const text = `${errorPrefix}${errorText(error)}`;
     if (anchor) setActionError(anchor, text);
     else ctx.setError(text);
@@ -707,7 +716,7 @@ export function renderVpnNetworksCard(ctx: ViewContext): HTMLElement {
 
 const MEDIA_MODES: MediaMode[] = ["voice-note", "video-note", "ptt", "live-video"];
 
-export function renderMediaSessionsCard(ctx: ViewContext, peerFilter = ""): HTMLElement {
+export function renderMediaSessionsCard(ctx: ViewContext, peerFilter = "", includeEnded = false): HTMLElement {
   const { i18n, state } = ctx;
   const workflow = loadWorkflowState();
   const card = el("section", { class: "card media-sessions-card", id: "media-sessions-console" }, [
@@ -808,11 +817,29 @@ export function renderMediaSessionsCard(ctx: ViewContext, peerFilter = ""): HTML
     el("div", { class: "action-row" }, [request]),
   );
 
+  const sessions = workflow.mediaSessions.filter((session) => {
+    if (peerFilter && session.peer !== peerFilter) return false;
+    return includeEnded || (session.state !== "ended" && session.state !== "declined");
+  });
+  const endedCount = sessions.filter(
+    (session) => session.state === "ended" || session.state === "declined",
+  ).length;
+  if (includeEnded && endedCount > 0) {
+    const clear = el("button", {
+      type: "button",
+      class: "secondary-button",
+      id: "media-history-clear",
+    }, [i18n.t("workflow-media-clear-history")]);
+    clear.addEventListener("click", () => {
+      void runWorkflow(ctx, () => mediaAction("clear", {}), "workflow-media-history-cleared");
+    });
+    card.append(el("div", { class: "action-row" }, [clear]));
+  }
   const list = el("div", { class: "workflow-list", id: "media-session-list" });
-  if (workflow.mediaSessions.length === 0) {
+  if (sessions.length === 0) {
     list.append(el("p", { class: "empty" }, [i18n.t("workflow-media-empty")]));
   }
-  for (const session of workflow.mediaSessions) {
+  for (const session of sessions) {
     const row = el("article", { class: "workflow-item", data: { mediaSessionId: session.id } });
     const outgoing = session.from === selfId() || session.from === LOCAL_ACTOR;
     const direction = outgoing ? i18n.t("workflow-outgoing") : i18n.t("workflow-incoming");

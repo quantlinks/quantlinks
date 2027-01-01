@@ -47,7 +47,7 @@ test.describe("capability delegation UX", () => {
       .getByRole("button", { name: /Revoke this delegation — Mira Chen/i })
       .click();
 
-    await expect(page.locator("#notice-region")).toContainText(
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(
       /Delegation revoked; future use is blocked immediately/i,
     );
     await expect(page.locator(".delegation-card")).toHaveCount(1);

@@ -7,7 +7,7 @@ import {
   persistLaunchToken,
 } from "./api";
 import { clear, el } from "./dom";
-import { applyActionFeedback, clearActionErrors } from "./actionFeedback";
+import { actionAnchorId, applyActionFeedback, clearActionErrors, currentActionAnchor, setActionNotice } from "./actionFeedback";
 import { I18n, isSupportedLocale } from "./i18n";
 import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
@@ -461,6 +461,12 @@ function render(): void {
     client,
     rerender: render,
     setNotice: (message) => {
+      const anchor = currentActionAnchor() || actionAnchorId();
+      if (anchor) {
+        setActionNotice(anchor, message);
+        state.notice = "";
+        return;
+      }
       state.notice = message;
       state.error = "";
     },

@@ -74,13 +74,13 @@ fn spawn_indicator(session: &str, label: &str) -> Option<Indicator> {
     if std::env::var_os("QUANTLINKS_MEDIA_NO_INDICATOR").is_some() {
         return None;
     }
-    let message = format!("Quantlinks media capture active: {label} ({session}). Stop capture?");
+    let message = format!("Quantlinks media capture active: {label} ({session})");
     let mut command = if cfg!(target_os = "macos") {
         let mut command = Command::new("osascript");
         command
             .arg("-e")
             .arg(format!(
-                "display dialog \"{}\" buttons {{\"Stop\"}} default button \"Stop\" giving up after 3600",
+                "display notification \"{}\" with title \"Quantlinks\"",
                 message.replace('"', "'")
             ))
             .stdout(Stdio::null())
@@ -92,25 +92,22 @@ fn spawn_indicator(session: &str, label: &str) -> Option<Indicator> {
             .arg("-NoProfile")
             .arg("-Command")
             .arg(format!(
-                "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show('{}')",
+                "Add-Type -AssemblyName System.Windows.Forms; $n=New-Object System.Windows.Forms.NotifyIcon; $n.Icon=[System.Drawing.SystemIcons]::Information; $n.Visible=$true; $n.ShowBalloonTip(5000,'Quantlinks','{}','Info'); Start-Sleep -Seconds 6; $n.Dispose()",
                 message.replace('\'', "''")
             ))
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         command
     } else if std::env::var_os("DISPLAY").is_some() {
-        let mut command = Command::new("zenity");
+        let mut command = Command::new("notify-send");
         command
-            .arg("--question")
-            .arg("--ok-label=Stop")
-            .arg("--no-cancel")
-            .arg("--text")
+            .arg("--urgency=low")
+            .arg("Quantlinks")
             .arg(&message)
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         command
     } else {
-        eprintln!("{message}");
         return None;
     };
     command.spawn().ok().map(|child| Indicator { child })

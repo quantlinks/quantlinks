@@ -925,6 +925,11 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
       return { ptt_state: "press" };
     case "media.ptt_release":
       return { ptt_state: "idle" };
+    case "media.clear": {
+      const before = wf.media.sessions.length;
+      wf.media.sessions = wf.media.sessions.filter((session) => session.state === "pending" || session.state === "active");
+      return { removed: before - wf.media.sessions.length };
+    }
     case "media.status": {
       const gate = wf.gates?.media?.open !== false;
       const flags = wf.media?.flags ?? { ptt_enabled: true, video_enabled: true };

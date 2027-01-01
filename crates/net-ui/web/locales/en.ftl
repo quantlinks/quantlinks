@@ -1595,3 +1595,5 @@ media-bitrate-invalid = Video bitrate must be between 100000 and 2000000 bps.
 site-browser-maximize = Maximize
 site-browser-restore = Restore
 workflow-vpn-auto-connect = Connect automatically
+workflow-media-clear-history = Clear media history
+workflow-media-history-cleared = Media history cleared
