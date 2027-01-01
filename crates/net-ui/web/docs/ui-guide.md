@@ -151,6 +151,13 @@ from this UI and hides matching labels locally, but is not a network-level
 block. Inbound/outbound message destination lists and history labels use
 contact names when present, including messages addressed to a saved mesh
 endpoint. Contacts persist in the daemon workspace store and reload in the app.
+The Contacts surface is a directory loaded from `peers.list`. It lists saved
+contacts and discovered peers together. Selecting a row opens a detail pane on
+windows at least 1280px wide, or a modal on narrower windows. Message opens the
+conversation on Messages. Send file uses `transfers.send`, Start a media
+session uses `media.request`, Remove calls `contacts.remove` after
+confirmation, and published sites open through the isolated preview dialog.
+Pairing and incoming requests stay on the Requests tab.
 
 Each contact card includes a **Profile** section with a **Signed services**
 list. Advertised descriptors are published by the contact as a namespaced

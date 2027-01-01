@@ -61,6 +61,7 @@ mod features;
 mod gates;
 pub(crate) mod lifecycle;
 mod media;
+mod peers;
 mod policy;
 mod settings;
 mod sites;

@@ -89,11 +89,19 @@ async function runWorkflow(
   ctx.rerender();
 }
 
-export function renderIncomingTransfersCard(ctx: ViewContext): HTMLElement {
+export function renderIncomingTransfersCard(ctx: ViewContext, peerFilter = ""): HTMLElement {
   const { i18n } = ctx;
   const workflow = loadWorkflowState();
-  const transfers = workflow.transfers.filter((entry) => entry.state !== "cancelled" && entry.state !== "declined");
-  const card = el("section", { class: "card active-transfers-card", id: "workflow-transfers-card" }, [
+  const transfers = workflow.transfers.filter(
+    (entry) =>
+      entry.state !== "cancelled" &&
+      entry.state !== "declined" &&
+      (peerFilter.length === 0 || entry.peer === peerFilter),
+  );
+  const card = el("section", {
+    class: "card active-transfers-card",
+    id: peerFilter.length > 0 ? "contact-transfers-card" : "workflow-transfers-card",
+  }, [
     el("h2", { class: "card-title" }, [i18n.t("transfer-current-title")]),
   ]);
   if (transfers.length === 0) {

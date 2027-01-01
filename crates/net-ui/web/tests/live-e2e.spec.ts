@@ -45,6 +45,7 @@ const LIVE_ROUTES = [
   "messages",
   "connect",
   "peers",
+  "contacts",
   "peer",
   "activity",
   "peers-requests",

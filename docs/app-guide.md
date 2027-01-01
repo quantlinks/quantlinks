@@ -32,9 +32,12 @@ terminal once the app is installed.
 3. **Check that you are connected.** **Overview** shows the live connection
    badge (Direct, Relay, Degraded, or Blocked), peer count, latency, and
    throughput.
-4. **Add a peer.** Open **Contacts**, share your pairing link or QR
-   code, then paste the link you receive into **Add a contact** and select
-   **Add contact**. Opening a `p2p://contact` link fills in the form for you.
+4. **Add a peer.** Open **Contacts** to see saved contacts and discovered
+   peers. Use **Requests** to share your pairing link or QR code, then paste
+   the link you receive into **Add a contact** and select **Add contact**.
+   Opening a `p2p://contact` link fills in the form for you. Select a row to
+   open that person's details, then choose **Message**, **Send file**, or
+   **Start a media session**.
 5. **Send a message and a file.** Open **Messages**, enter your contact and a
    message, then select **Send message**. Drop a file onto the drop zone; the
    file is transferred to the contact's mesh endpoint and your message includes
@@ -340,11 +343,24 @@ netctl --state-dir "$STATE" --role desktop ingest-message-frames \
   --frames-json '[{"envelope":"e0", ...}]'
 ```
 
+## Contacts: directory and details
+
+**Contacts** is a full-height directory of saved contacts and discovered peers.
+Search and the All, Online, Contacts, Discovered, and Blocked filters narrow
+the list. Selecting a row opens the same detail body as a side pane on wide
+windows and as a modal on narrower windows. The detail shows identity,
+presence, verification, the daemon safety number, discovered services, and
+published sites. **Message** opens that conversation on **Messages**.
+**Send file** and **Start a media session** each send one daemon command.
+**Remove** deletes a saved contact after confirmation and keeps the
+conversation history. Pairing, incoming requests, and capability delegations
+stay on **Requests**.
+
 ## Contacts: capability delegations
 
 ![Contacts with pairing link, QR code, contact form, and delegation inbox](assets/screenshots/peers-requests.png "Contacts")
 
-**Contacts** shows the peer summary (active peers and connection state)
+**Requests** shows the peer summary (active peers and connection state)
 and the **Pending delegation inbox**. The **People** card displays your own
 safety number beside your pairing link and shows a per-contact safety number on
 each contact card, derived from the mesh endpoint identifier when known so both

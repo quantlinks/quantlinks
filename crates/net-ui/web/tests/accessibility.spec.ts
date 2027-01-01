@@ -9,6 +9,7 @@ const ROUTES = [
   "setup",
   "connect",
   "messages",
+  "peers",
   "peers-requests",
   "transfers",
   "sites",

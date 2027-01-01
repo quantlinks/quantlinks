@@ -927,9 +927,19 @@ function peerKey(peer: string): string {
   return peer.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 96) || "conversation";
 }
 
-export function renderChat(ctx: ViewContext): HTMLElement {
+export interface RenderChatOptions {
+  /** Render only this conversation (used by the contact workspace). */
+  peer?: string;
+  /** Hide the conversation search toolbar and open the thread unconditionally. */
+  embedded?: boolean;
+}
+
+export function renderChat(ctx: ViewContext, options: RenderChatOptions = {}): HTMLElement {
   const { i18n, state, client } = ctx;
-  const rootEl = el("div", { class: "chat-stack", id: "chat-card" });
+  const rootEl = el("div", {
+    class: options.embedded ? "chat-stack chat-stack-embedded" : "chat-stack",
+    id: options.embedded ? "contact-chat-card" : "chat-card",
+  });
 
   const searchInput = el("input", {
     id: "messages-search",
@@ -948,37 +958,41 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       ctx.rerender();
     }, 150);
   });
-  const searchWrap = el("div", { class: "card messages-toolbar" }, [
-    el("div", { class: "form-row chat-search-row" }, [
-      el("label", { class: "field-label", for: "messages-search" }, [i18n.t("chat-search-label")]),
-      searchInput,
-    ]),
-  ]);
-  if (state.messageSearch.length > 0) {
-    const clearButton = el(
-      "button",
-      { type: "button", id: "messages-search-clear", class: "secondary-button", ariaLabel: i18n.t("chat-search-clear") },
-      [i18n.t("chat-search-clear")],
-    );
-    clearButton.addEventListener("click", () => {
-      state.messageSearch = "";
-      ctx.rerender();
-    });
-    searchWrap.append(clearButton);
+  if (!options.embedded) {
+    const searchWrap = el("div", { class: "card messages-toolbar" }, [
+      el("div", { class: "form-row chat-search-row" }, [
+        el("label", { class: "field-label", for: "messages-search" }, [i18n.t("chat-search-label")]),
+        searchInput,
+      ]),
+    ]);
+    if (state.messageSearch.length > 0) {
+      const clearButton = el(
+        "button",
+        { type: "button", id: "messages-search-clear", class: "secondary-button", ariaLabel: i18n.t("chat-search-clear") },
+        [i18n.t("chat-search-clear")],
+      );
+      clearButton.addEventListener("click", () => {
+        state.messageSearch = "";
+        ctx.rerender();
+      });
+      searchWrap.append(clearButton);
+    }
+    rootEl.append(searchWrap);
   }
-  rootEl.append(searchWrap);
 
   if (!state.messages) {
     rootEl.append(el("p", { class: "loading", role: "status", id: "messages-loading" }, [i18n.t("loading")]));
   }
 
-  const query = state.messageSearch.trim().toLowerCase();
-  const peers = conversationPeers(state).slice().sort((left, right) => {
-    const leftLast = messagesForConversation(state, left).at(-1)?.created_ms ?? 0;
-    const rightLast = messagesForConversation(state, right).at(-1)?.created_ms ?? 0;
-    if (leftLast !== rightLast) return rightLast - leftLast;
-    return conversationLabel(state, left).localeCompare(conversationLabel(state, right));
-  });
+  const query = options.embedded ? "" : state.messageSearch.trim().toLowerCase();
+  const peers = options.peer
+    ? [options.peer]
+    : conversationPeers(state).slice().sort((left, right) => {
+        const leftLast = messagesForConversation(state, left).at(-1)?.created_ms ?? 0;
+        const rightLast = messagesForConversation(state, right).at(-1)?.created_ms ?? 0;
+        if (leftLast !== rightLast) return rightLast - leftLast;
+        return conversationLabel(state, left).localeCompare(conversationLabel(state, right));
+      });
   if (peers.length === 0) {
     rootEl.append(el("p", { class: "empty", id: "messages-empty" }, [i18n.t("messages-empty")]));
     return rootEl;
@@ -1423,10 +1437,11 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       id: `messages-contact-${safe}`,
       title: label,
       description,
-      openByDefault: state.selectedConversation === peer,
+      openByDefault: options.embedded === true || state.selectedConversation === peer,
       children,
     });
     sectionEl.dataset["contactPeer"] = peer;
+    if (options.embedded) sectionEl.classList.add("chat-thread-embedded");
     sectionEl.addEventListener("toggle", () => {
       if (!(sectionEl instanceof HTMLDetailsElement) || !sectionEl.open) return;
       state.selectedConversation = peer;
@@ -1439,6 +1454,29 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     rootEl.append(sectionEl);
   }
   return rootEl;
+}
+
+export function conversationUnreadCount(state: AppState, peer: string): number {
+  return unreadMessages(state, peer).length;
+}
+
+export function conversationPreview(state: AppState, peer: string): string {
+  const thread = messagesForConversation(state, peer).slice().sort((a, b) => a.created_ms - b.created_ms);
+  const lastMessage = thread.at(-1);
+  if (!lastMessage) return "";
+  return lastMessage.body.replace(/\s+/g, " ").trim().slice(0, 96);
+}
+
+export function conversationLastActivityMs(state: AppState, peer: string): number {
+  return messagesForConversation(state, peer).at(-1)?.created_ms ?? 0;
+}
+
+export function conversationPresence(state: AppState, peer: string): "online" | "offline" | "unknown" {
+  return peerPresence(state, peer);
+}
+
+export function canPeersChat(state: AppState, peer: string): boolean {
+  return conversationPeers(state).includes(peer);
 }
 
 export function chatUnreadCount(state: AppState): number {

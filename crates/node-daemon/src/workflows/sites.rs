@@ -857,6 +857,16 @@ impl Sites {
             "unpublish" => self.unpublish(ctx, args)?,
             "peer.list" => self.peer_list(ctx, &args)?,
             "peer.refresh" => self.peer_refresh(ctx, &args, deadline)?,
+            "publishers.list" => {
+                let state = locked(&self.state);
+                let peers: Vec<String> = state
+                    .remote
+                    .publishers()
+                    .into_iter()
+                    .filter(|peer| !ctx.is_blocked(peer))
+                    .collect();
+                json!({ "peers": peers })
+            }
             "open" => {
                 let (revision, _slot) = self.open_local(ctx, site_id(&args)?, deadline)?;
                 self.describe_open(&revision)

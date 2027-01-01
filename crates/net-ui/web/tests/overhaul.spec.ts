@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 quantlinks contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 import { expect, test } from "@playwright/test";
-import { navigate, openApp, openSection } from "./helpers";
+import { navigate, openApp } from "./helpers";
 
 test.describe("discoverability overhaul", () => {
   test("sidebar exposes seven task destinations and Home opens its overview first", async ({ page }) => {
@@ -11,7 +11,7 @@ test.describe("discoverability overhaul", () => {
     const destinations: Array<[string, string]> = [
       ["overview", "Home"],
       ["messages", "Messages"],
-      ["peers", "Peers"],
+      ["peers", "Contacts"],
       ["network", "Network"],
       ["workloads", "Services"],
       ["diagnostics", "Diagnostics"],
@@ -28,29 +28,31 @@ test.describe("discoverability overhaul", () => {
 
   test("peers lists known peers and opens peer actions from a message link", async ({ page }) => {
     await openApp(page, { route: "peers" });
-    const rows = page.locator("#main-content tbody tr");
+    const rows = page.locator("#contact-directory-list .contact-dir-row");
     await expect(rows.first()).toBeVisible();
     const peer = await rows.first().getAttribute("data-peer");
     expect(peer).toBeTruthy();
-    await rows.first().locator("button", { hasText: "Open" }).click();
-    await expect(page.locator("#surface-heading")).toContainText(/\S/);
-    await expect(page.locator("#transfer-destination")).toHaveValue(peer ?? "");
-    await openSection(page, "peer-transfers");
-    await expect(page.locator("#transfer-start-panel")).toBeVisible();
+    await rows.first().click();
+    await expect(page.locator("#contact-detail")).toBeVisible();
+    await expect(page.locator("#peer-focus-transfer")).toBeVisible();
+    await expect(page.locator("#peer-focus-media")).toBeVisible();
     await page.locator("#peer-open-message").click();
     await expect(page).toHaveURL(/#\/messages$/);
     await expect(page.locator('.app-nav a[data-route="messages"]')).toHaveAttribute("aria-current", "page");
   });
 
-  test("peers rows expose a keyboard context menu with the same actions", async ({ page }) => {
+  test("contact detail closes with escape and returns focus to the originating row", async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 720 });
     await openApp(page, { route: "peers" });
-    await page.locator("#main-content tbody tr").first().click({ button: "right" });
-    const menu = page.locator(".context-menu");
-    await expect(menu).toBeVisible();
-    await expect(menu.getByRole("menuitem")).toHaveCount(3);
-    await expect(menu.getByRole("menuitem").first()).toBeFocused();
+    const row = page.locator("#contact-directory-list .contact-dir-row").first();
+    await expect(row).toBeVisible();
+    const rowId = await row.getAttribute("id");
+    await row.click();
+    await expect(page.locator("#contact-detail")).toBeVisible();
+    await expect(page.locator("#contact-detail")).toHaveAttribute("aria-modal", "true");
     await page.keyboard.press("Escape");
-    await expect(menu).toHaveCount(0);
+    await expect(page.locator("#contact-detail")).toHaveCount(0);
+    if (rowId) await expect(page.locator(`#${rowId}`)).toBeFocused();
   });
 
   test("command palette supports search, keyboard selection, escape, and focus return", async ({ page }) => {

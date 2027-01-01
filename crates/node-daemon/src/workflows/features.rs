@@ -11,6 +11,7 @@ pub(crate) fn open(ctx: &Ctx) -> WfResult<Vec<Arc<dyn Feature>>> {
     let mut list = Vec::new();
     list.extend(super::lifecycle::open(ctx)?);
     list.extend(super::contacts::open(ctx)?);
+    list.extend(super::peers::open(ctx)?);
     list.extend(super::transfers::open(ctx)?);
     list.extend(super::chat::open(ctx)?);
     list.extend(super::vpn::open(ctx)?);

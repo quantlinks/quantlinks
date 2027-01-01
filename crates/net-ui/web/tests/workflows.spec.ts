@@ -342,7 +342,7 @@ test.describe("incoming workflows", () => {
       "section-network-vpn-groups",
     );
     await page.locator('.app-nav a[data-route="peers"]').click();
-    const open = page.locator(".peer-row-actions .peer-action").first();
+    const open = page.locator("#contact-directory-list .contact-dir-row").first();
     await expect(open).toHaveJSProperty("tagName", "BUTTON");
   });
 
