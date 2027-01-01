@@ -1364,9 +1364,22 @@ pub fn read_http_request(stream: &mut impl Read) -> Result<HttpRequest, HttpErro
     let mut search_from = 0_usize;
     let mut needed: Option<usize> = None;
     loop {
-        let read = stream
-            .read(&mut chunk)
-            .map_err(|error| HttpError::Io(error.to_string()))?;
+        let read = match stream.read(&mut chunk) {
+            Ok(read) => read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                if raw.is_empty() {
+                    return Err(HttpError::Closed);
+                }
+                return Err(HttpError::Io(error.to_string()));
+            }
+            Err(error) => return Err(HttpError::Io(error.to_string())),
+        };
         if read == 0 {
             if raw.is_empty() {
                 return Err(HttpError::Closed);

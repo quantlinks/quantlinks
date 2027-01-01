@@ -309,17 +309,20 @@ ensure_linux_packages() {
   if have python3 && ! python3 -c 'import venv, ensurepip' >/dev/null 2>&1; then
     missing_core=1
   fi
+  if have pkg-config && ! pkg-config --exists alsa; then
+    missing_core=1
+  fi
   if have apt-get; then
     pm="apt-get"
-    core_pkgs=(build-essential cmake pkg-config perl python3 python3-venv)
+    core_pkgs=(build-essential cmake pkg-config libasound2-dev libv4l-dev perl python3 python3-venv)
     desktop_pkgs=(libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf)
   elif have dnf; then
     pm="dnf"
-    core_pkgs=(gcc gcc-c++ make cmake pkgconf-pkg-config perl python3)
+    core_pkgs=(gcc gcc-c++ make cmake pkgconf-pkg-config alsa-lib-devel libv4l-devel perl python3)
     desktop_pkgs=(webkit2gtk4.1-devel gtk3-devel libappindicator-gtk3-devel librsvg2-devel patchelf)
   elif have pacman; then
     pm="pacman"
-    core_pkgs=(base-devel cmake pkgconf perl python)
+    core_pkgs=(base-devel cmake pkgconf alsa-lib libv4l perl python)
     desktop_pkgs=(webkit2gtk-4.1 gtk3 libayatana-appindicator librsvg patchelf)
   fi
 

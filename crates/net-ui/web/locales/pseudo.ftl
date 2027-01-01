@@ -1596,3 +1596,4 @@ settings-filter-count = { $count ->
 }
 overview-summary-title = ⟦Overview⟧
 overview-summary-desc = ⟦What this node is doing right now.⟧
+workflow-vpn-auto-connect = [Connect automatically]

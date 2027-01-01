@@ -79,6 +79,8 @@ install -m 0644 packaging/macos/Info.plist "$app/Contents/Info.plist"
 install -m 0644 crates/net-ui/src-tauri/icons/icon.png "$app/Contents/Resources/icon.png"
 install -m 0644 packaging/launchd/org.quantlinks.netd.plist \
   "$app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist"
+install -m 0644 packaging/launchd/org.quantlinks.tun-helper.plist \
+  "$app/Contents/Library/LaunchDaemons/org.quantlinks.tun-helper.plist"
 install -m 0644 packaging/macos/quantlinks.entitlements "$app/Contents/Resources/quantlinks.entitlements"
 if ! xcrun --find swiftc >/dev/null 2>&1; then
   echo "error: swiftc is required to compile SMAppServiceRegistrar.swift" >&2
@@ -98,6 +100,8 @@ install -m 0755 packaging/macos/register-daemon.sh \
   "$app/Contents/Helpers/register-daemon.sh"
 install -m 0644 packaging/launchd/org.quantlinks.netd.plist \
   "$dist/share/quantlinks/launchd/org.quantlinks.netd.plist"
+install -m 0644 packaging/launchd/org.quantlinks.tun-helper.plist \
+  "$dist/share/quantlinks/launchd/org.quantlinks.tun-helper.plist"
 install -m 0644 LICENSE "$dist/share/quantlinks/licenses/LICENSE"
 install -m 0644 LICENSE-DOCS "$dist/share/quantlinks/licenses/LICENSE-DOCS"
 cp -R docs/site "$dist/share/quantlinks/docs/site"

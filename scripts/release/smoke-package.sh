@@ -59,9 +59,11 @@ if [[ -d "$dist/Quantlinks.app" ]]; then
     Quantlinks.app/Contents/MacOS/quantlinks-access \
     Quantlinks.app/Contents/MacOS/quantlinks-media \
     Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.netd.plist \
+    Quantlinks.app/Contents/Library/LaunchDaemons/org.quantlinks.tun-helper.plist \
     Quantlinks.app/Contents/Helpers/quantlinks-daemon-registrar \
     Quantlinks.app/Contents/Helpers/register-daemon.sh \
     share/quantlinks/launchd/org.quantlinks.netd.plist \
+    share/quantlinks/launchd/org.quantlinks.tun-helper.plist \
     share/quantlinks/licenses/LICENSE \
     share/quantlinks/licenses/LICENSE-DOCS \
     share/quantlinks/docs/site; do

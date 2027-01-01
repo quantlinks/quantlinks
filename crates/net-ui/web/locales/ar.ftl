@@ -1696,3 +1696,4 @@ overview-summary-desc = ما يفعله هذا العقد الآن.
 
 
 activity-empty = لم يحدث أي نشاط مع الأقران بعد.
+workflow-vpn-auto-connect = الاتصال تلقائيًا

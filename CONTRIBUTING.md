@@ -131,6 +131,10 @@ does not run the CI-only `live-e2e`, `desktop`, `system-integration`, `fuzz`,
 `crates/net-ui/web/node_modules` and Playwright browsers when UI is affected.
 `./scripts/lint.sh all` remains available for a full local run.
 
+Do not bypass the hook with `git commit --no-verify` or `-n`: doing so skips
+`cargo clippy --all-targets` and the Playwright UI suite, which are the checks
+that catch test-only clippy lints and selector/DOM regressions before CI.
+
 ## Before you push
 
 Run the full local gate suite (requires the lint tools listed above; use

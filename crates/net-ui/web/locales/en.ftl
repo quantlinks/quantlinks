@@ -1594,3 +1594,4 @@ media-fps-invalid = Video FPS must be a whole number from 1 to 5.
 media-bitrate-invalid = Video bitrate must be between 100000 and 2000000 bps.
 site-browser-maximize = Maximize
 site-browser-restore = Restore
+workflow-vpn-auto-connect = Connect automatically

@@ -1654,6 +1654,13 @@ fn shared_dispatcher_handles_every_manifest_method_and_rejects_non_objects() {
 
 #[test]
 fn http_parser_and_serializer_roundtrip_and_reject_malformed_requests() {
+    struct Idle;
+    impl std::io::Read for Idle {
+        fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::from(std::io::ErrorKind::WouldBlock))
+        }
+    }
+
     let parsed = parse_http_request(
         b"POST /api/plan_config HTTP/1.1\r\nHost: 127.0.0.1:9443\r\nOrigin: http://127.0.0.1:9443\r\nContent-Length: 2\r\n\r\n{}",
     )
@@ -1683,6 +1690,9 @@ fn http_parser_and_serializer_roundtrip_and_reject_malformed_requests() {
         matches!(utf8_error, net_ui::HttpError::Malformed(_)),
         "{utf8_error}"
     );
+
+    let idle = read_http_request(&mut Idle).unwrap_err();
+    assert!(matches!(idle, net_ui::HttpError::Closed), "{idle}");
 
     let mut out = Vec::new();
     let response = HttpResponse::json(200, &json!({"ok": true}));

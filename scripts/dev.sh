@@ -89,6 +89,12 @@ build_frontend() {
 
 build_workspace() {
   require_command cargo
+  if [[ "$(uname -s)" == "Linux" ]]; then
+    if ! command -v pkg-config >/dev/null 2>&1 || ! pkg-config --exists alsa; then
+      printf 'error: Linux media support needs ALSA development files (libasound2-dev or alsa-lib-devel) and pkg-config; run ./scripts/install-dev-tools.sh --core\n' >&2
+      exit 1
+    fi
+  fi
   local release="$1"
   local args=(build --locked --workspace)
   if [[ "$release" == "1" ]]; then

@@ -50,6 +50,7 @@ export interface VpnNetwork {
   exitNode: string;
   epoch: number;
   serviceRunning: boolean;
+  autoConnect: boolean;
   localConnected: boolean;
   ownershipTransferTo: string;
   createdAtMs: number;
@@ -338,6 +339,7 @@ function mapNetwork(raw: Record<string, unknown>): VpnNetwork {
     exitNode: asString(raw["exit_node"]),
     epoch: asNumber(raw["epoch"]),
     serviceRunning: raw["service_running"] === true,
+    autoConnect: raw["auto_connect"] !== false,
     localConnected: raw["connected"] === true || raw["local_connected"] === true,
     ownershipTransferTo: asString(transfer["successor"]),
     createdAtMs: asNumber(raw["created_ms"]),

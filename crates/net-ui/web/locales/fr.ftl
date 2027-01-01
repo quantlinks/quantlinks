@@ -1684,3 +1684,4 @@ overview-summary-desc = Ce que fait ce nœud en ce moment.
 
 
 activity-empty = Aucune activité avec des pairs pour le moment.
+workflow-vpn-auto-connect = Se connecter automatiquement

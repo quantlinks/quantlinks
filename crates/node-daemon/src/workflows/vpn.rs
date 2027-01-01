@@ -45,8 +45,15 @@ struct Net {
     forwarding: Forwarding,
     /// Whether the user asked this node to connect when allowed.
     connect: bool,
+    /// Whether this node should connect automatically while eligible.
+    #[serde(default = "default_auto_connect")]
+    auto_connect: bool,
     invites: Vec<Invite>,
     pending_policy: String,
+}
+
+const fn default_auto_connect() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +92,7 @@ pub(crate) fn open(ctx: &Ctx) -> WfResult<Vec<Arc<dyn Feature>>> {
     Ok(vec![Arc::new(Vpn {
         state: Mutex::new(State { saved, logs }),
         active: Mutex::new(BTreeMap::new()),
+        auto_attempts: Mutex::new(BTreeMap::new()),
     })])
 }
 
@@ -96,6 +104,7 @@ struct State {
 struct Vpn {
     state: Mutex<State>,
     active: Mutex<BTreeMap<String, Active>>,
+    auto_attempts: Mutex<BTreeMap<String, u64>>,
 }
 
 fn gerr(error: GroupError) -> DaemonError {
@@ -238,6 +247,7 @@ fn view_state(net: &Net, log: &GroupLog, me: Id, active: Option<&Active>, now: u
         "epoch": state.epoch,
         "epoch_id": state.epoch_id.to_string(),
         "service_running": state.service_running,
+        "auto_connect": net.auto_connect,
         "deleted": state.deleted,
         "created_ms": net.created_ms,
         "updated_ms": state.updated_ms,
@@ -432,7 +442,15 @@ fn connect_network(
         forwarding = forward_from_net(net, log);
     }
     let tunnel = Tunnel::new(log.state(), me, forwarding).map_err(gerr)?;
-    let device = open_device(&tunnel, forwarding).map_err(unavailable)?;
+    let device = open_device(&tunnel, forwarding).map_err(|error| {
+        if error.contains("No such file or directory") || error.contains("os error 2") {
+            unavailable(
+                "the VPN TUN helper is not running; install and start quantlinks-tun-helper",
+            )
+        } else {
+            unavailable(format!("cannot open the VPN tunnel device: {error}"))
+        }
+    })?;
     let address = tunnel.address().to_string();
     if let Some(net) = state.saved.networks.get_mut(id) {
         net.connect = true;
@@ -562,11 +580,16 @@ impl Vpn {
                     .and_then(Value::as_str)
                     .unwrap_or(name)
                     .to_owned();
+                let auto_connect = args
+                    .get("auto_connect")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true);
                 let net = Net {
                     id: id.clone(),
                     name: nick,
                     created_ms: now,
                     connect: false,
+                    auto_connect,
                     forwarding: Forwarding::default(),
                     invites: Vec::new(),
                     pending_policy: String::new(),
@@ -621,6 +644,22 @@ impl Vpn {
                 }
                 let (net, log) = require_net(st, &id)?;
                 view_state(net, log, me, None, now)
+            }
+            "set_auto_connect" => {
+                let id = arg(&args, "network")?;
+                let enabled = args
+                    .get("enabled")
+                    .and_then(Value::as_bool)
+                    .ok_or_else(|| invalid("enabled is required"))?;
+                if let Some(net) = st.saved.networks.get_mut(id) {
+                    net.auto_connect = enabled;
+                } else {
+                    return Err(missing("VPN network not found"));
+                }
+                st.persist(ctx)?;
+                let (net, log) = require_net(st, id)?;
+                let active = locked(&self.active);
+                view_state(net, log, me, active.get(id), now)
             }
             "invite" => {
                 gate(ctx)?;
@@ -1029,6 +1068,7 @@ impl Vpn {
                 }
                 if let Some(net) = st.saved.networks.get_mut(id) {
                     net.connect = false;
+                    net.auto_connect = false;
                 }
                 st.persist(ctx)?;
                 let (net, log) = require_net(st, id)?;
@@ -1657,20 +1697,21 @@ impl Feature for Vpn {
 
     fn tick(&self, ctx: &Ctx) {
         let now = ctx.now();
-        let mut active = locked(&self.active);
-        let keys: Vec<String> = active.keys().cloned().collect();
-        for id in keys {
-            if ctx.paused() || !ctx.gate("vpn").open {
-                if let Some(mut item) = active.remove(&id) {
-                    item.device.take();
-                }
-                continue;
+        if ctx.paused() || !ctx.gate("vpn").open {
+            let mut active = locked(&self.active);
+            for (_, mut item) in active.split_off(&String::new()) {
+                item.device.take();
             }
-            if let Some(item) = active.get_mut(&id) {
-                self.pump_device(ctx, &id, item, now);
-                self.pump_network(ctx, &id, item, now);
+            return;
+        }
+        {
+            let mut active = locked(&self.active);
+            for (id, item) in active.iter_mut() {
+                self.pump_device(ctx, id, item, now);
+                self.pump_network(ctx, id, item, now);
             }
         }
+        self.auto_connect(ctx, now);
     }
 
     fn pump(&self, ctx: &Ctx) -> bool {
@@ -1725,6 +1766,65 @@ fn broadcast_head_vpn(ctx: &Ctx, state: &State, id: &str, except: Option<Id>) {
 }
 
 impl Vpn {
+    fn auto_connect(&self, ctx: &Ctx, now: u64) {
+        let Ok((_key, me)) = me_id(ctx) else {
+            return;
+        };
+        let enabled = ctx
+            .config()
+            .map(|config| config.vpn.enabled)
+            .unwrap_or(false);
+        if !enabled {
+            return;
+        }
+        let mut state = locked(&self.state);
+        let due: Vec<String> = state
+            .saved
+            .networks
+            .iter()
+            .filter_map(|(id, net)| {
+                if !net.auto_connect {
+                    return None;
+                }
+                let log = state.logs.get(id)?;
+                let group = log.state();
+                if !group.service_running || group.deleted || group.may_connect(me).is_err() {
+                    return None;
+                }
+                let member = group.members.get(&me)?;
+                if !member.granted || !member.accepted_policy {
+                    return None;
+                }
+                if locked(&self.active).contains_key(id) {
+                    return None;
+                }
+                Some(id.clone())
+            })
+            .collect();
+        for id in due {
+            let recent = locked(&self.auto_attempts)
+                .get(&id)
+                .is_some_and(|at| now.saturating_sub(*at) < 5_000);
+            if recent {
+                continue;
+            }
+            let mut active = locked(&self.active);
+            match connect_network(ctx, &mut state, &mut active, &id, None) {
+                Ok(_) => {
+                    locked(&self.auto_attempts).remove(&id);
+                    ctx.changed();
+                }
+                Err(error) => {
+                    locked(&self.auto_attempts).insert(id.clone(), now);
+                    ctx.log(
+                        "warn",
+                        &format!("VPN auto-connect for {id} failed: {error}"),
+                    );
+                }
+            }
+        }
+    }
+
     fn handle_state_update(
         &self,
         ctx: &Ctx,

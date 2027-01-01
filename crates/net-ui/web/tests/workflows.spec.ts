@@ -307,6 +307,17 @@ test.describe("incoming workflows", () => {
     await expect(page.locator("#site-host-target")).toHaveValue("/srv/site");
   });
 
+  test("VPN controls lead the network panel and peer actions are buttons", async ({ page }) => {
+    await openApp(page, { route: "network" });
+    await expect(page.locator("#main-content .page-section").first()).toHaveAttribute(
+      "id",
+      "section-network-vpn-groups",
+    );
+    await page.locator('.app-nav a[data-route="peers"]').click();
+    const open = page.locator(".peer-row-actions .peer-action").first();
+    await expect(open).toHaveJSProperty("tagName", "BUTTON");
+  });
+
   test("site hosting produces a site address and an isolated preview", async ({ page }) => {
     await openApp(page, { route: "sites" });
     await openSection(page, "workloads-sites");

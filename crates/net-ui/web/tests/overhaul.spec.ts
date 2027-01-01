@@ -32,7 +32,7 @@ test.describe("discoverability overhaul", () => {
     await expect(rows.first()).toBeVisible();
     const peer = await rows.first().getAttribute("data-peer");
     expect(peer).toBeTruthy();
-    await rows.first().locator("a", { hasText: "Open" }).click();
+    await rows.first().locator("button", { hasText: "Open" }).click();
     await expect(page.locator("#surface-heading")).toContainText(/\S/);
     await expect(page.locator("#transfer-destination")).toHaveValue(peer ?? "");
     await openSection(page, "peer-transfers");

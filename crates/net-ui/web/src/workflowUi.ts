@@ -374,14 +374,12 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
   const { i18n } = ctx;
   const workflow = loadWorkflowState();
   const card = el("article", { class: "vpn-network-card", data: { vpnId: network.id } });
-  card.append(
-    el("h3", {}, [network.name]),
-    el("p", { class: "explainer", id: `vpn-state-${network.id}` }, [
-      `${network.serviceRunning ? i18n.t("workflow-vpn-running") : i18n.t("workflow-vpn-stopped")} · ${
-        network.localConnected ? i18n.t("workflow-vpn-connected") : i18n.t("workflow-vpn-disconnected")
-      } · ${i18n.t("workflow-vpn-epoch", { epoch: network.epoch })}`,
-    ]),
-  );
+  const stateLine = el("p", { class: "explainer", id: `vpn-state-${network.id}` }, [
+    `${network.serviceRunning ? i18n.t("workflow-vpn-running") : i18n.t("workflow-vpn-stopped")} · ${
+      network.localConnected ? i18n.t("workflow-vpn-connected") : i18n.t("workflow-vpn-disconnected")
+    } · ${i18n.t("workflow-vpn-epoch", { epoch: network.epoch })}`,
+  ]);
+  card.append(el("h3", {}, [network.name]));
   if (network.deviceError.length > 0) {
     card.append(
       el("p", { class: "explainer", id: `vpn-device-error-${network.id}`, role: "status" }, [
@@ -389,6 +387,25 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
       ]),
     );
   }
+  const autoConnect = el("input", {
+    type: "checkbox",
+    id: `vpn-auto-connect-${network.id}`,
+    ariaLabel: i18n.t("workflow-vpn-auto-connect"),
+  });
+  autoConnect.checked = network.autoConnect;
+  autoConnect.addEventListener("change", () => {
+    void runWorkflow(ctx, () =>
+      vpnAction("set_auto_connect", { network: network.id, enabled: autoConnect.checked }),
+    );
+  });
+  card.append(
+    el("div", { class: "form-row" }, [
+      autoConnect,
+      el("label", { class: "field-label", for: `vpn-auto-connect-${network.id}` }, [
+        i18n.t("workflow-vpn-auto-connect"),
+      ]),
+    ]),
+  );
   const actions = el("div", { class: "inline-actions" });
   if (isVpnAdmin(network)) {
     actions.append(
@@ -444,7 +461,7 @@ function renderVpnNetworkCard(ctx: ViewContext, network: VpnNetwork): HTMLElemen
       ),
     );
   }
-  card.append(actions);
+  card.append(actions, stateLine);
 
   const members = el("div", { class: "vpn-member-list" });
   for (const member of network.members) {
