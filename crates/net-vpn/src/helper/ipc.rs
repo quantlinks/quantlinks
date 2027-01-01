@@ -177,10 +177,27 @@ mod imp {
         })
     }
 
+    fn named_uid(name: &str) -> Option<u32> {
+        if name.is_empty() || name.contains(':') {
+            return None;
+        }
+        let text = fs::read_to_string("/etc/passwd").ok()?;
+        text.lines().find_map(|line| {
+            let mut fields = line.split(':');
+            let user = fields.next()?;
+            let _password = fields.next()?;
+            let id = fields.next()?;
+            (user == name).then(|| id.parse().ok()).flatten()
+        })
+    }
+
     fn permitted(uid: u32, allowed: &Allowed) -> bool {
         uid == 0
             || uid == me()
-            || allowed.users.iter().any(|user| user.parse() == Ok(uid))
+            || allowed
+                .users
+                .iter()
+                .any(|user| user.parse() == Ok(uid) || named_uid(user) == Some(uid))
             || (allowed.console_user
                 && cfg!(target_os = "macos")
                 && uid >= 500

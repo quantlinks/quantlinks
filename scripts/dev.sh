@@ -196,7 +196,7 @@ start_tun_helper() {
   fi
   echo "dev: starting privileged TUN helper ($helper); sudo may prompt"
   rm -f "$socket"
-  "${runner[@]}" "$helper" --endpoint "$socket" --allow "$(id -un)" >"$log" 2>&1 &
+  "${runner[@]}" "$helper" --endpoint "$socket" --allow "$(id -u)" >"$log" 2>&1 &
   local helper_pid=$!
   printf '%s\n' "$helper_pid" > "$pidfile"
   for _attempt in $(seq 1 100); do

@@ -1699,3 +1699,6 @@ activity-empty = لم يحدث أي نشاط مع الأقران بعد.
 workflow-vpn-auto-connect = الاتصال تلقائيًا
 workflow-media-clear-history = مسح سجل الوسائط
 workflow-media-history-cleared = تم مسح سجل الوسائط
+workflow-media-record-hold = اضغط مع الاستمرار للتسجيل
+workflow-media-recording = جارٍ التسجيل… أفلت للإرسال
+workflow-media-note-sent = تم إرسال مذكرة الوسائط.

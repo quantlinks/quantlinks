@@ -95,6 +95,19 @@ fn media_consent_teardown_and_process_reporting() {
     wait("declined", || {
         session(&net[0], &second).filter(|s| s["state"] == "declined")
     });
+
+    // A held note records frames into the daemon buffer and stops into a transfer.
+    let recording = net[0].call(
+        "media.note.record.start",
+        json!({ "peer": guest, "mode": "voice-note" }),
+    );
+    let recording_id = recording["id"].as_str().unwrap().to_owned();
+    net[0].call(
+        "media.internal_frame",
+        json!({ "session": recording_id, "timestamp_ms": 1, "payload_hex": "aabbcc" }),
+    );
+    let sent = net[0].call("media.note.record.stop", json!({ "session": recording_id }));
+    assert!(sent["transfer"].is_string(), "{sent}");
 }
 
 #[test]

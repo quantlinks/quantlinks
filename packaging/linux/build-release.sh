@@ -95,7 +95,7 @@ for unit in packaging/systemd/quantlinks-*.service; do
   fi
 done
 install -d "$pkgroot/etc/systemd/system/multi-user.target.wants" "$pkgroot/etc/quantlinks"
-printf 'quantlinks\n' > "$pkgroot/etc/quantlinks/tun-helper.users"
+: > "$pkgroot/etc/quantlinks/tun-helper.users"
 chmod 0644 "$pkgroot/etc/quantlinks/tun-helper.users"
 ln -sf /lib/systemd/system/quantlinks-netd.service \
   "$pkgroot/etc/systemd/system/multi-user.target.wants/quantlinks-netd.service"
@@ -131,12 +131,15 @@ if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
   chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true
 fi
 mkdir -p /etc/quantlinks
-if [ ! -f /etc/quantlinks/tun-helper.users ]; then
-  printf 'quantlinks\n' > /etc/quantlinks/tun-helper.users
-fi
-if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != "root" ] && ! grep -qx "$SUDO_USER" /etc/quantlinks/tun-helper.users; then
-  echo "$SUDO_USER" >> /etc/quantlinks/tun-helper.users
-fi
+touch /etc/quantlinks/tun-helper.users
+for desktop_user in "${SUDO_USER:-}" "${DOAS_USER:-}"; do
+  if [ -n "$desktop_user" ] && [ "$desktop_user" != "root" ]; then
+    desktop_uid="$(id -u "$desktop_user" 2>/dev/null || true)"
+    if [ -n "$desktop_uid" ] && ! grep -qx "$desktop_uid" /etc/quantlinks/tun-helper.users; then
+      echo "$desktop_uid" >> /etc/quantlinks/tun-helper.users
+    fi
+  fi
+done
 systemctl daemon-reload >/dev/null 2>&1 || true
 systemctl enable --now quantlinks-tun-helper.service >/dev/null 2>&1 || true
 if [ -f /run/quantlinks-netd-was-active ]; then
@@ -202,9 +205,19 @@ ln -sf /lib/systemd/system/quantlinks-netd.service \
 ln -sf /lib/systemd/system/quantlinks-tun-helper.service \
   %{buildroot}/etc/systemd/system/multi-user.target.wants/quantlinks-tun-helper.service
 mkdir -p %{buildroot}/etc/quantlinks
-printf 'quantlinks\n' > %{buildroot}/etc/quantlinks/tun-helper.users
+: > %{buildroot}/etc/quantlinks/tun-helper.users
 
 %post
+mkdir -p /etc/quantlinks
+touch /etc/quantlinks/tun-helper.users
+for desktop_user in "\${SUDO_USER:-}" "\${DOAS_USER:-}"; do
+  if [ -n "\$desktop_user" ] && [ "\$desktop_user" != "root" ]; then
+    desktop_uid="\$(id -u "\$desktop_user" 2>/dev/null || true)"
+    if [ -n "\$desktop_uid" ] && ! grep -qx "\$desktop_uid" /etc/quantlinks/tun-helper.users; then
+      echo "\$desktop_uid" >> /etc/quantlinks/tun-helper.users
+    fi
+  fi
+done
 if [ -e /etc/resolv.conf ] && [ ! -L /etc/resolv.conf ]; then
   touch /etc/resolv.conf.quantlinks-backup
   chown quantlinks:quantlinks /etc/resolv.conf /etc/resolv.conf.quantlinks-backup || true

@@ -115,6 +115,26 @@ test.describe("incoming workflows", () => {
     await expect(ended).toHaveCount(0);
   });
 
+  test("voice notes record while held and stop into a transfer", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-member&name=Member");
+    await page.locator("#contact-add-petname").fill("Member");
+    await page.locator("#contact-add-button").click();
+    await page.evaluate(() => {
+      window.location.hash = "#/media";
+    });
+    await openSection(page, "activity-media");
+    await expect(page.locator("#media-session-request")).toBeHidden();
+    const record = page.locator("#media-note-record-button");
+    await expect(record).toBeVisible();
+    await record.dispatchEvent("pointerdown");
+    await expect(page.locator("[data-action-notice]")).toContainText("Recording");
+    await record.dispatchEvent("pointerup");
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(
+      "Media note sent",
+    );
+  });
+
   test("media requests keep the selected mode after sending", async ({ page }) => {
     await openApp(page, { route: "peers-requests" });
     await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-member&name=Member");
