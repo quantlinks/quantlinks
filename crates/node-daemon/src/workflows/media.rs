@@ -32,6 +32,7 @@ const PTT_LEASE_MS: u64 = 2_000;
 const HEARTBEAT_MS: u64 = 1_000;
 const HEARTBEAT_TIMEOUT_MS: u64 = 10_000;
 const MAX_OUTBOUND_FRAMES: usize = 256;
+const MAX_NOTE_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -139,6 +140,7 @@ struct Runtime {
     channels: BTreeMap<String, MediaChannel>,
     ptt: BTreeMap<String, PttController>,
     outbound_frames: VecDeque<(String, u32, Vec<u8>)>,
+    recordings: BTreeMap<String, Vec<u8>>,
 }
 
 impl Default for Runtime {
@@ -153,6 +155,7 @@ impl Default for Runtime {
             channels: BTreeMap::new(),
             ptt: BTreeMap::new(),
             outbound_frames: VecDeque::new(),
+            recordings: BTreeMap::new(),
         }
     }
 }
@@ -469,6 +472,7 @@ impl Media {
             let mut runtime = locked(&self.runtime);
             runtime.channels.remove(id);
             runtime.ptt.remove(id);
+            runtime.recordings.remove(id);
             runtime.outbound_frames.retain(|(sid, ..)| sid != id);
         }
         if notify_peer && !peer.is_empty() {
@@ -708,6 +712,15 @@ impl Feature for Media {
                     .and_then(Value::as_u64)
                     .unwrap_or(now) as u32;
                 let mut runtime = locked(&self.runtime);
+                if session.process_state == "recording" {
+                    let recording = runtime.recordings.entry(id.to_owned()).or_default();
+                    if recording.len().saturating_add(payload_bytes.len()) > MAX_NOTE_BYTES {
+                        return Err(invalid("media note exceeds the recording limit"));
+                    }
+                    recording.extend_from_slice(&payload_bytes);
+                    ctx.changed();
+                    return Ok(json!({ "ok": true, "recorded": recording.len() }).into());
+                }
                 Media::ensure_channel(ctx, &mut runtime, &session)?;
                 let channel = runtime
                     .channels
@@ -1227,6 +1240,18 @@ impl Feature for Media {
             }
             "note.record.stop" | "record.stop" => {
                 let id = arg(&args, "session")?;
+                let recorded = locked(&self.runtime)
+                    .recordings
+                    .remove(id)
+                    .unwrap_or_default();
+                let payload = if payload.is_empty() {
+                    recorded.as_slice()
+                } else {
+                    payload
+                };
+                if payload.is_empty() {
+                    return Err(invalid("no media was recorded"));
+                }
                 let session = saved
                     .sessions
                     .get(id)

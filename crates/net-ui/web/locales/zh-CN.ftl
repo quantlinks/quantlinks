@@ -1681,3 +1681,6 @@ activity-empty = 暂无对等节点活动。
 workflow-vpn-auto-connect = 自动连接
 workflow-media-clear-history = 清除媒体历史
 workflow-media-history-cleared = 媒体历史已清除
+workflow-media-record-hold = 按住录音
+workflow-media-recording = 正在录音……松开即可发送
+workflow-media-note-sent = 媒体便笺已发送。

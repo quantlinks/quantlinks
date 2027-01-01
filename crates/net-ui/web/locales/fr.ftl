@@ -1687,3 +1687,6 @@ activity-empty = Aucune activité avec des pairs pour le moment.
 workflow-vpn-auto-connect = Se connecter automatiquement
 workflow-media-clear-history = Effacer l’historique multimédia
 workflow-media-history-cleared = Historique multimédia effacé
+workflow-media-record-hold = Maintenir pour enregistrer
+workflow-media-recording = Enregistrement… relâchez pour envoyer
+workflow-media-note-sent = Note multimédia envoyée.

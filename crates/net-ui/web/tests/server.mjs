@@ -925,6 +925,37 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
       return { ptt_state: "press" };
     case "media.ptt_release":
       return { ptt_state: "idle" };
+    case "media.note.record.start": {
+      const id = `note-${wf.next_media++}`;
+      wf.media.sessions.unshift({
+        id,
+        peer: String(args.peer ?? ""),
+        from: me,
+        to: String(args.peer ?? ""),
+        mode: String(args.mode ?? "voice-note"),
+        modes: [String(args.mode ?? "voice-note")],
+        media_direction: "outgoing",
+        state: "active",
+        process_state: "recording",
+        created_ms: Date.now(),
+        started_ms: Date.now(),
+        ended_ms: 0,
+        reason: "",
+        preview: null,
+      });
+      return { id, state: "active", process_state: "recording" };
+    }
+    case "media.note.record.stop": {
+      const id = String(args.session ?? "");
+      const session = wf.media.sessions.find((entry) => entry.id === id);
+      if (session) {
+        session.state = "ended";
+        session.ended_ms = Date.now();
+        session.reason = "recorded";
+        session.note_transfer = "res-note";
+      }
+      return { session: id, transfer: "res-note", purpose: "voice_note" };
+    }
     case "media.clear": {
       const before = wf.media.sessions.length;
       wf.media.sessions = wf.media.sessions.filter((session) => session.state === "pending" || session.state === "active");

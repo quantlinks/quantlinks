@@ -1597,3 +1597,6 @@ site-browser-restore = Restore
 workflow-vpn-auto-connect = Connect automatically
 workflow-media-clear-history = Clear media history
 workflow-media-history-cleared = Media history cleared
+workflow-media-record-hold = Hold to record
+workflow-media-recording = Recording… release to send
+workflow-media-note-sent = Media note sent.

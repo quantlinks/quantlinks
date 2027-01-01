@@ -18,6 +18,7 @@ import {
   setPeerBlocked,
   vpnAction,
   workflowAction,
+  workflowCall,
   type MediaMode,
   type VpnNetwork,
 } from "./workflows";
@@ -58,7 +59,7 @@ function transferLabel(state: string, i18n: ViewContext["i18n"]): string {
   return i18n.t("workflow-transfer-failed");
 }
 
-import { actionAnchorId, beginAction, endAction, setActionError, setActionNotice } from "./actionFeedback";
+import { actionAnchorId, applyActionFeedback, beginAction, endAction, setActionError, setActionNotice } from "./actionFeedback";
 async function runWorkflow(
   ctx: ViewContext,
   work: () => Promise<void>,
@@ -792,6 +793,7 @@ export function renderMediaSessionsCard(ctx: ViewContext, peerFilter = "", inclu
   modes.addEventListener("change", () => {
     state.formDrafts.mediaSessionMode = modes.value;
     updateModeReason();
+    updateModeControls();
   });
   const request = el("button", { type: "button", id: "media-session-request" }, [i18n.t("workflow-media-request")]);
   request.disabled = !mediaAvailable[selectedMode];
@@ -804,6 +806,79 @@ export function renderMediaSessionsCard(ctx: ViewContext, peerFilter = "", inclu
       await requestMediaSession(peer.value, [mode]);
     }, "workflow-media-requested");
   });
+  let recordingId = "";
+  let recordingStart: Promise<void> | null = null;
+  const record = el("button", { type: "button", id: "media-note-record-button" }, [
+    i18n.t("workflow-media-record-hold"),
+  ]);
+  const noteMode = (): boolean => modes.value === "voice-note" || modes.value === "video-note";
+  const updateModeControls = (): void => {
+    const isNote = noteMode();
+    request.hidden = isNote;
+    record.hidden = !isNote;
+    const selected = MEDIA_MODES.find((entry) => entry === modes.value);
+    record.disabled = selected === undefined || !mediaAvailable[selected];
+  };
+  const startRecording = async (): Promise<void> => {
+    if (!peer.value || !noteMode()) return;
+    const anchor = "media-note-record-button";
+    beginAction(anchor);
+    try {
+      const view = await workflowCall<{ id?: string }>("media.note.record.start", {
+        peer: peer.value,
+        mode: modes.value,
+      });
+      recordingId = view.id ?? "";
+      setActionNotice(anchor, i18n.t("workflow-media-recording"));
+      endAction();
+      applyActionFeedback();
+    } catch (error) {
+      endAction();
+      setActionError(anchor, errorText(error));
+      applyActionFeedback();
+    }
+  };
+  const stopRecording = async (): Promise<void> => {
+    const id = recordingId;
+    recordingId = "";
+    if (!id) return;
+    await runWorkflow(
+      ctx,
+      () => mediaAction("note.record.stop", { session: id }),
+      "workflow-media-note-sent",
+    );
+  };
+  record.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    if (record.disabled) return;
+    recordingStart = startRecording();
+    const release = (): void => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+      void (async () => {
+        await recordingStart;
+        await stopRecording();
+      })();
+    };
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+  });
+  record.addEventListener("keydown", (event) => {
+    if ((event.key === " " || event.key === "Enter") && !event.repeat) {
+      event.preventDefault();
+      recordingStart = startRecording();
+    }
+  });
+  record.addEventListener("keyup", (event) => {
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      void (async () => {
+        await recordingStart;
+        await stopRecording();
+      })();
+    }
+  });
+  updateModeControls();
   card.append(
     el("div", { class: "form-row" }, [
       el("label", { class: "field-label", for: "media-session-peer" }, [i18n.t("workflow-media-peer")]),
@@ -814,7 +889,7 @@ export function renderMediaSessionsCard(ctx: ViewContext, peerFilter = "", inclu
       modes,
     ]),
     modeReason,
-    el("div", { class: "action-row" }, [request]),
+    el("div", { class: "action-row" }, [request, record]),
   );
 
   const sessions = workflow.mediaSessions.filter((session) => {
