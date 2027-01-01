@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { openAllPageSections, openApp, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
-  return stripIsolation(await page.locator(selector).innerText());
+  return stripIsolation((await page.locator(selector).allInnerTexts()).join(" "));
 }
 
 function readMessageIds(value: unknown): string[] {
@@ -20,7 +20,7 @@ test.describe("messages conversations", () => {
     await page.locator("#contact-add-input").fill("peer-mira");
     await page.locator("#contact-add-petname").fill("Mira");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact added/i);
 
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#messages-search")).toBeVisible();
@@ -82,7 +82,7 @@ test.describe("messages conversations", () => {
     await expect(page.locator("#messages-send-moon")).toBeEnabled();
     await page.locator("#messages-body-moon").press("Enter");
     await expect
-      .poll(async () => regionText(page, "#notice-region"))
+      .poll(async () => regionText(page, "#notice-region:not(.empty), [data-action-notice]"))
       .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#messages-body-moon")).toHaveValue("");
     await expect(page.locator("#main-content")).toContainText("first line");
@@ -112,7 +112,7 @@ test.describe("messages conversations", () => {
     );
     await page.locator("#contact-add-petname").fill("Endpoint");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact added/i);
     await page.locator("#contact-message-0").click();
     await expect(page).toHaveURL(/#\/messages$/);
     await page.locator("#messages-body-endpoint-peer").fill("hello endpoint");

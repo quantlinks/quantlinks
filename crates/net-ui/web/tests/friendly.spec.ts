@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { E2E_TOKEN, openAllPageSections, openApp, openSection, stripIsolation } from "./helpers";
 
 async function regionText(page: Page, selector: string): Promise<string> {
-  return stripIsolation(await page.locator(selector).innerText());
+  return stripIsolation((await page.locator(selector).allInnerTexts()).join(" "));
 }
 
 test.describe("friendly control-plane workspace", () => {
@@ -16,7 +16,7 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#setup-check-button")).toBeVisible();
 
     await page.locator("#connection-check-run").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Connection check complete");
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Connection check complete");
     await expect(page.locator("#connection-check-result")).toBeVisible();
     await expect.poll(() => regionText(page, "#connection-check-result")).toMatch(/Crypto suite 1 is active/);
     await expect.poll(() => regionText(page, "#connection-check-result")).toContain("Leak test passed all 3 checks");
@@ -43,7 +43,7 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-mira&name=Mira%20Chen");
     await page.locator("#contact-add-petname").fill("Mira");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact added/i);
     const card = page.locator(".contact-card");
     await expect(card).toHaveCount(1);
     await expect(card).toContainText("Mira");
@@ -70,7 +70,7 @@ test.describe("friendly control-plane workspace", () => {
     await expect(miraSection).toBeVisible();
     await page.locator("#messages-body-peer-mira").fill("hello Mira");
     await page.locator("#messages-send-peer-mira").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toMatch(/Message queued\. It will send when you are connected\./i);
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toMatch(/Message queued\. It will send when you are connected\./i);
 
     // Duplicate adds update the existing contact rather than creating a second one.
     await page.locator('.app-nav a[data-route="peers"]').click();
@@ -80,7 +80,7 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-add-input").fill("peer-mira");
     await page.locator("#contact-add-petname").fill("Mira Laptop");
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact updated/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact updated/i);
     await expect(page.locator(".contact-card")).toHaveCount(1);
     await expect(page.locator(".contact-card")).toContainText("Mira Laptop");
 
@@ -96,7 +96,7 @@ test.describe("friendly control-plane workspace", () => {
 
     await page.locator("#contact-remove-0").click();
     await expect(page.locator(".contact-card")).toHaveCount(0);
-    await expect(page.locator("#notice-region")).toContainText(/Contact removed/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact removed/i);
   });
 
   test("own safety number matches the contact card for a pairing link with our endpoint", async ({ page }) => {
@@ -142,7 +142,7 @@ test.describe("friendly control-plane workspace", () => {
       "p2p://contact?peer=session-peer&name=Session&endpoint=9a1b2c3d4e5f60718293a4b5c6d7e8f9",
     );
     await page.locator("#contact-add-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Contact added/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact added/i);
     await expect(page.locator("#contact-safety-0")).toHaveText(/^\d{5}/, { timeout: 5000 });
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#section-messages-contact-session-peer")).toContainText("Online");
@@ -154,7 +154,7 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-mira&name=Mira");
     await page.locator("#contact-add-petname").fill("Mira");
     await page.locator("#contact-add-button").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Contact added");
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Contact added");
 
     const profile = page.locator("#contact-profile-0");
     await expect(profile).toBeVisible();
@@ -165,7 +165,7 @@ test.describe("friendly control-plane workspace", () => {
     );
 
     await page.locator("#contact-refresh-services-0").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain(
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain(
       "Service descriptors refreshed for Mira",
     );
     const services = page.locator("#contact-services-0");
@@ -207,16 +207,16 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator("#profile-name").fill("Travel private");
     await page.locator("#profile-description").fill("VPN with kill switch");
     await page.locator("#profile-save-button").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Profile Travel private saved");
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Profile Travel private saved");
     await expect(page.locator(".profile-card")).toContainText("Travel private");
     await expect(page.locator(".profile-card")).toContainText("VPN with kill switch");
 
     await page.locator("#network-draft-toml").fill('[routing]\ndefault_profile = "direct-multipath"\n');
     await page.locator("#profile-load-0").click();
-    await expect.poll(() => regionText(page, "#notice-region")).toContain("Apply configuration to use it");
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Apply configuration to use it");
     await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = true/);
     await page.locator("#network-apply-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Configuration applied at generation/i);
 
     await page.locator("#network-draft-toml").fill("[secrets]\nkey = \"nope\"\n");
     await page.locator("#profile-name").fill("Bad profile");
@@ -235,7 +235,7 @@ test.describe("friendly control-plane workspace", () => {
 
     await page.locator("#network-draft-toml").fill('default_profile = "direct-multipath"\n');
     await page.locator("#profile-delete-0").click();
-    await expect(page.locator("#notice-region")).toContainText(/deleted/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/deleted/i);
     await expect(page.locator(".profile-card")).toHaveCount(0);
   });
 });
@@ -246,7 +246,7 @@ test("offline pause persists its reason across restarts and resume clears it", a
 
   await page.locator("#pause-reason").fill("maintenance");
   await page.locator("#pause-button").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("Networking paused");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Networking paused");
   await expect.poll(() => regionText(page, "#pause-status")).toContain("Paused: maintenance");
   await expect(page.locator("#pause-resume-button")).toBeVisible();
 
@@ -259,7 +259,7 @@ test("offline pause persists its reason across restarts and resume clears it", a
   await expect.poll(() => regionText(page, "#pause-status")).toContain("Paused: maintenance");
 
   await page.locator("#pause-resume-button").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("Networking resumed");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Networking resumed");
   await expect(page.locator("#pause-status")).toHaveText("Online");
   await expect(page.locator("#pause-button")).toBeVisible();
 });
@@ -286,18 +286,18 @@ test("workspace extras manage share links and sync folder invites", async ({ pag
   await page.locator("#share-target").fill("/tmp/report.pdf");
   await page.locator("#share-label").fill("Quarterly report");
   await page.locator("#share-create-button").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("Share link created");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Share link created");
   await expect(page.locator(".share-link-card")).toHaveCount(1);
   await expect(page.locator(".share-link-card")).toContainText("Quarterly report");
   await expect(page.locator(".share-link-value")).toHaveText(/^p2p:\/\/share\/share-\d+/);
   await page.locator("#share-preview-0").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("returned 5 bytes");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("returned 5 bytes");
 
   await page.locator("#sync-name").fill("Notes");
   await page.locator("#sync-path").fill("/home/user/Notes");
   await page.locator("#sync-policy").selectOption("prefer-local");
   await page.locator("#sync-add-button").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync folder added");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Sync folder added");
   await expect(page.locator(".sync-folder-card")).toHaveCount(1);
   await expect(page.locator(".sync-folder-card")).toContainText("prefer-local");
   const inviteBefore = await page.locator(".sync-invite-value").innerText();
@@ -305,14 +305,14 @@ test("workspace extras manage share links and sync folder invites", async ({ pag
     /^p2p:\/\/sync\?folder=sync-\d+&invite=[0-9a-f]{24}$/,
   );
   await page.locator("#sync-rotate-0").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync invite rotated");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Sync invite rotated");
   await expect.poll(async () => page.locator(".sync-invite-value").innerText()).not.toBe(
     inviteBefore,
   );
   await expect(page.locator(".workspace-conflicts-section")).toContainText("No sync conflicts recorded");
 
   await page.locator("#sync-delete-0").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("Sync folder deleted");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Sync folder deleted");
   await expect(page.locator(".sync-folder-card")).toHaveCount(0);
   await page.locator("#share-delete-0").click();
   await expect(page.locator(".share-link-card")).toHaveCount(0);
@@ -329,7 +329,7 @@ test("dns card saves blocklists and shows stub status", async ({ page }) => {
   await page.locator("#dns-blocklist").fill("ads.example\n0.0.0.0 tracker.example\n");
   await page.locator("#dns-allowlist").fill("good.ads.example\n");
   await page.locator("#dns-update-button").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("DNS rules saved");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("DNS rules saved");
   await expect.poll(() => regionText(page, "#dns-status")).toContain("2 / 1");
 
   await page.locator("#dns-blocklist").fill("not a domain!!\n");
@@ -349,7 +349,7 @@ test("plugin install flow installs directly and lists installed plugins", async 
   await page.locator("#plugin-wasm-path").fill("/tmp/plugin/plugin.wasm");
   await page.locator("#plugin-token-chain").fill("00");
   await page.locator("#plugin-install-button").click();
-  await expect.poll(() => regionText(page, "#notice-region")).toContain("Plugin file-bot installed");
+  await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Plugin file-bot installed");
   await expect(card).toContainText("file-bot");
   await expect(card).toContainText("running");
 });

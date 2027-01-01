@@ -89,8 +89,8 @@ test.describe("control-plane surfaces", () => {
     await openApp(page, { route: "connect" });
     await expect(page.locator("#preset-explainer")).toContainText(/Maximizes throughput/i);
     await page.locator('button[data-preset="anonymous"]').click();
-    await expect(page.locator("#notice-region")).toContainText(/Preset applied:/i);
-    await expect(page.locator("#notice-region")).toContainText(/Anonymous/);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Preset applied:/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Anonymous/);
     await expect(page.getByRole("checkbox", { name: /I reviewed|I confirm/i })).toHaveCount(0);
   });
 
@@ -110,7 +110,7 @@ test.describe("control-plane surfaces", () => {
     });
     await openApp(page, { route: "connect" });
     await page.locator('button[data-preset="anonymous"]').click();
-    await expect(page.locator("#notice-region")).toContainText(/Preset applied:/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Preset applied:/i);
     await page.locator('button[data-preset="private-browse"]').click();
     await expect(page.locator("#error-region")).toContainText(/apply request failed/i);
     await expect(page.getByRole("checkbox", { name: /I reviewed|I confirm/i })).toHaveCount(0);
@@ -122,28 +122,28 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#network-draft-toml")).toHaveValue(/routing/);
     await expect(page.getByRole("checkbox", { name: /I reviewed|I confirm/i })).toHaveCount(0);
     await page.locator("#network-apply-button").click();
-    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
-    expect(stripIsolation(await page.locator("#notice-region").innerText())).toMatch(
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Configuration applied at generation/i);
+    expect(stripIsolation(await page.locator("#notice-region:not(.empty), [data-action-notice]").innerText())).toMatch(
       /Configuration applied at generation [1-9]\d*/,
     );
     await expect(page.getByRole("heading", { name: /Latest operation/i })).toBeVisible();
-    await expect(page.locator("#notice-region")).not.toContainText(/Bearer|e2e-launch-token/);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).not.toContainText(/Bearer|e2e-launch-token/);
   });
 
   test("diagnostics leak test, support review, and doctor repair", async ({ page }) => {
     await openApp(page, { route: "diagnostics" });
     await expect(page.locator("#main-content")).toContainText(/daemon started/);
     await page.getByRole("button", { name: /Run leak test/i }).click();
-    await expect(page.locator("#notice-region")).toContainText(/Leak test passed/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Leak test passed/i);
     await expect(page.locator(".leak-detail")).toContainText(/kill_switch_firewall/);
 
     await page.locator("#doctor-inspect").click();
-    await expect(page.locator("#notice-region")).toContainText(/Doctor result updated/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Doctor result updated/i);
     await expect(page.locator("#main-content")).toContainText(/Healthy/);
 
     const repair = page.locator("#doctor-repair");
     await repair.click();
-    await expect(page.locator("#notice-region")).toContainText(/Network repair completed/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Network repair completed/i);
     await expect(page.locator("#main-content")).toContainText(/Restored generation/i);
     await expect(page.locator("#main-content")).toContainText(/fd00::\/8 via tun0/);
   });
@@ -155,11 +155,11 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#telemetry-expires-at")).not.toHaveValue("0");
     await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
     await page.locator("#telemetry-step-up-enroll").click();
-    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/passphrase enrolled/i);
     const grantButton = page.locator("#telemetry-consent-grant");
     await expect(grantButton).toBeEnabled();
     await grantButton.click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent granted/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
   });
 
@@ -170,15 +170,15 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#telemetry-expires-at").fill("1800000000000");
     await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
     await page.locator("#telemetry-step-up-enroll").click();
-    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/passphrase enrolled/i);
     const grantButton = page.getByRole("button", { name: /Grant consent/i });
     await expect(grantButton).toBeEnabled();
     await grantButton.click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent granted/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*Yes/i);
     await expect(page.locator("#main-content")).toContainText(/protocol_version,\s*platform_family/i);
     await page.getByRole("button", { name: /Revoke consent/i }).click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent revoked/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent revoked/i);
     await expect(page.locator("#main-content")).toContainText(/Public publication\s*No/i);
   });
 
@@ -194,15 +194,15 @@ test.describe("control-plane surfaces", () => {
     await apply.click();
     await expect(page.locator("#update-result")).toContainText(/Update result/i);
     await expect(page.locator("#update-result")).toContainText(/v1\.0\.0 \(a\)/);
-    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+    expect(stripIsolation(await page.locator("#notice-region:not(.empty), [data-action-notice]").innerText())).toContain(
       "Update activated in slot b as v2.0.0 counter 2.",
     );
-    await expect(page.locator("#notice-region")).not.toContainText(/Bearer|e2e-launch-token/);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).not.toContainText(/Bearer|e2e-launch-token/);
 
     // Applying an artifact that fails health checks shows rollback.
     await page.locator("#update-artifact-path").fill("/var/lib/quantlinks/rollback.bin");
     await apply.click();
-    await expect(page.locator("#notice-region")).toContainText(/Update rolled back/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Update rolled back/i);
     await expect(page.locator("#update-result")).toContainText(
       /post-update health probe returned unhealthy/,
     );
@@ -227,7 +227,7 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#support-bundle-written")).toContainText(
       /support-bundles\/bundle-abcd1234ef56/,
     );
-    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+    expect(stripIsolation(await page.locator("#notice-region:not(.empty), [data-action-notice]").innerText())).toContain(
       "Approved support bundle written to the state directory.",
     );
   });
@@ -241,7 +241,7 @@ test.describe("control-plane surfaces", () => {
     await expect(apply).toBeEnabled();
     await apply.click();
     await expect(page.locator("#update-result")).toContainText(/Update result/i);
-    expect(stripIsolation(await page.locator("#notice-region").innerText())).toContain(
+    expect(stripIsolation(await page.locator("#notice-region:not(.empty), [data-action-notice]").innerText())).toContain(
       "Update activated in slot b as v2.0.0 counter 2.",
     );
   });
@@ -266,7 +266,7 @@ test.describe("control-plane surfaces", () => {
     const apply = page.locator("#settings-apply-button");
     await expect(apply).toBeEnabled();
     await apply.click();
-    await expect(page.locator("#notice-region")).toContainText(/Configuration applied at generation/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Configuration applied at generation/i);
     await expect(page.locator("#settings-staged-summary")).toContainText(/No staged settings changes/i);
     await expect(page.getByRole("button", { name: /Plan staged changes|Stage settings preview/i })).toHaveCount(0);
   });
@@ -277,7 +277,7 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#messages-body-moon").fill("reply from desktop");
     await page.locator("#messages-send-moon").click();
     await expect
-      .poll(async () => stripIsolation(await page.locator("#notice-region").innerText()))
+      .poll(async () => stripIsolation(await page.locator("#notice-region:not(.empty), [data-action-notice]").innerText()))
       .toMatch(/Message queued\. It will send when you are connected\./);
     await expect(page.locator("#messages-body-moon")).toHaveValue("");
   });
@@ -321,7 +321,7 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#support-reader-id").fill("reader-1");
     await page.locator("#support-bundle-id").fill("bundle-1");
     await page.locator("#support-bundle-list").click();
-    await expect(page.locator("#notice-region")).toContainText(/List bundles: 1/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/List bundles: 1/i);
     await expect(page.locator("#support-invite-recipient")).toHaveValue("reader-abc");
     await expect(page.locator("#support-reader-id")).toHaveValue("reader-1");
     await expect(page.locator("#support-bundle-id")).toHaveValue("bundle-1");
@@ -358,7 +358,7 @@ test.describe("control-plane surfaces", () => {
     await page.locator("#telemetry-expires-at").fill("1800000000000");
     await page.locator("#telemetry-step-up-passphrase").fill("test passphrase 123");
     await page.locator("#telemetry-step-up-enroll").click();
-    await expect(page.locator("#notice-region")).toContainText(/passphrase enrolled/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/passphrase enrolled/i);
     await page.locator("#telemetry-consent-grant").click();
     await expect(page.locator('[data-action-error="telemetry-consent-grant"]')).toContainText(
       /consent rejected/i,
@@ -369,7 +369,7 @@ test.describe("control-plane surfaces", () => {
     );
     await expect(page.locator("#telemetry-step-up-passphrase")).toHaveValue("test passphrase 123");
     await page.locator("#telemetry-consent-grant").click();
-    await expect(page.locator("#notice-region")).toContainText(/Telemetry consent granted/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Telemetry consent granted/i);
   });
 
   test("staged kill switch survives a status refresh", async ({ page }) => {
@@ -381,7 +381,7 @@ test.describe("control-plane surfaces", () => {
     await expect(page.locator("#network-draft-toml")).toHaveValue(/kill_switch = false/);
     await navigate(page, "overview");
     await page.locator("#refresh-status").click();
-    await expect(page.locator("#notice-region")).toContainText(/Status refreshed/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Status refreshed/i);
     await navigate(page, "network");
     await openSection(page, "network-advanced-danger");
     await expect(page.locator("#network-kill-switch")).not.toBeChecked();
@@ -449,13 +449,12 @@ test.describe("control-plane surfaces", () => {
 
   test("info notices can be dismissed and time out automatically", async ({ page }) => {
     await openApp(page, { route: "overview" });
-    await page.locator("#refresh-status").click();
-    await expect.poll(async () => stripIsolation(await page.locator("#notice-region").innerText())).toContain("Status refreshed");
+    await page.locator("#language-select").selectOption("fr");
     await expect(page.locator("#notice-dismiss")).toBeVisible();
     await page.locator("#notice-dismiss").click();
     await expect(page.locator("#notice-region")).toHaveClass(/empty/);
-    await page.locator("#refresh-status").click();
-    await expect.poll(async () => stripIsolation(await page.locator("#notice-region").innerText())).toContain("Status refreshed");
+    await page.locator("#language-select").selectOption("en");
+    await expect(page.locator("#notice-region")).not.toHaveClass(/empty/);
     await expect(page.locator("#notice-region")).toHaveClass(/empty/, { timeout: 9_000 });
   });
 
@@ -478,7 +477,7 @@ test.describe("control-plane surfaces", () => {
     await openApp(page);
     expect(await surfaceText(page)).toContain("3 active peers");
     await page.locator("#refresh-status").click();
-    await expect(page.locator("#notice-region")).toContainText(/Status refreshed/i);
+    await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Status refreshed/i);
     await navigate(page, "overview");
   });
 

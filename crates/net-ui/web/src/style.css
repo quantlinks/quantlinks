@@ -297,6 +297,16 @@ body {
   font-size: 0.9rem;
 }
 
+.action-notice {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--ok);
+  border-radius: var(--radius);
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 0.9rem;
+}
+
 .notice,
 .error-banner {
   display: flex;
