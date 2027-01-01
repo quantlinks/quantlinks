@@ -21,6 +21,7 @@ import {
   renderVpnNetworksCard,
 } from "./workflowUi";
 import { friendlyErrorMessage } from "./errors";
+import { renderContactIdentityCard, renderContactListPane, renderContactServicesPanel } from "./contactWorkspace";
 import { clear, el } from "./dom";
 import { pageRow, pageSection } from "./layout";
 import type { I18n } from "./i18n";
@@ -1094,12 +1095,26 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           ctx.setNotice(i18n.t("contact-renamed", { name: petname }));
         });
       });
+      const openButton = el(
+        "button",
+        {
+          type: "button",
+          class: "secondary-button",
+          id: `contact-open-${index}`,
+          ariaLabel: i18n.t("contact-open-action", { name: displayName }),
+        },
+        [i18n.t("peers-open")],
+      );
+      openButton.addEventListener("click", () => {
+        window.location.hash = `#/peer/${encodeURIComponent(contact.peer)}`;
+      });
       article.append(
         el("label", { class: "field-label", for: `contact-rename-${index}` }, [
           i18n.t("contact-rename-label", { name: displayName }),
         ]),
         renameInput,
         el("div", { class: "action-row" }, [
+          openButton,
           renameButton,
           messageButton,
           verifyButton,
@@ -2405,9 +2420,15 @@ function renderPeerDetail(ctx: ViewContext, rawPeer: string): HTMLElement {
     section.append(el("p", { class: "empty" }, [i18n.t("peer-detail-missing")]));
     return section;
   }
-  const contact = state.contacts.find((entry) => entry.peer === peer);
-  const label = contact ? contactLabel(state.contacts, peer) : shortPeerIdentifier(peer);
-  section.append(
+  const contact = state.contacts.find(
+    (entry) =>
+      entry.peer === peer || (entry.endpoint.length > 0 && entry.endpoint.toLowerCase() === peer.toLowerCase()),
+  );
+  const canonicalPeer = contact?.peer ?? peer;
+  const label = contact ? contactLabel(state.contacts, canonicalPeer) : shortPeerIdentifier(peer);
+  const destination = contact?.endpoint || peer;
+  const main = el("div", { class: "contact-detail-pane" });
+  main.append(
     el("p", {}, [
       el("a", { class: "inline-link", href: "#/peers" }, [i18n.t("peer-detail-back")]),
     ]),
@@ -2417,9 +2438,11 @@ function renderPeerDetail(ctx: ViewContext, rawPeer: string): HTMLElement {
     ]),
     el("p", { class: "peer-id-line" }, [el("code", {}, [peer])]),
   );
-  if (!contact) section.append(el("p", { class: "explainer" }, [i18n.t("peer-detail-unknown")]));
+  if (!contact) main.append(el("p", { class: "explainer" }, [i18n.t("peer-detail-unknown")]));
+  const identity = renderContactIdentityCard(ctx, canonicalPeer);
+  if (identity) main.append(identity);
   const message = el("button", { type: "button", id: "peer-open-message" }, [i18n.t("peers-message")]);
-  message.addEventListener("click", () => openPeerConversation(ctx, peer));
+  message.addEventListener("click", () => openPeerConversation(ctx, canonicalPeer));
   const focusTransfer = el("button", {
     type: "button",
     id: "peer-focus-transfer",
@@ -2430,29 +2453,47 @@ function renderPeerDetail(ctx: ViewContext, rawPeer: string): HTMLElement {
     if (details instanceof HTMLDetailsElement) details.open = true;
     document.getElementById("transfer-destination")?.focus();
   });
-  section.append(el("div", { class: "action-row peer-actions", ariaLabel: i18n.t("peer-detail-actions") }, [
+  const focusMedia = el("button", {
+    type: "button",
+    id: "peer-focus-media",
+    class: "secondary-button",
+  }, [i18n.t("peer-start-media")]);
+  focusMedia.addEventListener("click", () => {
+    const details = document.getElementById("section-peer-media");
+    if (details instanceof HTMLDetailsElement) details.open = true;
+    const request = document.getElementById("media-session-request");
+    if (request instanceof HTMLButtonElement && !request.hidden) request.focus();
+    else document.getElementById("media-session-mode")?.focus();
+  });
+  main.append(el("div", { class: "action-row peer-actions", ariaLabel: i18n.t("peer-detail-actions") }, [
     message,
     focusTransfer,
+    focusMedia,
   ]));
-  section.append(pageSection({
+  const services = contact ? renderContactServicesPanel(ctx, canonicalPeer) : null;
+  if (services) main.append(services);
+  main.append(pageSection({
     id: "peer-transfers",
     title: i18n.t("peer-detail-transfer-title"),
     description: i18n.t("transfer-start-desc"),
     openByDefault: true,
-    children: transferActivityChildren(ctx, peer),
+    children: transferActivityChildren(ctx, destination),
   }));
-  section.append(pageSection({
+  main.append(pageSection({
     id: "peer-files",
     title: i18n.t("peer-detail-shared-title"),
     description: i18n.t("files-intro"),
-    children: [renderSharedFiles(ctx, peer)],
+    children: [renderSharedFiles(ctx, canonicalPeer)],
   }));
-  section.append(pageSection({
+  main.append(pageSection({
     id: "peer-media",
     title: i18n.t("peer-detail-media-title"),
     description: i18n.t("media-control-desc"),
-    children: mediaActivityChildren(ctx, peer),
+    children: mediaActivityChildren(ctx, canonicalPeer),
   }));
+  const workspace = el("div", { class: "contact-workspace" });
+  workspace.append(renderContactListPane(ctx, canonicalPeer), main);
+  section.append(workspace);
   return section;
 }
 

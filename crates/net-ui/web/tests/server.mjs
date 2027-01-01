@@ -1035,6 +1035,34 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
     }
     case "sites.list":
       return { sites: structuredClone(wf.sites) };
+    case "sites.peer.list":
+    case "sites.peer.refresh": {
+      const peer = String(args.peer ?? "");
+      const contact = workspace.contacts.find(
+        (entry) => entry.peer === peer || (entry.endpoint && entry.endpoint === peer),
+      );
+      const blocked = Boolean(contact?.blocked);
+      const services = blocked ? [] : contact?.services ?? [];
+      return {
+        peer,
+        online: true,
+        blocked,
+        loaded: true,
+        updated_ms: Date.now(),
+        sites: services
+          .filter((service) => service.kind === "site")
+          .map((service) => ({
+            id: service.id,
+            address: service.locator,
+            publisher: peer,
+            title: service.label,
+            description: "",
+            sequence: service.sequence ?? 1,
+            published_ms: service.published_at_ms ?? Date.now(),
+          })),
+        rejected: [],
+      };
+    }
     case "sites.pick_directory":
       return { path: wf.pickPath === null ? null : String(wf.pickPath ?? "/srv/site") };
     case "sites.publish": {

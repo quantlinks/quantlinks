@@ -3046,3 +3046,124 @@ body.site-browser-maximized-open { overflow: hidden; }
 .context-menu-item:focus-visible {
   background: var(--accent-soft);
 }
+
+/* Contact workspace: master list beside the contact detail hub */
+.contact-workspace {
+  display: grid;
+  grid-template-columns: minmax(13rem, 17rem) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.contact-list-pane {
+  position: sticky;
+  top: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  max-height: calc(100vh - 8rem);
+  overflow: auto;
+}
+
+.contact-list-nav {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.contact-list-item {
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: inherit;
+  text-decoration: none;
+}
+
+.contact-list-item:hover,
+.contact-list-item:focus-visible {
+  border-color: var(--accent);
+}
+
+.contact-list-item.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.contact-list-name {
+  overflow-wrap: anywhere;
+}
+
+.contact-list-peer {
+  font-size: 0.78rem;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.contact-list-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.contact-detail-pane {
+  min-width: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.contact-identity-card,
+.contact-services-panel {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.contact-identity-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+}
+
+.contact-identity-list dt {
+  color: var(--ink-muted);
+}
+
+.contact-identity-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.contact-hub-sites-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.contact-hub-sites-title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.contact-hub-sites {
+  display: grid;
+  gap: 0.5rem;
+}
+
+/* RTL languages keep the contact list on the trailing side automatically. */
+[dir="rtl"] .contact-workspace {
+  direction: rtl;
+}
+
+@media (max-width: 900px) {
+  .contact-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .contact-list-pane {
+    position: static;
+    max-height: none;
+  }
+}

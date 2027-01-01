@@ -185,6 +185,43 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#contact-services-empty-0")).toHaveCount(0);
   });
 
+  test("opens a contact workspace with message, transfer, media, services, and a published site preview", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-mira&name=Mira");
+    await page.locator("#contact-add-petname").fill("Mira");
+    await page.locator("#contact-add-button").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Contact added");
+    await page.locator("#contact-refresh-services-0").click();
+    await expect(page.locator("#contact-services-0")).toContainText("Site");
+
+    await page.locator("#contact-open-0").click();
+    await expect(page).toHaveURL(/#\/peer\/peer-mira$/);
+    const listPane = page.locator("#contact-list-pane");
+    await expect(listPane).toBeVisible();
+    await expect(listPane.locator(".contact-list-item.selected")).toContainText("Mira");
+    await expect(page.locator("#peer-safety-number")).toHaveText(/^(?:\d{5} ){11}\d{5}$/, { timeout: 5000 });
+
+    await expect(page.locator("#contact-hub-service-list .contact-service")).toHaveCount(3);
+    const sites = page.locator("#contact-hub-sites");
+    await expect(sites).toContainText("peer-mira notes");
+    await expect(sites).toContainText("p2p://share/share-1");
+    await sites.locator(".contact-hub-site-open").click();
+    await expect(page.locator("#site-preview-dialog")).toBeVisible();
+    await page.locator("#site-preview-close").click();
+    await expect(page.locator("#site-preview-dialog")).toHaveCount(0);
+
+    await page.locator("#contact-hub-refresh-sites").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain(
+      "Published sites refreshed for Mira (1).",
+    );
+
+    await expect(page.locator("#transfer-destination")).toHaveValue("peer-mira");
+    await page.locator("#peer-focus-media").click();
+    await expect(page.locator("#section-peer-media")).toHaveAttribute("open", "");
+    await page.locator("#peer-open-message").click();
+    await expect(page).toHaveURL(/#\/messages$/);
+  });
+
   test("invalid contact links and blocked recipients show clear errors", async ({ page }) => {
     await openApp(page, { route: "peers-requests" });
     await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
