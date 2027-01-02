@@ -1272,7 +1272,7 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
 
 function renderOverview(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "overview-title", "overview"));
   section.append(el("p", { class: "intro" }, [i18n.t("overview-intro")]));
@@ -1484,10 +1484,10 @@ function renderPendingShareCard(ctx: ViewContext): HTMLElement | null {
 
 function renderMessagesSurface(ctx: ViewContext): HTMLElement {
   const { i18n } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface messages-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "messages-title", "messages"));
-  section.append(el("p", { class: "intro" }, [i18n.t("messages-description")]));
+  section.append(el("p", { class: "intro messages-intro" }, [i18n.t("messages-description")]));
   const pending = renderPendingShareCard(ctx);
   if (pending) {
     section.append(
@@ -1584,11 +1584,11 @@ function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
 
 function renderConnect(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "connect-title", "connect"));
-  section.append(el("p", { class: "intro" }, [i18n.t("connect-description")]));
+  section.append(heading(i18n, "surface-heading", "network-title", "network"));
   section.append(networkTabs(i18n, "connect"));
+  section.append(el("p", { class: "intro" }, [i18n.t("connect-description")]));
 
   const selectId = "connect-preset";
   const select = el("select", {
@@ -2138,7 +2138,7 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
   return card(i18n.t("workspace-extras-card"), children, "card workspace-extras-card");
 }
 
-function peerTabs(i18n: I18n, active: "peers" | "peers-requests" | "activity"): HTMLElement {
+export function peerTabs(i18n: I18n, active: "peers" | "peers-requests" | "activity"): HTMLElement {
   return surfaceTabs(
     i18n,
     "nav-peers",
@@ -2157,9 +2157,10 @@ function renderPeerActivity(
   peer = "",
 ): HTMLElement {
   const { i18n } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "activity-title", "workloads"));
+  section.append(heading(i18n, "surface-heading", "contacts-workspace-title", "delegation"));
+  section.append(peerTabs(i18n, "activity"));
   section.append(el("p", { class: "intro" }, [i18n.t("activity-intro")]));
   if (peer) {
     section.append(el("p", { class: "explainer" }, [
@@ -2211,11 +2212,11 @@ function renderPeerActivity(
 
 function renderPeersRequests(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "peers-title", "delegation"));
-  section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
+  section.append(heading(i18n, "surface-heading", "contacts-workspace-title", "delegation"));
   section.append(peerTabs(i18n, "peers-requests"));
+  section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
   section.append(pageSection({
     id: "contacts-pairing",
     title: i18n.t("people-title"),
@@ -2938,7 +2939,7 @@ function renderMediaControlCard(ctx: ViewContext): HTMLElement {
   return panel;
 }
 
-function surfaceTabs(
+export function surfaceTabs(
   i18n: I18n,
   labelKey: string,
   items: Array<{ route: string; labelKey: string }>,
@@ -3027,10 +3028,9 @@ function mediaActivityChildren(
 
 function renderWorkloadsPage(ctx: ViewContext, route: string): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "services-title", "workloads"));
-  section.append(el("p", { class: "intro" }, [i18n.t("section-workloads-desc")]));
   section.append(
     surfaceTabs(
       i18n,
@@ -3043,6 +3043,7 @@ function renderWorkloadsPage(ctx: ViewContext, route: string): HTMLElement {
       route,
     ),
   );
+  section.append(el("p", { class: "intro" }, [i18n.t("section-workloads-desc")]));
 
   if (route === "workloads") {
     const otherWorkloads = state.workloads.filter(
@@ -3094,7 +3095,7 @@ function renderWorkloadsPage(ctx: ViewContext, route: string): HTMLElement {
 
 function renderPlugins(ctx: ViewContext, embedded = false): HTMLElement {
   const { i18n, state } = ctx;
-  const section = embedded ? el("div", { class: "plugins-embedded" }) : el("section", { class: "surface" });
+  const section = embedded ? el("div", { class: "plugins-embedded" }) : el("section", { class: "surface workspace-surface" });
   if (!embedded) {
     section.setAttribute("aria-labelledby", "surface-heading");
     section.append(heading(i18n, "surface-heading", "plugins-title", "workloads"));
@@ -3457,7 +3458,7 @@ function renderRelayControlsCard(ctx: ViewContext): HTMLElement {
 
 function renderNetwork(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "network-title", "network"));
   section.append(networkTabs(i18n, "network"));
@@ -3663,11 +3664,11 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
 
 function renderPolicyResilience(ctx: ViewContext, route: string): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "policy-resilience-title", route === "resilience" ? "resilience" : "policy"));
-  section.append(el("p", { class: "intro" }, [i18n.t("policy-intro")]));
+  section.append(heading(i18n, "surface-heading", "network-title", "network"));
   section.append(networkTabs(i18n, route === "resilience" ? "resilience" : "policy"));
+  section.append(el("p", { class: "intro" }, [i18n.t("policy-intro")]));
 
   const suiteChildren: Array<Node | string | null | undefined> = [];
   if (state.status) {
@@ -3908,7 +3909,7 @@ function renderMessageTransportCard(ctx: ViewContext): HTMLElement {
 
 function renderDiagnostics(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "diagnostics-title", "diagnostics"));
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
@@ -5176,7 +5177,7 @@ function settingAnchor(key: string): string {
 
 function renderSettings(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "settings-title", "settings"));
   section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
@@ -5623,7 +5624,7 @@ function renderSettings(ctx: ViewContext): HTMLElement {
 
 function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
   const { i18n } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "docs-title", "docs"));
   section.append(

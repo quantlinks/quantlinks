@@ -83,16 +83,17 @@ subsystem and `daemon_messaging_*` metrics).
 
 ## Messages {#messages}
 
-The **Messages** surface is an instant-messenger view organized as one
-collapsible section per contact (and any unknown peer that has exchanged a
-message). Each section contains that contact's complete message history,
-presence/unread summary, reply context, attachments, shared files, and an
-inline composer addressed to that contact. Opening a visible contact section
-marks its inbound messages read and queues daemon read receipts. Unread messages
-appear in the navigation badge, the new-message indicator banner, the window
-title, and each conversation's unread summary; live refresh keeps those
-indicators current even while another field is focused. Search filters messages
-across all contact sections.
+The **Messages** surface is an instant-messenger view with a conversation list
+and one open thread. The list includes contacts and any unknown peer that has
+exchanged a message. Each row shows presence, a last-message preview, time, and
+an unread count. The open thread contains that peer's complete message history,
+reply context, attachments, shared files, and a composer addressed to that
+contact. Opening **Messages** selects the most recent conversation; opening any
+visible thread marks its inbound messages read and queues daemon read receipts.
+Unread messages appear in the navigation badge, the new-message indicator
+banner, the window title, and each conversation row; live refresh keeps those
+indicators current even while another field is focused. Search filters the
+conversation list and the messages in the open thread.
 
 The thread groups messages by day and sender, shows timestamps and
 daemon-reported delivery states (`queued`, `transmitted`, `relay_queued`,
@@ -152,12 +153,18 @@ block. Inbound/outbound message destination lists and history labels use
 contact names when present, including messages addressed to a saved mesh
 endpoint. Contacts persist in the daemon workspace store and reload in the app.
 The Contacts surface is a directory loaded from `peers.list`. It lists saved
-contacts and discovered peers together. Selecting a row opens a detail pane on
-windows at least 1280px wide, or a modal on narrower windows. Message opens the
-conversation on Messages. Send file uses `transfers.send`, Start a media
-session uses `media.request`, Remove calls `contacts.remove` after
-confirmation, and published sites open through the isolated preview dialog.
-Pairing and incoming requests stay on the Requests tab.
+contacts and discovered peers together. Directory rows show the name, presence,
+contact or discovered status, advertised services, and recent activity time.
+Search can still match last-message text; the last message itself is shown on
+Messages. Selecting a row opens a detail pane on windows at least 1280px wide,
+or a modal on narrower windows. Message opens the conversation on Messages.
+Send file uses `transfers.send`, Start a media session uses `media.request`,
+Remove calls `contacts.remove` after confirmation, and published sites open
+through the isolated preview dialog. Pairing and incoming requests stay on the
+Requests tab. All peers, Requests, and Activity keep the same Contacts heading
+and tabs. Network and Services tabs keep their destination heading in the same
+way. Other surfaces use the same compact heading and full-width workspace
+layout.
 
 Each contact card includes a **Profile** section with a **Signed services**
 list. Advertised descriptors are published by the contact as a namespaced

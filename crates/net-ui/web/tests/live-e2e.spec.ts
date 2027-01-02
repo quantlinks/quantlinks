@@ -314,6 +314,9 @@ test.describe("live Tauri bridge / netd --web E2E", () => {
     await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact (added|updated)/i);
     await expect(page.locator("#contact-list")).toContainText("Live Peer");
     await clickNav(page, "messages");
+    if ((await page.locator(`#messages-body-${PEER_ENDPOINT}`).count()) === 0) {
+      await page.locator(`#conversation-${PEER_ENDPOINT}`).click();
+    }
     await page.locator(`#messages-body-${PEER_ENDPOINT}`).fill("live two-node browser message");
     await page.locator(`#messages-send-${PEER_ENDPOINT}`).click();
     await expect(page.locator("#error-region")).not.toHaveText(/\S/);

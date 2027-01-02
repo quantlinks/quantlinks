@@ -259,16 +259,15 @@ why; re-run the plan after changing inputs. See
 
 ![Messages view with conversation list, composer, and shared files](assets/screenshots/messages.png "Messages and file sharing")
 
-The **Messages** surface lists conversations for contacts and unknown peers.
-Selecting a conversation filters the thread to that peer. **All conversations**
-keeps the mixed inbox, including relayed records. Each row shows presence, a
-last-message preview, time, and an unread count. Unread messages also appear in
-the navigation badge, the new-message indicator banner, and the window title.
-Opening a visible conversation marks those inbound messages read locally and
-queues daemon read receipts; listing the inbox or leaving a conversation
-collapsed does not mark messages read. Messages are addressed to a contact's
-mesh endpoint identifier when known (falling back to the displayed peer
-identifier), so duplicate display names do not route messages to yourself.
+The **Messages** surface is a conversation list beside one open thread.
+Each row shows presence, a last-message preview, time, and an unread count.
+Selecting a row opens that peer's history and composer. Unread messages also
+appear in the navigation badge, the new-message indicator banner, and the
+window title. Opening **Messages** shows the most recent conversation and marks
+that visible thread read, which queues daemon read receipts. Other unread
+conversations stay unread until you open them. Messages are addressed to a
+contact's mesh endpoint identifier when known (falling back to the displayed
+peer identifier), so duplicate display names do not route messages to yourself.
 Presence reports **Online** only when the contact matches a live path event or an
 authenticated mesh-link session, and **Unknown** otherwise; absence of a
 fast-path route is not reported as offline.
@@ -285,18 +284,14 @@ the conversation. It also sends a message without manually choosing an
 envelope. For a self-contained local example, see the
 [two-node walkthrough](two-node-tutorial.md):
 
-1. Open **Messages**. Select a conversation, or keep **All conversations** and
-   enter a **Destination** (the peer's local identity or display name learned
-   from an inbound frame).
+1. Open **Messages** and select a conversation from the list.
 2. Enter the **Message** body. Enter sends; Shift+Enter inserts a newline.
    Optionally open **Advanced** and set **Expiry override** in seconds
    (`0` uses the configured `[store_forward] message_expiry_secs`).
 3. Select **Send message**. The notice reports the queued message id and chosen
    envelope, for example `Message msg-002 queued over e0.`
-4. The status strip shows connection state, peer count, queue depth, airtime,
-   duty cycle, local identity, and store-and-forward usage and expiry. The
-   details pane shows the selected peer, live path RTT, mesh hops, and radio
-   attach counters.
+4. Connection, queue, and radio status stay on Diagnostics. The open thread
+   shows the selected peer, presence, and the message history.
 
 The daemon chooses E0 store-and-forward parcels for constrained/5 kbps links or
 field/deep-space presets and E1–E3 direct streams for broadband links, learns
@@ -346,6 +341,9 @@ netctl --state-dir "$STATE" --role desktop ingest-message-frames \
 ## Contacts: directory and details
 
 **Contacts** is a full-height directory of saved contacts and discovered peers.
+Each row shows the name, presence, whether the person is a saved contact or a
+discovered peer, advertised services, and recent activity time. Search still
+matches message text, and the conversation itself stays on **Messages**.
 Search and the All, Online, Contacts, Discovered, and Blocked filters narrow
 the list. Selecting a row opens the same detail body as a side pane on wide
 windows and as a modal on narrower windows. The detail shows identity,
@@ -354,7 +352,9 @@ published sites. **Message** opens that conversation on **Messages**.
 **Send file** and **Start a media session** each send one daemon command.
 **Remove** deletes a saved contact after confirmation and keeps the
 conversation history. Pairing, incoming requests, and capability delegations
-stay on **Requests**.
+stay on **Requests**. **All peers**, **Requests**, and **Activity** keep the
+same Contacts heading, tabs, and full-width layout. Network and Services tabs
+keep the same heading and layout in the same way.
 
 ## Contacts: capability delegations
 

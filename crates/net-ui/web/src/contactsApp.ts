@@ -436,11 +436,10 @@ function renderRow(ctx: ViewContext, peer: DirectoryPeer): HTMLButtonElement {
   ]
     .filter((part) => part.length > 0)
     .join(" · ");
-  const subtitle = peer.lastMessage || meta;
   row.append(
     el("span", { class: "contact-dir-main" }, [
       el("strong", { class: "contact-dir-label" }, [peer.label]),
-      el("span", { class: "contact-dir-status" }, [subtitle]),
+      el("span", { class: "contact-dir-status" }, [meta]),
     ]),
     el("span", { class: "contact-dir-side" }, [
       presence,
@@ -882,10 +881,23 @@ export function renderContactsWorkspace(ctx: ViewContext, routePeer = "", _route
   }
 
   const wide = paneMode();
-  const section = el("section", { class: "surface contacts-surface contacts-directory" });
+  const section = el("section", { class: "surface workspace-surface contacts-surface contacts-directory" });
   section.setAttribute("aria-labelledby", "surface-heading");
   const heading = el("div", { class: "contact-dir-heading" }, [
-    el("h1", { id: "surface-heading", class: "section-title" }, [ctx.i18n.t("contacts-workspace-title")]),
+    el("h1", { id: "surface-heading", class: "section-title" }, [
+      ctx.i18n.t("contacts-workspace-title"),
+      " ",
+      el(
+        "a",
+        {
+          class: "help-link",
+          href: "#/docs/delegation",
+          ariaLabel: ctx.i18n.t("help-link-aria", { control: ctx.i18n.t("contacts-workspace-title") }),
+          data: { helpAnchor: "delegation", helpControl: "contacts-workspace-title" },
+        },
+        ["?"],
+      ),
+    ]),
     el("p", { class: "contact-dir-count" }, [ctx.i18n.t("contacts-count", { count: directory.length })]),
   ]);
   const toolbar = el("div", { class: "contact-dir-toolbar" });

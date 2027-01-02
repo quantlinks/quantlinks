@@ -145,6 +145,9 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact added/i);
     await expect(page.locator("#contact-safety-0")).toHaveText(/^\d{5}/, { timeout: 5000 });
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await expect(page.locator("#conversation-session-peer")).toContainText("Online");
+    await expect(page.locator("#conversation-session-peer")).not.toContainText("Offline");
+    await page.locator("#conversation-session-peer").click();
     await expect(page.locator("#section-messages-contact-session-peer")).toContainText("Online");
     await expect(page.locator("#section-messages-contact-session-peer")).not.toContainText("Offline");
   });
@@ -263,6 +266,7 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#messages-search")).toBeVisible();
     await expect(page.locator("#section-messages-contact-blocked-peer")).toHaveCount(0);
+    await expect(page.locator("#conversation-blocked-peer")).toHaveCount(0);
   });
 
   test("saved profiles validate TOML and load into the Network draft for direct apply", async ({ page }) => {

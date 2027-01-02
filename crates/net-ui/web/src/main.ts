@@ -381,15 +381,10 @@ function buildCommands(context: ViewContext, currentRouteId: string): PaletteCom
 }
 
 async function acknowledgeOpenConversations(ctx: ViewContext): Promise<void> {
-  const peers = Array.from(
-    document.querySelectorAll<HTMLDetailsElement>('details[id^="section-messages-contact-"]'),
-  )
-    .filter((details) => details.open)
-    .map((details) => details.dataset["contactPeer"] ?? "")
-    .filter((peer) => peer.length > 0);
-  if (peers.length === 0) return;
-  const results = await Promise.all(peers.map((peer) => flushReadReceipts(ctx, peer)));
-  if (results.some(Boolean) && currentRoute().route === "messages") render();
+  const peer = ctx.state.selectedConversation;
+  if (!peer) return;
+  const changed = await flushReadReceipts(ctx, peer);
+  if (changed && currentRoute().route === "messages") render();
 }
 
 const NOTICE_TIMEOUT_MS = 5_000;

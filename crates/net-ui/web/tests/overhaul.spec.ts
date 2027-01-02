@@ -28,6 +28,7 @@ test.describe("discoverability overhaul", () => {
 
   test("peers lists known peers and opens peer actions from a message link", async ({ page }) => {
     await openApp(page, { route: "peers" });
+    await expect(page.locator("#contact-directory-list")).not.toContainText("hello from the moon");
     const rows = page.locator("#contact-directory-list .contact-dir-row");
     await expect(rows.first()).toBeVisible();
     const peer = await rows.first().getAttribute("data-peer");
@@ -100,6 +101,30 @@ test.describe("discoverability overhaul", () => {
     await expect(page.locator("#settings-filter-status")).toContainText(/No settings match/i);
     await page.locator("#settings-filter").fill("");
     await expect(page.locator("#setting-field-node-display_name")).toBeVisible();
+  });
+
+  test("contact, network, and services tabs keep the same workspace heading", async ({ page }) => {
+    await openApp(page, { route: "peers" });
+    await expect(page.locator("#surface-heading")).toContainText("Contacts");
+    await expect(page.locator("#main-content .surface")).toHaveClass(/workspace-surface/);
+    await page.locator('.surface-tab[data-surface-tab="peers-requests"]').click();
+    await expect(page.locator("#surface-heading")).toContainText("Contacts");
+    await expect(page.locator("#main-content .surface")).toHaveClass(/workspace-surface/);
+    await expect(page.locator('.surface-tab[data-surface-tab="peers"]')).toBeVisible();
+    await page.locator('.surface-tab[data-surface-tab="activity"]').click();
+    await expect(page.locator("#surface-heading")).toContainText("Contacts");
+    await expect(page.locator("#main-content .surface")).toHaveClass(/workspace-surface/);
+    await expect(page.locator('.surface-tab[data-surface-tab="peers-requests"]')).toBeVisible();
+    await navigate(page, "network");
+    await expect(page.locator("#surface-heading")).toContainText("Network");
+    await page.locator('.surface-tab[data-surface-tab="connect"]').click();
+    await expect(page.locator("#surface-heading")).toContainText("Network");
+    await page.locator('.surface-tab[data-surface-tab="resilience"]').click();
+    await expect(page.locator("#surface-heading")).toContainText("Network");
+    await navigate(page, "workloads");
+    await expect(page.locator("#surface-heading")).toContainText("Services");
+    await page.locator('.surface-tab[data-surface-tab="plugins"]').click();
+    await expect(page.locator("#surface-heading")).toContainText("Services");
   });
 
   test("services and network use humanized in-destination tabs", async ({ page }) => {

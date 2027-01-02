@@ -17,6 +17,9 @@ if (typeof document !== "undefined") {
           ? target.parentElement
           : null;
     const control = element?.closest<HTMLElement>("button, [role='button'], a");
+    if (control?.classList.contains("conversation-item") || control?.classList.contains("messages-back")) {
+      return;
+    }
     if (control) lastActivatedId = control.id;
   };
   for (const name of ["click", "mousedown", "pointerdown", "touchstart"]) {
@@ -59,7 +62,7 @@ export function clearActionErrors(): void {
 function rememberFallback(anchorId: string): void {
   const anchor = document.getElementById(anchorId);
   const container =
-    anchor?.closest<HTMLElement>(".page-section[id], .card[id]") ??
+    anchor?.closest<HTMLElement>(".page-section[id], .card[id], .chat-thread[id]") ??
     anchor?.closest<HTMLElement>("section[id]");
   if (container?.id) fallbacks.set(anchorId, container.id);
 }
