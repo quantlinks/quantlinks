@@ -58,6 +58,10 @@ impl Remote {
         self.listings.values().map(|l| l.sites.len()).sum()
     }
 
+    pub(super) fn publishers(&self) -> Vec<String> {
+        self.listings.keys().cloned().collect()
+    }
+
     pub(super) fn view(&self, ctx: &Ctx, peer: &str, id: &str) -> Option<Value> {
         if ctx.is_blocked(peer) {
             return None;

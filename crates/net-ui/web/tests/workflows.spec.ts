@@ -238,8 +238,8 @@ test.describe("incoming workflows", () => {
     await page.locator("#contact-add-button").click();
     await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Contact added");
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await page.locator("#conversation-peer-files").click();
     await expect(page.locator("#section-messages-contact-peer-files")).toHaveCount(1);
-    await openAllPageSections(page);
     await page.locator("#chat-file-input-peer-files").setInputFiles({
       name: "plan.txt",
       mimeType: "text/plain",
@@ -256,8 +256,8 @@ test.describe("incoming workflows", () => {
     await page.getByRole("button", { name: "Delete selected" }).click();
     await expect(page.locator(".shared-file-row")).toHaveCount(0);
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await page.locator("#conversation-peer-files").click();
     await expect(page.locator("#section-messages-contact-peer-files")).toHaveCount(1);
-    await openAllPageSections(page);
     await expect(page.locator(".chat-file-removed")).toBeVisible();
     await expect(page.locator(".chat-file-removed")).toContainText("File deleted");
   });
@@ -274,8 +274,8 @@ test.describe("incoming workflows", () => {
     await page.locator("#contact-add-button").click();
     await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText("Contact added");
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await page.locator("#conversation-peer-delete").click();
     await expect(page.locator("#section-messages-contact-peer-delete")).toHaveCount(1);
-    await openAllPageSections(page);
     await page.locator("#chat-file-input-peer-delete").setInputFiles({
       name: "drop.txt",
       mimeType: "text/plain",
@@ -342,7 +342,7 @@ test.describe("incoming workflows", () => {
       "section-network-vpn-groups",
     );
     await page.locator('.app-nav a[data-route="peers"]').click();
-    const open = page.locator(".peer-row-actions .peer-action").first();
+    const open = page.locator("#contact-directory-list .contact-dir-row").first();
     await expect(open).toHaveJSProperty("tagName", "BUTTON");
   });
 

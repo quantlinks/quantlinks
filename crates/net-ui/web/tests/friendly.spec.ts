@@ -145,6 +145,9 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#notice-region:not(.empty), [data-action-notice]")).toContainText(/Contact added/i);
     await expect(page.locator("#contact-safety-0")).toHaveText(/^\d{5}/, { timeout: 5000 });
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await expect(page.locator("#conversation-session-peer")).toContainText("Online");
+    await expect(page.locator("#conversation-session-peer")).not.toContainText("Offline");
+    await page.locator("#conversation-session-peer").click();
     await expect(page.locator("#section-messages-contact-session-peer")).toContainText("Online");
     await expect(page.locator("#section-messages-contact-session-peer")).not.toContainText("Offline");
   });
@@ -185,6 +188,72 @@ test.describe("friendly control-plane workspace", () => {
     await expect(page.locator("#contact-services-empty-0")).toHaveCount(0);
   });
 
+  test("opens a contact workspace with message, transfer, media, services, and a published site preview", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-mira&name=Mira");
+    await page.locator("#contact-add-petname").fill("Mira");
+    await page.locator("#contact-add-button").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Contact added");
+    await page.locator("#contact-refresh-services-0").click();
+    await expect(page.locator("#contact-services-0")).toContainText("Site");
+
+    await page.locator('.app-nav a[data-route="peers"]').click();
+    await expect(page.locator("#contact-directory-list")).toBeVisible();
+    await page.locator("#contact-directory-list .contact-dir-row", { hasText: "Mira" }).click();
+    await expect(page).toHaveURL(/#\/contacts\/peer-mira$/);
+    const listPane = page.locator("#contact-list-pane");
+    await expect(listPane).toBeVisible();
+    await expect(listPane.locator(".contact-dir-row.selected")).toContainText("Mira");
+    await expect(page.locator("#peer-safety-number")).toHaveText(/^(?:\d{5} ){11}\d{5}$/, { timeout: 5000 });
+
+    await expect(page.locator("#contact-hub-service-list .contact-service")).toHaveCount(3);
+    const sites = page.locator("#contact-hub-sites");
+    await expect(sites).toContainText("peer-mira notes");
+    await expect(sites).toContainText("p2p://share/share-1");
+    await sites.locator(".contact-hub-site-open").click();
+    await expect(page.locator("#site-preview-dialog")).toBeVisible();
+    await page.locator("#site-preview-close").click();
+    await expect(page.locator("#site-preview-dialog")).toHaveCount(0);
+
+    await page.locator("#contact-hub-refresh-sites").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain(
+      "Published sites refreshed for Mira (1).",
+    );
+
+    await expect(page.locator("#peer-focus-transfer")).toBeVisible();
+    await page.locator("#peer-focus-media").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain(
+      "Media session requested",
+    );
+    await page.locator("#peer-open-message").click();
+    await expect(page).toHaveURL(/#\/messages$/);
+  });
+
+  test("removes a saved contact from the detail pane", async ({ page }) => {
+    await openApp(page, { route: "peers-requests" });
+    await page.locator("#contact-add-input").fill("p2p://contact?peer=peer-mira&name=Mira");
+    await page.locator("#contact-add-petname").fill("Mira");
+    await page.locator("#contact-add-button").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Contact added");
+    await page.locator('.app-nav a[data-route="peers"]').click();
+    await page.locator("#contact-directory-list .contact-dir-row", { hasText: "Mira" }).click();
+    await expect(page.locator("#contact-detail-remove")).toBeVisible();
+    await page.locator("#contact-detail-remove").click();
+    await expect(page.locator("#contact-remove-confirm")).toBeVisible();
+    await page.locator("#contact-detail-remove-confirm").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Contact removed");
+    await expect(page.locator("#contact-directory-list .contact-dir-row", { hasText: "Mira" })).toHaveCount(0);
+  });
+
+  test("saves a discovered peer from the contact detail", async ({ page }) => {
+    await openApp(page, { route: "peers" });
+    await page.locator("#contact-directory-list .contact-dir-row", { hasText: "moon" }).click();
+    await expect(page.locator("#contact-detail")).toBeVisible();
+    await page.locator("#contact-detail-save").click();
+    await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Contact added");
+    await expect(page.locator("#contact-detail-save")).toHaveCount(0);
+  });
+
   test("invalid contact links and blocked recipients show clear errors", async ({ page }) => {
     await openApp(page, { route: "peers-requests" });
     await page.locator("#contact-add-input").fill("https://example.invalid/not-a-link");
@@ -197,6 +266,7 @@ test.describe("friendly control-plane workspace", () => {
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#messages-search")).toBeVisible();
     await expect(page.locator("#section-messages-contact-blocked-peer")).toHaveCount(0);
+    await expect(page.locator("#conversation-blocked-peer")).toHaveCount(0);
   });
 
   test("saved profiles validate TOML and load into the Network draft for direct apply", async ({ page }) => {

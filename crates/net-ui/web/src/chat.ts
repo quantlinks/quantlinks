@@ -4,7 +4,6 @@ import type { MessageRecord, SendMessageResponse } from "./api";
 import { actionAnchorId, clearActionError, setActionError } from "./actionFeedback";
 import { el } from "./dom";
 import { friendlyErrorMessage } from "./errors";
-import { pageSection } from "./layout";
 import type { I18n } from "./i18n";
 import type { AppState, ChatAttachment, ResourcePreview } from "./state";
 import { latestPaths, loadState, saveChatLastRead, saveStringMap } from "./state";
@@ -27,6 +26,7 @@ const MAX_ATTACHMENT_BYTES = 4 * 1024 * 1024;
 const MAX_ATTACHMENTS = 8;
 const MAX_MESSAGE_BODY_BYTES = 64 * 1024;
 const DRAFT_ALL_KEY = "*";
+let conversationsListOnly = false;
 
 function contactPresence(
   state: AppState,
@@ -176,6 +176,7 @@ function persistConversationDraft(state: AppState): void {
 
 export function selectConversation(state: AppState, peer: string): void {
   persistConversationDraft(state);
+  conversationsListOnly = false;
   state.selectedConversation = peer;
   if (peer) state.messageDraftDestination = peer;
   state.messageDraftBody = state.conversationDrafts[peer || DRAFT_ALL_KEY] ?? "";
@@ -927,9 +928,19 @@ function peerKey(peer: string): string {
   return peer.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 96) || "conversation";
 }
 
-export function renderChat(ctx: ViewContext): HTMLElement {
+export interface RenderChatOptions {
+  /** Render only this conversation (used by the contact workspace). */
+  peer?: string;
+  /** Hide the conversation search toolbar and open the thread unconditionally. */
+  embedded?: boolean;
+}
+
+export function renderChat(ctx: ViewContext, options: RenderChatOptions = {}): HTMLElement {
   const { i18n, state, client } = ctx;
-  const rootEl = el("div", { class: "chat-stack", id: "chat-card" });
+  const rootEl = el("div", {
+    class: options.embedded ? "chat-stack chat-stack-embedded" : "chat-stack",
+    id: options.embedded ? "contact-chat-card" : "chat-card",
+  });
 
   const searchInput = el("input", {
     id: "messages-search",
@@ -948,43 +959,125 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       ctx.rerender();
     }, 150);
   });
-  const searchWrap = el("div", { class: "card messages-toolbar" }, [
-    el("div", { class: "form-row chat-search-row" }, [
-      el("label", { class: "field-label", for: "messages-search" }, [i18n.t("chat-search-label")]),
-      searchInput,
-    ]),
-  ]);
-  if (state.messageSearch.length > 0) {
-    const clearButton = el(
-      "button",
-      { type: "button", id: "messages-search-clear", class: "secondary-button", ariaLabel: i18n.t("chat-search-clear") },
-      [i18n.t("chat-search-clear")],
-    );
-    clearButton.addEventListener("click", () => {
-      state.messageSearch = "";
-      ctx.rerender();
-    });
-    searchWrap.append(clearButton);
+  if (!options.embedded) {
+    const searchWrap = el("div", { class: "card messages-toolbar" }, [
+      el("div", { class: "form-row chat-search-row" }, [
+        el("label", { class: "field-label", for: "messages-search" }, [i18n.t("chat-search-label")]),
+        searchInput,
+      ]),
+    ]);
+    if (state.messageSearch.length > 0) {
+      const clearButton = el(
+        "button",
+        { type: "button", id: "messages-search-clear", class: "secondary-button", ariaLabel: i18n.t("chat-search-clear") },
+        [i18n.t("chat-search-clear")],
+      );
+      clearButton.addEventListener("click", () => {
+        state.messageSearch = "";
+        ctx.rerender();
+      });
+      searchWrap.append(clearButton);
+    }
+    rootEl.append(searchWrap);
   }
-  rootEl.append(searchWrap);
 
   if (!state.messages) {
     rootEl.append(el("p", { class: "loading", role: "status", id: "messages-loading" }, [i18n.t("loading")]));
   }
 
-  const query = state.messageSearch.trim().toLowerCase();
-  const peers = conversationPeers(state).slice().sort((left, right) => {
-    const leftLast = messagesForConversation(state, left).at(-1)?.created_ms ?? 0;
-    const rightLast = messagesForConversation(state, right).at(-1)?.created_ms ?? 0;
-    if (leftLast !== rightLast) return rightLast - leftLast;
-    return conversationLabel(state, left).localeCompare(conversationLabel(state, right));
-  });
+  const query = options.embedded ? "" : state.messageSearch.trim().toLowerCase();
+  const peers = options.peer
+    ? [options.peer]
+    : conversationPeers(state).slice().sort((left, right) => {
+        const leftLast = messagesForConversation(state, left).at(-1)?.created_ms ?? 0;
+        const rightLast = messagesForConversation(state, right).at(-1)?.created_ms ?? 0;
+        if (leftLast !== rightLast) return rightLast - leftLast;
+        return conversationLabel(state, left).localeCompare(conversationLabel(state, right));
+      });
   if (peers.length === 0) {
     rootEl.append(el("p", { class: "empty", id: "messages-empty" }, [i18n.t("messages-empty")]));
     return rootEl;
   }
 
+  if (state.selectedConversation) conversationsListOnly = false;
+  const selectedKey = canonicalPeer(state, state.selectedConversation);
+  let activePeer = peers.find((peer) => canonicalPeer(state, peer) === selectedKey) ?? "";
+  if (!activePeer && !conversationsListOnly && !options.embedded) {
+    activePeer = peers[0] ?? "";
+    if (activePeer) state.selectedConversation = activePeer;
+  }
+  if (options.peer) activePeer = options.peer;
+  if (conversationsListOnly) activePeer = "";
+
+  const layout = el("div", {
+    class: activePeer ? "chat-layout messages-chat with-thread" : "chat-layout messages-chat",
+    id: "messages-chat",
+  });
+  const list = el("div", {
+    class: "conversation-list",
+    id: "messages-conversation-list",
+    role: "list",
+    ariaLabel: i18n.t("chat-conversations"),
+  });
   for (const peer of peers) {
+    const label = conversationLabel(state, peer);
+    const safe = peerKey(peer);
+    const thread = messagesForConversation(state, peer).slice().sort((a, b) => a.created_ms - b.created_ms);
+    const lastMessage = thread.at(-1);
+    const preview = lastMessage
+      ? lastMessage.body.replace(/\s+/g, " ").trim().slice(0, 72)
+      : i18n.t("chat-no-preview");
+    const haystack = `${label} ${peer} ${preview} ${thread.map((message) => message.body).join(" ")}`.toLowerCase();
+    if (query.length > 0 && !haystack.includes(query)) continue;
+    const presenceState = peerPresence(state, peer);
+    const presenceLabel =
+      presenceState === "online"
+        ? i18n.t("chat-contact-online")
+        : presenceState === "offline"
+          ? i18n.t("chat-contact-offline")
+          : i18n.t("chat-contact-unknown");
+    const unread = unreadMessages(state, peer).length;
+    const selected = Boolean(activePeer) && canonicalPeer(state, peer) === canonicalPeer(state, activePeer);
+    const row = el("button", {
+      type: "button",
+      id: `conversation-${safe}`,
+      class: selected ? "conversation-item selected" : "conversation-item",
+      data: { peer, focusKey: `conversation-${safe}` },
+    });
+    if (selected) row.setAttribute("aria-current", "true");
+    row.append(
+      el("span", { class: "conversation-copy" }, [
+        el("strong", { class: "conversation-name" }, [label]),
+        el("span", { class: "conversation-preview" }, [preview]),
+        el("span", { class: `conversation-presence ${presenceState}` }, [
+          el("span", { class: `presence-dot ${presenceState}`, ariaHidden: true }),
+          presenceLabel,
+        ]),
+      ]),
+      el("span", { class: "conversation-meta" }, [
+        lastMessage ? el("span", { class: "conversation-time" }, [i18n.relativeTime(lastMessage.created_ms, Date.now())]) : "",
+        unread > 0 ? el("span", { class: "conversation-unread" }, [String(unread)]) : "",
+      ]),
+    );
+    row.addEventListener("click", () => {
+      conversationsListOnly = false;
+      selectConversation(state, peer);
+      ctx.rerender();
+      void flushReadReceipts(ctx, peer).then((changed) => {
+        if (changed) ctx.rerender();
+        return undefined;
+      });
+    });
+    list.append(el("div", { role: "listitem" }, [row]));
+  }
+  if (list.childElementCount === 0) {
+    list.append(el("p", { class: "empty", id: "messages-search-empty" }, [i18n.t("chat-search-empty")]));
+  }
+  const threadPane = el("div", { class: "chat-thread-pane", id: "messages-thread-pane" });
+  layout.append(list, threadPane);
+  rootEl.append(layout);
+
+  for (const peer of activePeer ? [activePeer] : []) {
     const label = conversationLabel(state, peer);
     const safe = peerKey(peer);
     const presenceState = peerPresence(state, peer);
@@ -996,11 +1089,8 @@ export function renderChat(ctx: ViewContext): HTMLElement {
           : i18n.t("chat-contact-unknown");
     const unread = unreadMessages(state, peer).length;
     const thread = messagesForConversation(state, peer).slice().sort((a, b) => a.created_ms - b.created_ms);
-    const lastMessage = thread.at(-1);
-    const preview = lastMessage
-      ? lastMessage.body.replace(/\s+/g, " ").trim().slice(0, 72)
-      : i18n.t("chat-no-preview");
-    const description = `${presenceLabel}${unread > 0 ? ` · ${i18n.t("chat-unread-count", { count: unread })}` : ""} · ${preview}`;
+    const description =
+      unread > 0 ? `${presenceLabel} · ${i18n.t("chat-unread-count", { count: unread })}` : presenceLabel;
     const rows = thread.filter((message) => {
       if (query.length === 0) return true;
       const haystack = `${message.body} ${message.source} ${message.destination} ${contactLabel(state.contacts, message.source)} ${contactLabel(state.contacts, message.destination)}`.toLowerCase();
@@ -1079,7 +1169,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
       name: "body",
       ariaLabel: i18n.t("messages-body-label"),
     });
-    body.rows = 3;
+    body.rows = 2;
     body.value = state.conversationDrafts[peer] ?? "";
     const byteCount = el("p", { class: "chat-byte-count", id: `messages-byte-count-${safe}` }, [
       i18n.t("chat-byte-count", {
@@ -1349,14 +1439,12 @@ export function renderChat(ctx: ViewContext): HTMLElement {
     const composerChildren: Array<Node | string | null | undefined> = [
       contactOptions,
       typing,
-      el("div", { class: "form-row" }, [
-        el("label", { class: "field-label", for: bodyId }, [i18n.t("messages-body-label")]),
+      el("div", { class: "form-row chat-composer-body" }, [
+        el("label", { class: "field-label visually-hidden", for: bodyId }, [i18n.t("messages-body-label")]),
         body,
       ]),
-      byteCount,
-      el("p", { class: "explainer" }, [i18n.t("chat-enter-hint")]),
       fileInput,
-      el("div", { class: "chat-attach-row" }, [filePick, dropzone]),
+      dropzone,
     ];
     if (trayForPeer.length > 0) {
       const tray = el("div", { class: "chat-attachment-tray", id: `chat-attachment-tray-${safe}` });
@@ -1370,21 +1458,28 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         expiry,
       ]),
     ]);
-    composerChildren.push(advanced);
     composerChildren.push(
-      el("div", { class: "action-row" }, [
-        send,
-        el("a", {
-          class: "help-link",
-          href: "#/docs/control-message-send",
-          ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }),
-          data: { helpAnchor: "control-message-send", helpControl: "messages-send" },
-        }, ["?"]),
+      el("div", { class: "chat-composer-toolbar" }, [
+        filePick,
+        advanced,
+        el("div", { class: "chat-composer-meta" }, [
+          byteCount,
+          el("p", { class: "explainer" }, [i18n.t("chat-enter-hint")]),
+        ]),
+        el("div", { class: "action-row" }, [
+          send,
+          el("a", {
+            class: "help-link",
+            href: "#/docs/control-message-send",
+            ariaLabel: i18n.t("help-link-aria", { control: i18n.t("messages-send") }),
+            data: { helpAnchor: "control-message-send", helpControl: "messages-send" },
+          }, ["?"]),
+        ]),
       ]),
     );
     children.push(
       el("div", { class: "chat-composer" }, [
-        el("h3", {}, [i18n.t("chat-composer-title")]),
+        el("h3", { class: "visually-hidden" }, [i18n.t("chat-composer-title")]),
         ...composerChildren,
       ]),
     );
@@ -1410,6 +1505,7 @@ export function renderChat(ctx: ViewContext): HTMLElement {
           for (const id of ids) delete state.chatMessageConversations[id];
           saveStringMap("quantlinks.ui.chat.message-conversations.v1", state.chatMessageConversations);
           state.selectedConversation = "";
+          conversationsListOnly = false;
           await loadState(client, state);
         } catch (error) {
           state.error = friendlyErrorMessage(error instanceof Error ? error.message : String(error), i18n);
@@ -1417,28 +1513,64 @@ export function renderChat(ctx: ViewContext): HTMLElement {
         ctx.rerender();
       })();
     });
-    children.push(deleteThread);
-
-    const sectionEl = pageSection({
-      id: `messages-contact-${safe}`,
-      title: label,
-      description,
-      openByDefault: state.selectedConversation === peer,
-      children,
+    const back = el(
+      "button",
+      { type: "button", id: "messages-back", class: "secondary-button messages-back" },
+      [i18n.t("chat-back-conversations")],
+    );
+    back.addEventListener("click", () => {
+      conversationsListOnly = true;
+      state.selectedConversation = "";
+      ctx.rerender();
     });
-    sectionEl.dataset["contactPeer"] = peer;
-    sectionEl.addEventListener("toggle", () => {
-      if (!(sectionEl instanceof HTMLDetailsElement) || !sectionEl.open) return;
-      state.selectedConversation = peer;
-      state.messageDraftDestination = peer;
-      void flushReadReceipts(ctx, peer).then((changed) => {
-        if (changed) ctx.rerender();
-        return undefined;
-      });
+    const sectionEl = el("div", {
+      class: "chat-thread",
+      id: `section-messages-contact-${safe}`,
+      data: { contactPeer: peer },
     });
-    rootEl.append(sectionEl);
+    sectionEl.append(
+      el("header", { class: "chat-thread-header" }, [
+        back,
+        el("div", { class: "chat-thread-heading" }, [
+          el("h2", { class: "chat-thread-title", id: `messages-thread-title-${safe}` }, [label]),
+          el("p", { class: "chat-thread-subtitle" }, [description]),
+        ]),
+        deleteThread,
+      ]),
+    );
+    for (const child of children) {
+      if (child === null || child === undefined) continue;
+      sectionEl.append(child);
+    }
+    threadPane.append(sectionEl);
+  }
+  if (!activePeer) {
+    threadPane.append(el("p", { class: "empty", id: "messages-select-conversation" }, [i18n.t("chat-select-conversation")]));
   }
   return rootEl;
+}
+
+export function conversationUnreadCount(state: AppState, peer: string): number {
+  return unreadMessages(state, peer).length;
+}
+
+export function conversationPreview(state: AppState, peer: string): string {
+  const thread = messagesForConversation(state, peer).slice().sort((a, b) => a.created_ms - b.created_ms);
+  const lastMessage = thread.at(-1);
+  if (!lastMessage) return "";
+  return lastMessage.body.replace(/\s+/g, " ").trim().slice(0, 96);
+}
+
+export function conversationLastActivityMs(state: AppState, peer: string): number {
+  return messagesForConversation(state, peer).at(-1)?.created_ms ?? 0;
+}
+
+export function conversationPresence(state: AppState, peer: string): "online" | "offline" | "unknown" {
+  return peerPresence(state, peer);
+}
+
+export function canPeersChat(state: AppState, peer: string): boolean {
+  return conversationPeers(state).includes(peer);
 }
 
 export function chatUnreadCount(state: AppState): number {

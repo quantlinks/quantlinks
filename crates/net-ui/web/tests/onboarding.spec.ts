@@ -253,7 +253,6 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect.poll(() => regionText(page, "#notice-region:not(.empty), [data-action-notice]")).toContain("Contact added");
     await page.locator('.app-nav a[data-route="messages"]').click();
     await expect(page.locator("#section-messages-contact-moon")).toHaveCount(1);
-    await openAllPageSections(page);
 
     const moonSection = page.locator("#section-messages-contact-moon");
     await expect(moonSection).toContainText("hello from the moon");
@@ -264,8 +263,6 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     await expect(page.locator("#chat-empty-moon")).toContainText("No messages match");
     await page.locator("#messages-search-clear").click();
 
-    await page.locator("#section-messages-contact-moon > summary").click();
-    await page.locator("#section-messages-contact-moon > summary").click();
     await page.locator("#message-reply-msg-001").click();
     await expect(page.locator("#messages-reply-banner-moon")).toContainText("hello from the moon");
     await page.locator("#messages-body-moon").fill("reply body");
@@ -277,6 +274,7 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
     const replyText = await moonSection.locator(".chat-message").last().innerText();
     expect(replyText.split("hello from the moon").length - 1).toBe(1);
 
+    await page.locator("#conversation-peer-file").click();
     const fileSection = page.locator("#section-messages-contact-peer-file");
     await expect(fileSection).toHaveCount(1);
     await page.locator("#chat-file-input-peer-file").setInputFiles({
@@ -328,8 +326,8 @@ test.describe("guided onboarding, dashboard, and modern chat", () => {
       await route.continue();
     });
     await page.locator('.app-nav a[data-route="messages"]').click();
+    await page.locator("#conversation-peer-retry").click();
     await expect(page.locator("#section-messages-contact-peer-retry")).toHaveCount(1);
-    await openAllPageSections(page);
     const section = page.locator("#section-messages-contact-peer-retry");
     await page.locator("#chat-file-input-peer-retry").setInputFiles({
       name: "retry.txt",

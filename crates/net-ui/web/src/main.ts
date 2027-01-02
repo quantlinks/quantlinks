@@ -13,12 +13,11 @@ import { friendlyErrorMessage } from "./errors";
 import { createState, derivedConnectionKind, loadState, refreshLiveState } from "./state";
 import { lucideIcon, type NavIconName } from "./icons";
 import { parseContactLink } from "./workspace";
+import { closeContactDetail, closeContactMenu, directoryPeers, ensureDirectory, isContactDetailOpen, reloadDirectory } from "./contactsApp";
 import { chatUnreadCount, flushReadReceipts } from "./chat";
 import { renderNotificationBell } from "./workflowUi";
 import {
   SURFACES,
-  closePeerContextMenu,
-  collectPeerDirectory,
   ensureSurfaceHelpAnchor,
   isSiteBrowserOpen,
   performConnectionCheck,
@@ -84,7 +83,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { route: "overview", labelKey: "nav-home", match: ["overview", "setup"], icon: "layout-dashboard" },
   { route: "messages", labelKey: "nav-messages", match: ["messages"], icon: "message-square" },
-  { route: "peers", labelKey: "nav-peers", match: ["peers", "peer", "peers-requests", "activity", "transfers", "media", "files"], icon: "users" },
+  { route: "peers", labelKey: "nav-peers", match: ["peers", "contacts", "peer", "peers-requests", "activity", "transfers", "media", "files"], icon: "users" },
   { route: "network", labelKey: "nav-network", match: ["network", "connect", "policy", "resilience", "policy-resilience"], icon: "network" },
   { route: "workloads", labelKey: "nav-services", match: ["workloads", "sites", "plugins"], icon: "layers" },
   { route: "diagnostics", labelKey: "nav-diagnostics", match: ["diagnostics"], icon: "activity" },
@@ -99,19 +98,38 @@ function safeDecodeHash(value: string): string {
   }
 }
 
-function currentRoute(): { route: string; docAnchor: string | null; routeParam: string } {
+interface CurrentRoute {
+  route: string;
+  docAnchor: string | null;
+  routeParam: string;
+  routeExtra: string;
+}
+
+function currentRoute(): CurrentRoute {
   const hash = window.location.hash.replace(/^#/, "");
   const path = hash.startsWith("/") ? hash.slice(1) : hash;
   const [route, ...rest] = path.split("/");
   const extra = rest.join("/");
   if (route === "docs") {
-    return { route: "docs", docAnchor: extra.length > 0 ? safeDecodeHash(extra) : null, routeParam: "" };
+    return { route: "docs", docAnchor: extra.length > 0 ? safeDecodeHash(extra) : null, routeParam: "", routeExtra: "" };
   }
-  if (route === "peer") {
-    return { route: "peer", docAnchor: null, routeParam: safeDecodeHash(extra) };
+  if (route === "peer" || route === "contacts" || route === "peers") {
+    const [rawPeer = ""] = rest;
+    return {
+      route: route === "peer" ? "contacts" : route,
+      docAnchor: null,
+      routeParam: rawPeer.length > 0 ? safeDecodeHash(rawPeer) : "",
+      routeExtra: "",
+    };
   }
   const known = SURFACES.find((surface) => surface.route === route);
-  return { route: known?.route ?? "overview", docAnchor: null, routeParam: "" };
+  const canonical = known?.route ?? "overview";
+  return {
+    route: canonical,
+    docAnchor: null,
+    routeParam: "",
+    routeExtra: "",
+  };
 }
 
 async function waitForAppsToStop(deadline = Date.now() + 15_000): Promise<boolean> {
@@ -327,24 +345,24 @@ function buildCommands(context: ViewContext, currentRouteId: string): PaletteCom
       },
     });
   }
-  for (const peer of collectPeerDirectory(context)) {
+  for (const peer of directoryPeers()) {
     add({
-      id: `peer.open.${peer.peer}`,
+      id: `peer.open.${peer.id}`,
       label: `${tr.t("peers-open")} ${peer.label}`,
-      keywords: ["peer", "contact", peer.peer],
+      keywords: ["peer", "contact", peer.id],
       group: "views",
       icon: "users",
-      run: () => navigateTo(`peer/${encodeURIComponent(peer.peer)}`, render),
+      run: () => navigateTo(`contacts/${encodeURIComponent(peer.id)}`, render),
     });
     add({
-      id: `peer.message.${peer.peer}`,
+      id: `peer.message.${peer.id}`,
       label: `${tr.t("peers-message")} ${peer.label}`,
-      keywords: ["peer", "chat", "message", peer.peer],
+      keywords: ["peer", "chat", "message", peer.id],
       group: "commands",
       icon: "message-square",
       run: () => {
-        appState.selectedConversation = peer.peer;
-        appState.messageDraftDestination = peer.peer;
+        appState.selectedConversation = peer.conversationId || peer.id;
+        appState.messageDraftDestination = peer.endpoint || peer.id;
         navigateTo("messages", render);
       },
     });
@@ -363,15 +381,10 @@ function buildCommands(context: ViewContext, currentRouteId: string): PaletteCom
 }
 
 async function acknowledgeOpenConversations(ctx: ViewContext): Promise<void> {
-  const peers = Array.from(
-    document.querySelectorAll<HTMLDetailsElement>('details[id^="section-messages-contact-"]'),
-  )
-    .filter((details) => details.open)
-    .map((details) => details.dataset["contactPeer"] ?? "")
-    .filter((peer) => peer.length > 0);
-  if (peers.length === 0) return;
-  const results = await Promise.all(peers.map((peer) => flushReadReceipts(ctx, peer)));
-  if (results.some(Boolean) && currentRoute().route === "messages") render();
+  const peer = ctx.state.selectedConversation;
+  if (!peer) return;
+  const changed = await flushReadReceipts(ctx, peer);
+  if (changed && currentRoute().route === "messages") render();
 }
 
 const NOTICE_TIMEOUT_MS = 5_000;
@@ -434,7 +447,7 @@ function dismissalButton(target: "notice" | "error"): HTMLButtonElement {
 }
 
 function render(): void {
-  closePeerContextMenu();
+  closeContactMenu();
   persistLaunchToken();
   const scrollState = new Map<string, { top: number; left: number }>();
   for (const node of document.querySelectorAll<HTMLElement>("[data-scroll-key]")) {
@@ -446,7 +459,7 @@ function render(): void {
   const activeId = activeElement?.id ?? "";
   const activeFocusKey = activeElement?.dataset["focusKey"] ?? "";
   const hadFocus = activeElement !== null && activeElement !== document.body;
-  const { route, docAnchor: requestedDocAnchor, routeParam } = currentRoute();
+  const { route, docAnchor: requestedDocAnchor, routeParam, routeExtra } = currentRoute();
   const routeChanged = route !== lastRenderedRoute;
   if (routeChanged) clearActionErrors();
   const chatLog = document.getElementById("chat-log");
@@ -474,6 +487,8 @@ function render(): void {
       state.error = message;
     },
   };
+  if ((route === "peers" || route === "contacts") && routeChanged) reloadDirectory(context);
+  else ensureDirectory(context);
 
   const commands = buildCommands(context, route);
   activeCommands = commands;
@@ -658,7 +673,7 @@ function render(): void {
   if (!loaded) {
     main.append(el("p", { class: "loading" }, [i18n.t("loading")]));
   } else {
-    main.append(renderSurface(route, docAnchor, context, routeParam));
+    main.append(renderSurface(route, docAnchor, context, routeParam, routeExtra));
     void maybeAutoCheckUpdates(client, i18n);
   }
 
@@ -719,7 +734,7 @@ function render(): void {
     composer.setSelectionRange(state.messageComposerCaretStart, state.messageComposerCaretEnd);
   }
 
-  if (isOverlayOpen()) {
+  if (isOverlayOpen() || isContactDetailOpen()) {
     // Overlay rendering owns initial focus; do not pull it back to the page.
     lastRenderedRoute = route;
     updateUnreadIndicators();
@@ -767,6 +782,12 @@ function commandSetError(message: string): void {
 }
 
 window.addEventListener("keydown", (event) => {
+  if (isContactDetailOpen() && event.key !== "Escape" && event.key !== "Tab") {
+    if (event.key.toLowerCase() === "k" || event.key === "?" || event.metaKey || event.ctrlKey) {
+      event.preventDefault();
+    }
+    if (!isEditableFocus()) return;
+  }
   if (event.key.toLowerCase() === "k" && (event.metaKey || event.ctrlKey) && !event.altKey) {
     event.preventDefault();
     if (isOverlayOpen()) closeOverlays(render);
@@ -778,6 +799,13 @@ window.addEventListener("keydown", (event) => {
     closeOverlays(render);
     return;
   }
+  if (event.key === "Escape" && isContactDetailOpen()) {
+    event.preventDefault();
+    closeContactDetail();
+    render();
+    return;
+  }
+  if (isContactDetailOpen()) return;
   if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditableFocus()) {
     event.preventDefault();
     if (isOverlayOpen()) closeOverlays(render);

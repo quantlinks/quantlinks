@@ -116,6 +116,7 @@ is `contacts`. Only `public` sites appear in the shared service catalog.
 | `sites.set_visibility` | `{id, visibility, selected?}` | `Site` |
 | `sites.unpublish` | `{id}` | `{id, unpublished: true}` |
 | `sites.audience.list` | `{id?}` | `{people: [{peer, name, contact, verified, selected, online}]}` |
+| `sites.publishers.list` | `{}` | `{peers: [<endpoint>]}` of publishers with a locally known listing |
 | `sites.peer.list` | `{peer}` | `PeerSites` |
 | `sites.peer.refresh` | `{peer, timeout_ms?}` | `PeerSites` |
 | `sites.open` | `{id, timeout_ms?}` | `Site` + `assets` |

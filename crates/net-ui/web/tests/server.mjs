@@ -631,7 +631,115 @@ function workflowStateFor(workspace) {
   return workspace.workflow;
 }
 
-function handleWorkflowCall(workspace, operation, args, _payloadHex) {
+function mockSafetyNumber(peer) {
+  const digits = Array.from({ length: 60 }, (_, index) => String((peer.charCodeAt(index % Math.max(peer.length, 1)) + index) % 10)).join("");
+  return digits.replace(/(\d{5})(?=\d)/g, "$1 ");
+}
+
+function mockContactView(contact) {
+  const endpoint = String(contact.endpoint || "");
+  const id = endpoint || String(contact.peer || "");
+  const blocked = Boolean(contact.blocked);
+  return {
+    id,
+    endpoint,
+    peer: String(contact.peer || id),
+    label: String(contact.petname || contact.claimed_name || contact.peer || id),
+    petname: String(contact.petname || ""),
+    claimed_name: String(contact.claimed_name || ""),
+    note: String(contact.note || ""),
+    authenticated: endpoint.length > 0,
+    verified: Boolean(contact.verified) && !blocked,
+    blocked,
+    auto_accept: false,
+    created_at_ms: Number(contact.created_at_ms || 0),
+    presence: blocked ? "offline" : "online",
+    online: !blocked,
+    rtt_ms: blocked ? null : 12,
+    conversation_id: id,
+    safety_number: mockSafetyNumber(id),
+    link: endpoint ? `p2p://contact?peer=${endpoint}` : null,
+    services: blocked ? [] : structuredClone(contact.services ?? []),
+  };
+}
+
+function mockDirectory(workspace) {
+  const wf = workflowStateFor(workspace);
+  const rows = new Map();
+  const add = (raw, extra = {}) => {
+    const id = String(raw || "").trim();
+    if (!id || id === "lunar-ops" || id === wf.me) return;
+    const existing = rows.get(id) ?? {
+      id,
+      endpoint: /^[0-9a-f]{32}$/i.test(id) ? id.toLowerCase() : "",
+      peer: id,
+      label: id.length > 16 ? id.slice(0, 12) : id,
+      claimed_name: "",
+      contact: false,
+      discovered: true,
+      blocked: false,
+      verified: false,
+      presence: "online",
+      online: true,
+      rtt_ms: 12,
+      unread: 0,
+      last_activity_ms: 0,
+      last_message: "",
+      service_kinds: [],
+      conversation_id: id,
+    };
+    rows.set(id, { ...existing, ...extra, id });
+  };
+  for (const contact of workspace.contacts) {
+    const view = mockContactView(contact);
+    add(view.id, {
+      ...view,
+      contact: true,
+      discovered: false,
+      service_kinds: [...new Set((contact.services ?? []).map((service) => service.kind).filter(Boolean))],
+    });
+  }
+  for (const message of workspace.messages) {
+    const peer = message.direction === "outbound" ? message.destination : message.source;
+    add(peer, {
+      last_message: String(message.body || ""),
+      last_activity_ms: Number(message.created_ms || 0),
+      unread: message.direction === "inbound" ? 1 : 0,
+    });
+  }
+  add("2e7c9a1b4d5e6f708192a3b4c5d6e7f8");
+  add("9a1b2c3d4e5f60718293a4b5c6d7e8f9");
+  for (const entry of wf.policy.blocked ?? []) add(entry.peer, { blocked: true, online: false, presence: "offline" });
+  return [...rows.values()].sort((left, right) => {
+    if (left.unread !== right.unread) return right.unread - left.unread;
+    if (left.last_activity_ms !== right.last_activity_ms) return right.last_activity_ms - left.last_activity_ms;
+    if (left.contact !== right.contact) return left.contact ? -1 : 1;
+    return String(left.label).localeCompare(String(right.label));
+  });
+}
+
+function findMockContact(workspace, id) {
+  const needle = String(id || "").trim();
+  return workspace.contacts.find(
+    (contact) => contact.peer === needle || contact.endpoint === needle || contact.id === needle,
+  );
+}
+
+function previewMockLink(link) {
+  const text = String(link || "").trim();
+  if (!text) throw new Error("a contact link or endpoint is required");
+  let endpoint = text;
+  let claimed = "";
+  if (text.startsWith("p2p://")) {
+    const url = new URL(text);
+    endpoint = url.searchParams.get("endpoint") || url.searchParams.get("peer") || "";
+    claimed = url.searchParams.get("name") || "";
+  }
+  if (!endpoint) throw new Error("not a p2p contact link");
+  return { endpoint, claimed_name: claimed, link: text, safety_number: mockSafetyNumber(endpoint) };
+}
+
+function handleWorkflowCall(workspace, operation, args, payloadHex) {
   const wf = workflowStateFor(workspace);
   const me = wf.me;
   const findNetwork = (id) => wf.vpn.networks.find((n) => n.id === id || n.network === id);
@@ -1035,6 +1143,34 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
     }
     case "sites.list":
       return { sites: structuredClone(wf.sites) };
+    case "sites.peer.list":
+    case "sites.peer.refresh": {
+      const peer = String(args.peer ?? "");
+      const contact = workspace.contacts.find(
+        (entry) => entry.peer === peer || (entry.endpoint && entry.endpoint === peer),
+      );
+      const blocked = Boolean(contact?.blocked);
+      const services = blocked ? [] : contact?.services ?? [];
+      return {
+        peer,
+        online: true,
+        blocked,
+        loaded: true,
+        updated_ms: Date.now(),
+        sites: services
+          .filter((service) => service.kind === "site")
+          .map((service) => ({
+            id: service.id,
+            address: service.locator,
+            publisher: peer,
+            title: service.label,
+            description: "",
+            sequence: service.sequence ?? 1,
+            published_ms: service.published_at_ms ?? Date.now(),
+          })),
+        rejected: [],
+      };
+    }
     case "sites.pick_directory":
       return { path: wf.pickPath === null ? null : String(wf.pickPath ?? "/srv/site") };
     case "sites.publish": {
@@ -1161,6 +1297,122 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
         digest_hex: "",
       };
       return structuredClone(workspace.telemetryConsent);
+    case "peers.list":
+      return { peers: mockDirectory(workspace), limit: 4096 };
+    case "contacts.list":
+      return { contacts: workspace.contacts.map(mockContactView), migrated: Boolean(wf.contacts_migrated), limit: 4096 };
+    case "contacts.get": {
+      const contact = findMockContact(workspace, args.id ?? args.endpoint);
+      if (!contact) throw new Error("contact not found");
+      return { contact: mockContactView(contact) };
+    }
+    case "contacts.link.preview": {
+      const preview = previewMockLink(args.link);
+      return {
+        ...preview,
+        legacy_peer: preview.endpoint,
+        is_self: false,
+        blocked: false,
+        existing: findMockContact(workspace, preview.endpoint) ? mockContactView(findMockContact(workspace, preview.endpoint)) : null,
+        rebind_required: false,
+        conflict: null,
+      };
+    }
+    case "contacts.safety.get": {
+      const id = String(args.id ?? args.endpoint ?? "");
+      if (!id) throw new Error("endpoint is required");
+      const contact = findMockContact(workspace, id);
+      return {
+        scheme: "quantlinks.contact.safety-number.v2",
+        safety_number: mockSafetyNumber(id),
+        local_endpoint: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8",
+        endpoint: id,
+        verified: Boolean(contact?.verified),
+      };
+    }
+    case "contacts.services.get":
+    case "contacts.services.refresh": {
+      const contact = findMockContact(workspace, args.id ?? args.endpoint);
+      if (!contact) throw new Error("contact not found");
+      if (operation === "contacts.services.refresh") {
+        const now = Date.now();
+        const peer = String(contact.peer);
+        const owner = `did:key:zMock${peer.replace(/[^A-Za-z0-9]/g, "") || "Contact"}Owner`;
+        contact.services = [
+          { id: "chat", kind: "chat", label: "Messages", locator: peer, published_at_ms: now, expires_at_ms: 0, owner_did: owner, sequence: 3 },
+          { id: "file-transfer", kind: "file-transfer", label: "File transfer", locator: "2e7c9a1b4d5e6f708192a3b4c5d6e7f8", published_at_ms: now, expires_at_ms: 0, owner_did: owner, sequence: 3 },
+          { id: "site-share-1", kind: "site", label: `${peer} notes`, locator: "p2p://share/share-1", published_at_ms: now, expires_at_ms: 0, owner_did: owner, sequence: 3 },
+        ];
+      }
+      return { endpoint: contact.endpoint || contact.peer, requested: operation.endsWith("refresh"), services: structuredClone(contact.services ?? []) };
+    }
+    case "contacts.update": {
+      const contact = findMockContact(workspace, args.id);
+      if (!contact) throw new Error("contact not found");
+      if (args.petname) contact.petname = String(args.petname);
+      if (args.note !== undefined) contact.note = String(args.note);
+      return { contact: mockContactView(contact) };
+    }
+    case "contacts.verify": {
+      const contact = findMockContact(workspace, args.id);
+      if (!contact) throw new Error("contact not found");
+      contact.verified = args.verified !== false;
+      return { contact: mockContactView(contact) };
+    }
+    case "contacts.block":
+    case "contacts.unblock": {
+      const id = String(args.id ?? "");
+      const contact = findMockContact(workspace, id);
+      const blocked = operation === "contacts.block";
+      if (contact) {
+        contact.blocked = blocked;
+        if (blocked) contact.verified = false;
+      }
+      if (blocked && !wf.policy.blocked.some((entry) => entry.peer === id)) {
+        wf.policy.blocked.push({ peer: id, authenticated: true, since_ms: Date.now(), name: contact?.petname ?? null });
+      }
+      if (!blocked) wf.policy.blocked = wf.policy.blocked.filter((entry) => entry.peer !== id);
+      return { blocked, peer: id, contact: contact ? mockContactView(contact) : null };
+    }
+    case "contacts.remove": {
+      const id = String(args.id ?? "");
+      workspace.contacts = workspace.contacts.filter((contact) => contact.peer !== id && contact.endpoint !== id);
+      return { removed: true };
+    }
+    case "sites.publishers.list":
+      return {
+        peers: workspace.contacts
+          .filter((contact) => !contact.blocked && (contact.services ?? []).some((service) => service.kind === "site"))
+          .map((contact) => contact.endpoint || contact.peer),
+      };
+    case "transfers.send": {
+      const peer = String(args.peer ?? "");
+      if (!peer) throw new Error("peer is required");
+      const id = `xfer-${Date.now()}`;
+      const size = Math.floor(String(payloadHex || "").length / 2);
+      const transfer = {
+        id,
+        resource_id: id,
+        direction: "outgoing",
+        peer,
+        state: "pending",
+        name: String(args.name ?? "file"),
+        mime: String(args.mime ?? "application/octet-stream"),
+        purpose: "file",
+        size,
+        bytes_received: 0,
+        total_bytes: size,
+        attachment_id: null,
+        request_id: null,
+        can_accept: false,
+        can_cancel: true,
+        reason: null,
+      };
+      wf.transfers.unshift(transfer);
+      return structuredClone(transfer);
+    }
+    case "chat.conversations.open":
+      return { conversation_id: String(args.conversation_id ?? args.peer ?? ""), opened: true };
     case "contacts.migrate": {
       const endpoints = args.endpoints && typeof args.endpoints === "object" ? args.endpoints : {};
       const migrated = [];
@@ -1183,13 +1435,16 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
       return { already_migrated: false, migrated, skipped };
     }
     case "contacts.add": {
-      const endpoint = String(args.endpoint ?? "");
-      const petname = String(args.petname ?? endpoint.slice(0, 16));
-      if (!workspace.contacts.some((c) => c.peer === endpoint)) {
+      const preview = args.link ? previewMockLink(args.link) : { endpoint: String(args.endpoint ?? ""), claimed_name: String(args.claimed_name ?? "") };
+      const endpoint = preview.endpoint;
+      if (!endpoint) throw new Error("a contact link or endpoint is required");
+      const petname = String(args.petname ?? preview.claimed_name ?? endpoint.slice(0, 16));
+      if (!workspace.contacts.some((c) => c.peer === endpoint || c.endpoint === endpoint)) {
         workspace.contacts.push({
           peer: endpoint,
+          endpoint: /^[0-9a-f]{32}$/i.test(endpoint) ? endpoint.toLowerCase() : "",
           petname,
-          claimed_name: String(args.claimed_name ?? ""),
+          claimed_name: String(args.claimed_name ?? preview.claimed_name ?? ""),
           note: "",
           verified: false,
           blocked: false,
@@ -1197,7 +1452,8 @@ function handleWorkflowCall(workspace, operation, args, _payloadHex) {
           services: [],
         });
       }
-      return { added: true };
+      const contact = findMockContact(workspace, endpoint);
+      return { added: true, created: true, rebound: false, contact: contact ? mockContactView(contact) : null };
     }
     case "chat.add_contact": {
       const message = workspace.messages.find((entry) => entry.id === String(args.message_id ?? ""));

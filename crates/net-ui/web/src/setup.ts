@@ -108,7 +108,7 @@ function field(
 export function renderSetupWizard(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
   const draft = state.setup;
-  const section = el("section", { class: "surface setup-wizard" });
+  const section = el("section", { class: "surface workspace-surface setup-wizard" });
   section.append(
     el("h1", { id: "surface-heading", class: "section-title" }, [
       i18n.t("setup-wizard-title"),

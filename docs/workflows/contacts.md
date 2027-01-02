@@ -105,9 +105,42 @@ Args: `{endpoints: {"<legacy peer>": "<endpoint>"}}`, the contents of the retire
 
 Result: `{already_migrated, migrated: [{peer, endpoint}], skipped: [{peer, reason}]}`. Reasons: `invalid_endpoint`, `unknown_contact`, `self`, `unchanged`, `conflict`, `duplicate`. Delete the browser cache after any successful call. Error: more than 4096 entries.
 
+## Directory
+
+### `peers.list`
+Args: `{}`. Result: `{peers: [Peer], limit: 4096}`. Each row is one saved contact or discovered peer. The daemon unions contacts, live links, chat conversations, transfer counterparts, known site publishers, and blocked identities. Clients should render this list rather than assembling it from other snapshots.
+
+```json
+{
+  "id": "<endpoint, or the legacy key when unbound>",
+  "endpoint": "<32 hex, empty when unbound>",
+  "peer": "<stored key or discovered id>",
+  "label": "Mira",
+  "claimed_name": "",
+  "contact": true,
+  "discovered": false,
+  "blocked": false,
+  "verified": false,
+  "presence": "online | connecting | unsupported | offline | unknown",
+  "online": true,
+  "rtt_ms": 12,
+  "unread": 0,
+  "last_activity_ms": 0,
+  "last_message": "",
+  "service_kinds": ["chat", "site"],
+  "conversation_id": "<endpoint, or unverified:<peer> when unbound>"
+}
+```
+
+Rows sort by unread count, then last activity, then saved contacts before discovered peers, then label. The same identity is one row: a saved contact absorbs its endpoint, legacy peer name, claimed name, and `unverified:` conversations for those names. Blocked rows stay in the list so the client can filter them.
+
+### `sites.publishers.list`
+Args: `{}`. Result: `{peers: [<endpoint>]}` of publishers whose site listings are known locally. Blocked publishers are omitted.
+
 ## Snapshot
 
 `system.snapshot.contacts` is `{count, verified, unbound, online, migrated}`.
+`system.snapshot.peers` is `{count}`.
 
 ## Peer exchange
 

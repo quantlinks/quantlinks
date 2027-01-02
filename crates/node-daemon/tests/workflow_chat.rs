@@ -617,3 +617,193 @@ fn attachments_travel_with_messages() {
     assert_eq!(gone["files_released"], true);
     assert_eq!(list(&gone["files"], "removed").len(), 2);
 }
+
+fn directory(value: &Value, id: &str) -> Value {
+    value["peers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|peer| peer["id"] == id || peer["endpoint"] == id)
+        .cloned()
+        .unwrap_or(Value::Null)
+}
+
+#[test]
+fn peers_list_saved_contacts_live_peers_and_conversation_only() {
+    let net = Net::start_with("peers-dir", 2, |_| {});
+    let (a, b) = (net[0].id.clone(), net[1].id.clone());
+    net[0].wait_online(&b);
+
+    let live = wait("live peer in directory", || {
+        let listed = net[0].call("peers.list", json!({}));
+        let row = directory(&listed, &b);
+        (row["contact"] == false && row["discovered"] == true && row["online"] == true)
+            .then_some(row)
+    });
+    assert_eq!(live["presence"], "online");
+
+    send(&net[0], &b, "hello directory");
+    let chatted = wait("conversation-only peer", || {
+        let listed = net[0].call("peers.list", json!({}));
+        let row = directory(&listed, &b);
+        row["last_message"]
+            .as_str()
+            .is_some_and(|text| text.contains("hello directory"))
+            .then_some(row)
+    });
+    assert_eq!(chatted["contact"], false);
+
+    net[0].call("contacts.add", json!({ "endpoint": b, "petname": "Bee" }));
+    let saved = wait("saved contact in directory", || {
+        let listed = net[0].call("peers.list", json!({}));
+        let row = directory(&listed, &b);
+        (row["contact"] == true).then_some(row)
+    });
+    assert_eq!(saved["label"], "Bee");
+    assert_eq!(saved["discovered"], false);
+    assert!(directory(&net[0].call("peers.list", json!({})), &a).is_null());
+
+    net[0].call("contacts.block", json!({ "id": b }));
+    let blocked = wait("blocked contact stays listed", || {
+        let listed = net[0].call("peers.list", json!({}));
+        let row = directory(&listed, &b);
+        (row["blocked"] == true).then_some(row)
+    });
+    assert_eq!(blocked["contact"], true);
+    assert_eq!(blocked["online"], false);
+}
+
+#[test]
+fn peers_list_merges_unverified_aliases_into_the_saved_contact() {
+    let mut net = Net::start_with("peers-alias", 2, |_| {});
+    let (a, b) = (net[0].id.clone(), net[1].id.clone());
+    // Keep frames queued so the receiver stores an unverified name thread.
+    for index in 0..2 {
+        net[index].stop();
+        net[index].config.messaging.udp_bind = None;
+        net[index].config.messaging.udp_peers.clear();
+        net[index].config.messaging.udp_peer_ids.clear();
+        net[index].start();
+    }
+
+    assert!(legacy_send(&net[0], &b, "unsigned alias"));
+    let frames = net[0]
+        .daemon()
+        .api()
+        .transmit_messages(net_api::TransmitMessagesRequest {
+            session_chain: net[0].daemon().credentials().admin_chain.clone(),
+            now_ms: 0,
+            max_frames: 10,
+        })
+        .unwrap()
+        .frames;
+    assert!(!frames.is_empty());
+    net[1]
+        .daemon()
+        .api()
+        .ingest_message_frames(net_api::IngestMessageFramesRequest {
+            session_chain: net[1].daemon().credentials().admin_chain.clone(),
+            frames,
+            now_ms: 0,
+        })
+        .unwrap();
+    assert_eq!(messages(&net[1], "unverified:node0").len(), 1);
+
+    // A second historical thread keyed by the endpoint itself.
+    net[1].stop();
+    let path = net[1].dir.join("store-forward").join("messages.json");
+    let mut stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    if let Some(meta) = stored
+        .get_mut("chat")
+        .and_then(|chat| chat.get_mut("meta"))
+        .and_then(Value::as_object_mut)
+    {
+        for entry in meta.values_mut() {
+            if entry.get("conversation").and_then(Value::as_str) == Some("unverified:node0") {
+                entry["conversation"] = json!(format!("unverified:{a}"));
+            }
+        }
+    }
+    std::fs::write(&path, stored.to_string()).unwrap();
+    net[1].start();
+    assert_eq!(messages(&net[1], &format!("unverified:{a}")).len(), 1);
+
+    let before = net[1].call("peers.list", json!({}));
+    let before_row = directory(&before, &a);
+    assert_eq!(before_row["contact"], false);
+    assert!(
+        before_row["last_message"]
+            .as_str()
+            .is_some_and(|text| text.contains("unsigned alias"))
+    );
+
+    // Put the history back on the claimed name, then save a contact whose
+    // stored peer is a typo and whose claimed name matches that thread.
+    net[1].stop();
+    let mut stored: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    if let Some(meta) = stored
+        .get_mut("chat")
+        .and_then(|chat| chat.get_mut("meta"))
+        .and_then(Value::as_object_mut)
+    {
+        for entry in meta.values_mut() {
+            if entry.get("conversation").and_then(Value::as_str) == Some(&format!("unverified:{a}"))
+            {
+                entry["conversation"] = json!("unverified:node0");
+            }
+        }
+    }
+    std::fs::write(&path, stored.to_string()).unwrap();
+    net[1].start();
+    assert!(legacy_contact(
+        &net[1],
+        "upsert",
+        "node0-typo",
+        &a,
+        "alias-1"
+    ));
+    net[1].stop();
+    let contacts_path = net[1].dir.join("contacts.json");
+    let mut contacts: Value =
+        serde_json::from_slice(&std::fs::read(&contacts_path).unwrap()).unwrap();
+    if let Some(rows) = contacts.get_mut("contacts").and_then(Value::as_array_mut) {
+        for contact in rows {
+            if contact.get("peer").and_then(Value::as_str) == Some("node0-typo") {
+                contact["claimed_name"] = json!("node0");
+            }
+        }
+    }
+    std::fs::write(&contacts_path, contacts.to_string()).unwrap();
+    net[1].start();
+
+    let listed = wait("merged directory row", || {
+        let listed = net[1].call("peers.list", json!({}));
+        let rows = listed["peers"].as_array().unwrap();
+        let matches: Vec<_> = rows
+            .iter()
+            .filter(|peer| {
+                let id = peer["id"].as_str().unwrap_or("");
+                id == a
+                    || id == "node0"
+                    || id == "node0-typo"
+                    || id.starts_with("unverified:")
+                    || peer["label"] == "Legacy"
+            })
+            .cloned()
+            .collect();
+        (matches.len() == 1 && matches[0]["contact"] == true).then_some(listed)
+    });
+    let rows = listed["peers"].as_array().unwrap();
+    let merged = directory(&listed, &a);
+    assert_eq!(merged["label"], "Legacy");
+    assert_eq!(merged["discovered"], false);
+    assert!(
+        merged["last_message"]
+            .as_str()
+            .is_some_and(|text| text.contains("unsigned alias"))
+    );
+    assert!(rows.iter().all(|peer| {
+        let id = peer["id"].as_str().unwrap_or("");
+        id != "node0" && id != "node0-typo" && !id.starts_with("unverified:")
+    }));
+}

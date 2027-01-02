@@ -21,6 +21,7 @@ import {
   renderVpnNetworksCard,
 } from "./workflowUi";
 import { friendlyErrorMessage } from "./errors";
+import { renderContactsWorkspace } from "./contactsApp";
 import { clear, el } from "./dom";
 import { pageRow, pageSection } from "./layout";
 import type { I18n } from "./i18n";
@@ -52,7 +53,6 @@ import {
 import {
   computeIdentitySafetyNumber,
   contactLabel,
-  type Contact,
   contactsFromRecords,
   parseContactLink,
   profilesFromRecords,
@@ -93,7 +93,8 @@ export const SURFACES: Array<{ route: string; navKey: string; titleKey: string; 
   { route: "overview", navKey: "nav-home", titleKey: "overview-title", anchor: "overview" },
   { route: "setup", navKey: "nav-setup", titleKey: "setup-wizard-title", anchor: "setup" },
   { route: "connect", navKey: "nav-connect", titleKey: "connect-title", anchor: "connect" },
-  { route: "peers", navKey: "nav-peers", titleKey: "peers-all-title", anchor: "delegation" },
+  { route: "peers", navKey: "nav-peers", titleKey: "contacts-workspace-title", anchor: "delegation" },
+  { route: "contacts", navKey: "nav-peers", titleKey: "contacts-workspace-title", anchor: "delegation" },
   { route: "peer", navKey: "nav-peers", titleKey: "peer-detail-title", anchor: "delegation" },
   { route: "activity", navKey: "nav-activity", titleKey: "activity-title", anchor: "workloads" },
   {
@@ -279,6 +280,7 @@ export function renderSurface(
   docAnchor: string | null,
   ctx: ViewContext,
   routeParam = "",
+  routeExtra = "",
 ): HTMLElement {
   switch (route) {
     case "overview":
@@ -290,9 +292,12 @@ export function renderSurface(
     case "messages":
       return renderMessagesSurface(ctx);
     case "peers":
-      return renderPeersDirectory(ctx);
+      return renderContactsWorkspace(ctx, routeParam, routeExtra);
+    case "contacts":
+      return renderContactsWorkspace(ctx, routeParam, routeExtra);
     case "peer":
-      return renderPeerDetail(ctx, routeParam);
+      if (routeParam) window.location.hash = `#/contacts/${encodeURIComponent(routeParam)}`;
+      return renderContactsWorkspace(ctx, routeParam, "");
     case "activity":
       return renderPeerActivity(ctx, "all");
     case "files":
@@ -1094,12 +1099,26 @@ function renderPeopleCard(ctx: ViewContext): HTMLElement {
           ctx.setNotice(i18n.t("contact-renamed", { name: petname }));
         });
       });
+      const openButton = el(
+        "button",
+        {
+          type: "button",
+          class: "secondary-button",
+          id: `contact-open-${index}`,
+          ariaLabel: i18n.t("contact-open-action", { name: displayName }),
+        },
+        [i18n.t("peers-open")],
+      );
+      openButton.addEventListener("click", () => {
+        window.location.hash = `#/contacts/${encodeURIComponent(contact.peer)}`;
+      });
       article.append(
         el("label", { class: "field-label", for: `contact-rename-${index}` }, [
           i18n.t("contact-rename-label", { name: displayName }),
         ]),
         renameInput,
         el("div", { class: "action-row" }, [
+          openButton,
           renameButton,
           messageButton,
           verifyButton,
@@ -1253,7 +1272,7 @@ function renderProfilesCard(ctx: ViewContext): HTMLElement {
 
 function renderOverview(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "overview-title", "overview"));
   section.append(el("p", { class: "intro" }, [i18n.t("overview-intro")]));
@@ -1465,10 +1484,10 @@ function renderPendingShareCard(ctx: ViewContext): HTMLElement | null {
 
 function renderMessagesSurface(ctx: ViewContext): HTMLElement {
   const { i18n } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface messages-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "messages-title", "messages"));
-  section.append(el("p", { class: "intro" }, [i18n.t("messages-description")]));
+  section.append(el("p", { class: "intro messages-intro" }, [i18n.t("messages-description")]));
   const pending = renderPendingShareCard(ctx);
   if (pending) {
     section.append(
@@ -1565,11 +1584,11 @@ function renderConnectivityPauseCard(ctx: ViewContext): HTMLElement {
 
 function renderConnect(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "connect-title", "connect"));
-  section.append(el("p", { class: "intro" }, [i18n.t("connect-description")]));
+  section.append(heading(i18n, "surface-heading", "network-title", "network"));
   section.append(networkTabs(i18n, "connect"));
+  section.append(el("p", { class: "intro" }, [i18n.t("connect-description")]));
 
   const selectId = "connect-preset";
   const select = el("select", {
@@ -2119,156 +2138,7 @@ function renderWorkspaceExtrasCard(ctx: ViewContext): HTMLElement {
   return card(i18n.t("workspace-extras-card"), children, "card workspace-extras-card");
 }
 
-export interface PeerDirectoryEntry {
-  peer: string;
-  label: string;
-  saved: boolean;
-  blocked: boolean;
-  connected: boolean;
-}
-
-export function collectPeerDirectory(ctx: ViewContext): PeerDirectoryEntry[] {
-  const { state } = ctx;
-  const contacts = state.contacts;
-  const findContact = (raw: string): Contact | undefined => {
-    const lower = raw.trim().toLowerCase();
-    if (lower.length === 0) return undefined;
-    return (
-      contacts.find((entry) => entry.endpoint.toLowerCase() === lower) ??
-      contacts.find((entry) => entry.peer.toLowerCase() === lower) ??
-      contacts.find((entry) => entry.claimedName.toLowerCase() === lower) ??
-      contacts.find((entry) => entry.petname.toLowerCase() === lower)
-    );
-  };
-  const canonical = (raw: string): string => {
-    const trimmed = raw.trim();
-    const contact = findContact(trimmed);
-    return contact ? contact.endpoint || contact.peer : trimmed;
-  };
-  const connected = new Set(
-    latestPaths(state)
-      .map((path) => canonical(path.peerId).toLowerCase())
-      .filter((peer) => peer.length > 0),
-  );
-  const peers = new Map<string, PeerDirectoryEntry>();
-  const addPeer = (raw: string): void => {
-    const key = canonical(raw);
-    if (key.length === 0) return;
-    const contact = findContact(key) ?? findContact(raw);
-    const existing = peers.get(key);
-    if (existing) {
-      if (contact) {
-        existing.saved = true;
-        existing.label = contactLabel(contacts, contact.peer);
-        existing.blocked = contact.blocked;
-      }
-      return;
-    }
-    peers.set(key, {
-      peer: key,
-      label: contact ? contactLabel(contacts, contact.peer) : shortPeerIdentifier(key),
-      saved: contact !== undefined,
-      blocked: contact?.blocked ?? false,
-      connected: connected.has(key.toLowerCase()),
-    });
-  };
-  for (const contact of contacts) addPeer(contact.peer);
-  for (const message of state.messages?.messages ?? []) {
-    const peer = message.direction === "outbound" ? message.destination : message.source;
-    if (peer) addPeer(peer);
-  }
-  for (const attachment of state.attachments) {
-    if (attachment.peer) addPeer(attachment.peer);
-  }
-  for (const path of latestPaths(state)) {
-    if (path.peerId) addPeer(path.peerId);
-  }
-  return Array.from(peers.values()).sort((left, right) => {
-    if (left.blocked !== right.blocked) return left.blocked ? 1 : -1;
-    if (left.connected !== right.connected) return left.connected ? -1 : 1;
-    return left.label.localeCompare(right.label);
-  });
-}
-
-function peerStateLabel(ctx: ViewContext, peer: PeerDirectoryEntry): string {
-  if (peer.blocked) return ctx.i18n.t("peers-state-blocked");
-  if (peer.connected) return ctx.i18n.t("peers-state-connected");
-  return ctx.i18n.t(peer.saved ? "peers-state-saved" : "peers-state-known");
-}
-
-function openPeerConversation(ctx: ViewContext, peer: string): void {
-  ctx.state.selectedConversation = peer;
-  ctx.state.messageDraftDestination = peer;
-  if (window.location.hash === "#/messages") ctx.rerender();
-  else window.location.hash = "#/messages";
-}
-
-let activePeerMenu: HTMLElement | null = null;
-
-export function closePeerContextMenu(): void {
-  activePeerMenu?.remove();
-  activePeerMenu = null;
-}
-
-function openPeerContextMenu(
-  ctx: ViewContext,
-  peer: PeerDirectoryEntry,
-  x: number,
-  y: number,
-): void {
-  closePeerContextMenu();
-  const { i18n } = ctx;
-  const menu = el("div", { class: "context-menu", role: "menu", ariaLabel: peer.label });
-  const entries: Array<{ label: string; run: () => void }> = [
-    {
-      label: i18n.t("peers-open"),
-      run: () => {
-        window.location.hash = `#/peer/${encodeURIComponent(peer.peer)}`;
-      },
-    },
-    { label: i18n.t("peers-message"), run: () => openPeerConversation(ctx, peer.peer) },
-    {
-      label: i18n.t("peers-transfer"),
-      run: () => {
-        window.location.hash = `#/peer/${encodeURIComponent(peer.peer)}`;
-      },
-    },
-  ];
-  for (const entry of entries) {
-    const button = el("button", { type: "button", role: "menuitem", class: "context-menu-item" }, [entry.label]);
-    button.addEventListener("click", () => {
-      closePeerContextMenu();
-      entry.run();
-    });
-    menu.append(button);
-  }
-  const dismiss = (event: Event) => {
-    if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-    if (event.type === "pointerdown" && event.target instanceof Node && menu.contains(event.target)) return;
-    closePeerContextMenu();
-    document.removeEventListener("pointerdown", dismiss);
-    document.removeEventListener("keydown", dismiss);
-  };
-  document.addEventListener("pointerdown", dismiss);
-  document.addEventListener("keydown", dismiss);
-  menu.style.position = "fixed";
-  menu.style.left = `${Math.min(x, window.innerWidth - 200)}px`;
-  menu.style.top = `${Math.min(y, window.innerHeight - 140)}px`;
-  menu.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
-    event.preventDefault();
-    const buttons = Array.from(menu.querySelectorAll<HTMLButtonElement>("button"));
-    const active = document.activeElement;
-    const index = active instanceof HTMLButtonElement ? buttons.indexOf(active) : -1;
-    const next = event.key === "ArrowDown" ? index + 1 : index - 1;
-    buttons[(next + buttons.length) % buttons.length]?.focus();
-  });
-  document.body.append(menu);
-  activePeerMenu = menu;
-  menu.querySelector<HTMLButtonElement>("button")?.focus();
-}
-
-function peerTabs(i18n: I18n, active: "peers" | "peers-requests" | "activity"): HTMLElement {
+export function peerTabs(i18n: I18n, active: "peers" | "peers-requests" | "activity"): HTMLElement {
   return surfaceTabs(
     i18n,
     "nav-peers",
@@ -2281,71 +2151,16 @@ function peerTabs(i18n: I18n, active: "peers" | "peers-requests" | "activity"): 
   );
 }
 
-function renderPeersDirectory(ctx: ViewContext): HTMLElement {
-  const { i18n } = ctx;
-  const section = el("section", { class: "surface" });
-  section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "peers-all-title", "delegation"));
-  section.append(el("p", { class: "intro" }, [i18n.t("peers-all-intro")]));
-  section.append(peerTabs(i18n, "peers"));
-  const peers = collectPeerDirectory(ctx);
-  if (peers.length === 0) {
-    section.append(el("p", { class: "empty" }, [i18n.t("peers-empty")]));
-    return section;
-  }
-  const rows: Array<Array<string | Node>> = peers.map((peer) => {
-    const name = el("div", { class: "peer-identity" }, [
-      el("strong", {}, [peer.label]),
-      el("code", { class: "peer-id" }, [shortPeerIdentifier(peer.peer)]),
-    ]);
-    const status = el("span", {
-      class: `status-pill ${peer.blocked ? "status-failed" : peer.connected ? "status-ok" : "status-pending"}`,
-    }, [peerStateLabel(ctx, peer)]);
-    const open = el("button", {
-      type: "button",
-      class: "secondary-button peer-action",
-      ariaLabel: `${i18n.t("peers-open")} ${peer.label}`,
-    }, [i18n.t("peers-open")]);
-    open.addEventListener("click", () => {
-      window.location.hash = `#/peer/${encodeURIComponent(peer.peer)}`;
-    });
-    const message = el("button", {
-      type: "button",
-      class: "peer-action",
-      ariaLabel: `${i18n.t("peers-message")} ${peer.label}`,
-    }, [i18n.t("peers-message")]);
-    message.addEventListener("click", () => openPeerConversation(ctx, peer.peer));
-    const actions = el("div", { class: "inline-actions peer-row-actions" }, [open, message]);
-    return [name, status, actions];
-  });
-  const peerTable = table(
-    i18n.t("peers-all-title"),
-    [i18n.t("peers-column-peer"), i18n.t("peers-column-state"), i18n.t("peers-column-actions")],
-    rows,
-  );
-  const bodyRows = Array.from(peerTable.querySelectorAll<HTMLTableRowElement>("tbody tr"));
-  bodyRows.forEach((row, index) => {
-    const peer = peers[index];
-    if (!peer) return;
-    row.dataset["peer"] = peer.peer;
-    row.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      openPeerContextMenu(ctx, peer, event.clientX, event.clientY);
-    });
-  });
-  section.append(peerTable);
-  return section;
-}
-
 function renderPeerActivity(
   ctx: ViewContext,
   filter: "all" | "transfers" | "media" | "files",
   peer = "",
 ): HTMLElement {
   const { i18n } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "activity-title", "workloads"));
+  section.append(heading(i18n, "surface-heading", "contacts-workspace-title", "delegation"));
+  section.append(peerTabs(i18n, "activity"));
   section.append(el("p", { class: "intro" }, [i18n.t("activity-intro")]));
   if (peer) {
     section.append(el("p", { class: "explainer" }, [
@@ -2395,74 +2210,13 @@ function renderPeerActivity(
   return section;
 }
 
-function renderPeerDetail(ctx: ViewContext, rawPeer: string): HTMLElement {
-  const { i18n, state } = ctx;
-  const peer = rawPeer.trim().slice(0, 128);
-  const section = el("section", { class: "surface" });
-  section.setAttribute("aria-labelledby", "surface-heading");
-  if (peer.length === 0) {
-    section.append(heading(i18n, "surface-heading", "peer-detail-title", "delegation"));
-    section.append(el("p", { class: "empty" }, [i18n.t("peer-detail-missing")]));
-    return section;
-  }
-  const contact = state.contacts.find((entry) => entry.peer === peer);
-  const label = contact ? contactLabel(state.contacts, peer) : shortPeerIdentifier(peer);
-  section.append(
-    el("p", {}, [
-      el("a", { class: "inline-link", href: "#/peers" }, [i18n.t("peer-detail-back")]),
-    ]),
-    el("h1", { id: "surface-heading", class: "section-title" }, [
-      `${label} `,
-      helpLink(i18n, "peer-detail-title", "delegation"),
-    ]),
-    el("p", { class: "peer-id-line" }, [el("code", {}, [peer])]),
-  );
-  if (!contact) section.append(el("p", { class: "explainer" }, [i18n.t("peer-detail-unknown")]));
-  const message = el("button", { type: "button", id: "peer-open-message" }, [i18n.t("peers-message")]);
-  message.addEventListener("click", () => openPeerConversation(ctx, peer));
-  const focusTransfer = el("button", {
-    type: "button",
-    id: "peer-focus-transfer",
-    class: "secondary-button",
-  }, [i18n.t("peers-transfer")]);
-  focusTransfer.addEventListener("click", () => {
-    const details = document.getElementById("section-peer-transfers");
-    if (details instanceof HTMLDetailsElement) details.open = true;
-    document.getElementById("transfer-destination")?.focus();
-  });
-  section.append(el("div", { class: "action-row peer-actions", ariaLabel: i18n.t("peer-detail-actions") }, [
-    message,
-    focusTransfer,
-  ]));
-  section.append(pageSection({
-    id: "peer-transfers",
-    title: i18n.t("peer-detail-transfer-title"),
-    description: i18n.t("transfer-start-desc"),
-    openByDefault: true,
-    children: transferActivityChildren(ctx, peer),
-  }));
-  section.append(pageSection({
-    id: "peer-files",
-    title: i18n.t("peer-detail-shared-title"),
-    description: i18n.t("files-intro"),
-    children: [renderSharedFiles(ctx, peer)],
-  }));
-  section.append(pageSection({
-    id: "peer-media",
-    title: i18n.t("peer-detail-media-title"),
-    description: i18n.t("media-control-desc"),
-    children: mediaActivityChildren(ctx, peer),
-  }));
-  return section;
-}
-
 function renderPeersRequests(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "peers-title", "delegation"));
-  section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
+  section.append(heading(i18n, "surface-heading", "contacts-workspace-title", "delegation"));
   section.append(peerTabs(i18n, "peers-requests"));
+  section.append(el("p", { class: "intro" }, [i18n.t("peers-intro")]));
   section.append(pageSection({
     id: "contacts-pairing",
     title: i18n.t("people-title"),
@@ -3185,7 +2939,7 @@ function renderMediaControlCard(ctx: ViewContext): HTMLElement {
   return panel;
 }
 
-function surfaceTabs(
+export function surfaceTabs(
   i18n: I18n,
   labelKey: string,
   items: Array<{ route: string; labelKey: string }>,
@@ -3274,10 +3028,9 @@ function mediaActivityChildren(
 
 function renderWorkloadsPage(ctx: ViewContext, route: string): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "services-title", "workloads"));
-  section.append(el("p", { class: "intro" }, [i18n.t("section-workloads-desc")]));
   section.append(
     surfaceTabs(
       i18n,
@@ -3290,6 +3043,7 @@ function renderWorkloadsPage(ctx: ViewContext, route: string): HTMLElement {
       route,
     ),
   );
+  section.append(el("p", { class: "intro" }, [i18n.t("section-workloads-desc")]));
 
   if (route === "workloads") {
     const otherWorkloads = state.workloads.filter(
@@ -3341,7 +3095,7 @@ function renderWorkloadsPage(ctx: ViewContext, route: string): HTMLElement {
 
 function renderPlugins(ctx: ViewContext, embedded = false): HTMLElement {
   const { i18n, state } = ctx;
-  const section = embedded ? el("div", { class: "plugins-embedded" }) : el("section", { class: "surface" });
+  const section = embedded ? el("div", { class: "plugins-embedded" }) : el("section", { class: "surface workspace-surface" });
   if (!embedded) {
     section.setAttribute("aria-labelledby", "surface-heading");
     section.append(heading(i18n, "surface-heading", "plugins-title", "workloads"));
@@ -3704,7 +3458,7 @@ function renderRelayControlsCard(ctx: ViewContext): HTMLElement {
 
 function renderNetwork(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "network-title", "network"));
   section.append(networkTabs(i18n, "network"));
@@ -3910,11 +3664,11 @@ function renderNetwork(ctx: ViewContext): HTMLElement {
 
 function renderPolicyResilience(ctx: ViewContext, route: string): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
-  section.append(heading(i18n, "surface-heading", "policy-resilience-title", route === "resilience" ? "resilience" : "policy"));
-  section.append(el("p", { class: "intro" }, [i18n.t("policy-intro")]));
+  section.append(heading(i18n, "surface-heading", "network-title", "network"));
   section.append(networkTabs(i18n, route === "resilience" ? "resilience" : "policy"));
+  section.append(el("p", { class: "intro" }, [i18n.t("policy-intro")]));
 
   const suiteChildren: Array<Node | string | null | undefined> = [];
   if (state.status) {
@@ -4155,7 +3909,7 @@ function renderMessageTransportCard(ctx: ViewContext): HTMLElement {
 
 function renderDiagnostics(ctx: ViewContext): HTMLElement {
   const { i18n, state, client } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "diagnostics-title", "diagnostics"));
   section.append(el("p", { class: "intro" }, [i18n.t("diagnostics-intro")]));
@@ -5423,7 +5177,7 @@ function settingAnchor(key: string): string {
 
 function renderSettings(ctx: ViewContext): HTMLElement {
   const { i18n, state } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "settings-title", "settings"));
   section.append(el("p", { class: "intro" }, [i18n.t("settings-intro")]));
@@ -5870,7 +5624,7 @@ function renderSettings(ctx: ViewContext): HTMLElement {
 
 function renderDocs(anchor: string | null, ctx: ViewContext): HTMLElement {
   const { i18n } = ctx;
-  const section = el("section", { class: "surface" });
+  const section = el("section", { class: "surface workspace-surface" });
   section.setAttribute("aria-labelledby", "surface-heading");
   section.append(heading(i18n, "surface-heading", "docs-title", "docs"));
   section.append(
