@@ -1395,7 +1395,8 @@ body {
   box-shadow: var(--shadow);
 }
 
-.new-message-indicator.empty {
+.new-message-indicator.empty,
+.app-workspace:has(.messages-surface) .new-message-indicator {
   display: none;
 }
 
@@ -2595,6 +2596,7 @@ a.inline-link:hover {
   display: grid;
   gap: 0.1rem;
   min-inline-size: 0;
+  overflow: hidden;
 }
 
 .conversation-preview,
@@ -2602,6 +2604,13 @@ a.inline-link:hover {
   font-size: 0.78rem;
   font-weight: 450;
   color: var(--ink-muted);
+}
+
+.messages-chat .conversation-name,
+.messages-chat .conversation-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conversation-unread,
@@ -3569,7 +3578,8 @@ a.inline-link:hover {
 
 /* Compact workspace header, rail footer link, and uniform control groups */
 .app-header {
-  min-block-size: 0;
+  flex: 0 0 auto;
+  min-block-size: auto;
   padding: 0.35rem 1rem;
   gap: 0.5rem;
 }
@@ -4626,6 +4636,7 @@ button.contact-dir-row.selected:hover {
   min-block-size: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .messages-surface .section-title,
@@ -4651,6 +4662,7 @@ button.contact-dir-row.selected:hover {
   flex: 1 1 auto;
   min-block-size: 0;
   gap: 0;
+  overflow: hidden;
 }
 
 .messages-surface .messages-toolbar {
@@ -4739,6 +4751,7 @@ button.contact-dir-row.selected:hover {
   min-block-size: 0;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .chat-thread-pane {
@@ -4785,7 +4798,7 @@ button.contact-dir-row.selected:hover {
 
 .chat-thread .chat-log {
   flex: 1 1 auto;
-  min-block-size: 0;
+  min-block-size: 5.5rem;
   max-block-size: none;
   margin: 0.55rem 0.8rem;
   background: transparent;
@@ -4794,6 +4807,7 @@ button.contact-dir-row.selected:hover {
 }
 
 .chat-thread .chat-composer {
+  flex: 0 0 auto;
   margin: 0;
   padding: 0.55rem 0.8rem 0.7rem;
   border-block-start: 1px solid var(--border);
@@ -4871,6 +4885,43 @@ button.contact-dir-row.selected:hover {
 .messages-chat #messages-select-conversation,
 .messages-chat #messages-search-empty {
   margin: 0.85rem;
+}
+
+@media (max-height: 760px) {
+  .app-workspace:has(.messages-surface) .app-footer {
+    display: none;
+  }
+
+  .messages-surface .section-title {
+    padding-block: 0.45rem 0.1rem;
+  }
+
+  .messages-surface .messages-toolbar {
+    padding-block: 0.3rem;
+  }
+
+  .chat-thread .chat-log {
+    min-block-size: 4rem;
+    margin-block: 0.35rem;
+  }
+
+  .chat-thread .chat-composer {
+    padding-block: 0.4rem 0.5rem;
+  }
+
+  .chat-thread .chat-composer textarea {
+    min-block-size: 2.2rem;
+  }
+
+  .chat-thread .chat-dropzone {
+    display: none;
+  }
+}
+
+@media (max-height: 620px) {
+  .messages-surface .messages-intro {
+    display: none;
+  }
 }
 
 @media (max-width: 760px) {
