@@ -1423,9 +1423,15 @@ a.inline-link:hover {
 }
 
 .setup-field input,
-.setup-field select {
+.setup-field select,
+.setup-field #setup-display-name,
+.setup-field #setup-storage-location,
+.setup-field #setup-node-key-handle,
+.setup-field #setup-user-key-handle {
+  flex: 0 0 auto;
   inline-size: 100%;
   max-inline-size: 42rem;
+  block-size: auto;
 }
 
 .setup-field .explainer {

@@ -15,6 +15,23 @@ const repoRoot = resolve(webRoot, "../../..");
 const outputDir = resolve(repoRoot, "docs/assets/screenshots");
 const token = "e2e-launch-token-7f3a9c2e5b1d";
 
+const ROUTE_READY = {
+  overview: { heading: "Overview" },
+  setup: { heading: "Guided setup" },
+  connect: { heading: "Network", tab: "connect" },
+  messages: { heading: "Messages" },
+  "peers-requests": { heading: "Contacts", tab: "peers-requests" },
+  transfers: { heading: "Contacts", tab: "transfers" },
+  sites: { heading: "Services", tab: "sites" },
+  media: { heading: "Contacts", tab: "media" },
+  plugins: { heading: "Services", tab: "plugins" },
+  network: { heading: "Network", tab: "network" },
+  policy: { heading: "Network", tab: "policy" },
+  resilience: { heading: "Network", tab: "resilience" },
+  diagnostics: { heading: "Diagnostics" },
+  settings: { heading: "Settings" },
+};
+
 async function freePort() {
   return await new Promise((resolvePort, reject) => {
     const server = net.createServer();
@@ -42,6 +59,50 @@ async function waitForServer(url) {
   throw new Error(`mock server did not become ready at ${url}`);
 }
 
+async function openRoute(page, route) {
+  const ready = ROUTE_READY[route];
+  if (!ready) {
+    throw new Error(`no readiness check mapped for route ${route}`);
+  }
+  await page.evaluate((target) => {
+    window.location.hash = `#/${target}`;
+  }, route);
+  await page.locator("#main-content .surface").waitFor({ state: "visible" });
+  await page.waitForFunction(
+    ({ heading, tab }) => {
+      const title = document.getElementById("surface-heading")?.textContent ?? "";
+      if (!title.includes(heading)) {
+        return false;
+      }
+      if (!tab) {
+        return true;
+      }
+      return document.querySelector(`[data-surface-tab="${tab}"][aria-current="page"]`) !== null;
+    },
+    ready,
+  );
+}
+
+async function clearUnreadMessages(page) {
+  await openRoute(page, "messages");
+  const unread = page.locator("#nav-messages-unread");
+  if ((await unread.count()) === 0) {
+    return;
+  }
+  await unread.waitFor({ state: "hidden", timeout: 10_000 });
+}
+
+async function openPageSections(page) {
+  await page.evaluate(() => {
+    for (const section of document.querySelectorAll("details.page-section")) {
+      if (!section.open) {
+        section.open = true;
+        section.dispatchEvent(new Event("toggle"));
+      }
+    }
+  });
+}
+
 const SHOTS = [
   { route: "overview", name: "overview.png" },
   { route: "overview", name: "dashboard.png", card: "Connection dashboard" },
@@ -55,7 +116,7 @@ const SHOTS = [
   { route: "plugins", name: "plugins.png" },
   { route: "network", name: "network-vpn.png" },
   { route: "policy", name: "policy.png" },
-  { route: "resilience", name: "resilience.png" },
+  { route: "resilience", name: "resilience.png", fullPage: true },
   { route: "diagnostics", name: "diagnostics.png" },
   { route: "diagnostics", name: "diagnostics-radio.png", card: "External radio modem" },
   { route: "diagnostics", name: "diagnostics-mesh.png", card: "Mesh paths" },
@@ -89,17 +150,20 @@ try {
       locale: "en-US",
     });
     await page.goto(
-      `http://127.0.0.1:${port}/?locale=en#token=${token}&route=${shot.route}`,
+      `http://127.0.0.1:${port}/?locale=en#token=${token}&route=overview`,
       { waitUntil: "networkidle" },
     );
     await page.locator("#main-content .surface").waitFor({ state: "visible" });
+    await clearUnreadMessages(page);
+    await openRoute(page, shot.route);
     await page.evaluate(() => document.fonts.ready);
+    await openPageSections(page);
     if (shot.card) {
-      const card = page
-        .locator(".card")
-        .filter({ has: page.locator("h2.card-title", { hasText: shot.card }) })
-        .first();
-      await card.waitFor({ state: "visible" });
+      const heading = page.getByRole("heading", { name: shot.card, exact: true }).first();
+      await heading.waitFor({ state: "visible" });
+      const card = heading.locator(
+        "xpath=ancestor::*[self::section or self::details][contains(@class,'card')][1]",
+      );
       await card.scrollIntoViewIfNeeded();
       await card.screenshot({ path: resolve(outputDir, shot.name), animations: "disabled" });
     } else {
