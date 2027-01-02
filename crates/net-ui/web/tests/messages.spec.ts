@@ -126,6 +126,39 @@ test.describe("messages conversations", () => {
     );
   });
 
+  test("messages keeps the header and composer in view after switching tabs on a short window", async ({
+    page,
+  }) => {
+    for (const height of [720, 458]) {
+      await page.setViewportSize({ width: 1280, height });
+      await openApp(page, { route: "overview" });
+      await page.locator('.app-nav a[data-route="messages"]').click();
+      await expect(page.locator("#messages-send-moon")).toBeVisible();
+      await page.locator('.app-nav a[data-route="peers"]').click();
+      await expect(page.locator("#contact-directory-list")).toBeVisible();
+      await page.locator('.app-nav a[data-route="messages"]').click();
+      await expect(page.locator("#section-messages-contact-moon")).toBeVisible();
+      if (height >= 720) await expect(page.locator(".messages-intro")).toBeVisible();
+      const layout = await page.evaluate(() => {
+        const header = document.querySelector(".app-header")?.getBoundingClientRect();
+        const badge = document.querySelector(".connection-badge")?.getBoundingClientRect();
+        const main = document.querySelector("#main-content")?.getBoundingClientRect();
+        const send = document.querySelector("#messages-send-moon")?.getBoundingClientRect();
+        const log = document.querySelector(".chat-log")?.getBoundingClientRect();
+        return {
+          badgeInsideHeader: Boolean(
+            header && badge && badge.bottom <= header.bottom + 1 && badge.top >= header.top - 1,
+          ),
+          sendInsideMain: Boolean(main && send && send.bottom <= main.bottom + 1 && send.top >= main.top),
+          logHeight: log?.height ?? 0,
+        };
+      });
+      expect(layout.badgeInsideHeader, `header at ${height}px`).toBe(true);
+      expect(layout.sendInsideMain, `composer at ${height}px`).toBe(true);
+      expect(layout.logHeight, `log at ${height}px`).toBeGreaterThan(48);
+    }
+  });
+
   test("per-contact drafts survive navigating away and back", async ({ page }) => {
     await openApp(page, { route: "messages" });
     await page.locator("#messages-body-moon").fill("draft for moon");
