@@ -120,6 +120,8 @@ pub(super) struct Live {
     pub(super) peers: BTreeMap<String, PeerSync>,
     /// Revisions ignored because their author is blocked.
     pub(super) ignored: BTreeMap<String, String>,
+    /// Member resolutions waiting for the owner to settle the conflict.
+    pub(super) resolves: BTreeMap<String, (Choice, Option<u64>)>,
 }
 
 #[derive(Clone, Default)]

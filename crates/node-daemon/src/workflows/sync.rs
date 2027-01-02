@@ -36,6 +36,7 @@ const MIN_INVITE_MS: u64 = 1000;
 const MAX_INVITE_MS: u64 = 30 * 24 * 3600 * 1000;
 const SCAN_MS: u64 = 2000;
 const RESYNC_MS: u64 = 5_000;
+const RESOLVE_RETRY_MS: u64 = 1_000;
 const MANAGED: &str = "managed";
 
 pub(crate) fn open(ctx: &Ctx) -> WfResult<Vec<Arc<dyn Feature>>> {
@@ -703,6 +704,22 @@ impl State {
             self.commit(ctx, me, &key)?;
             return Ok(view);
         }
+        folder.live.resolves.insert(id.to_owned(), (choice, None));
+        let local_id = folder.local_id.clone();
+        self.send_member_resolve(ctx, me, &key, id, choice)?;
+        Ok(json!({ "id": id, "folder": local_id, "state": "requested" }))
+    }
+
+    /// Asks the owner to settle one held conflict. Members retry until it clears.
+    fn send_member_resolve(
+        &mut self,
+        ctx: &Ctx,
+        me: &str,
+        key: &str,
+        id: &str,
+        choice: Choice,
+    ) -> WfResult<()> {
+        let folder = self.get(key)?;
         let c = folder
             .index
             .conflicts
@@ -739,7 +756,51 @@ impl State {
             }),
             &[],
         )?;
-        Ok(json!({ "id": id, "folder": folder.local_id, "state": "requested" }))
+        if let Some(entry) = self.get_mut(key)?.live.resolves.get_mut(id) {
+            entry.1 = Some(ctx.mono());
+        }
+        Ok(())
+    }
+
+    /// Resends member conflict resolutions the owner has not settled yet.
+    fn retry_resolves(&mut self, ctx: &Ctx, me: &str) {
+        let now = ctx.mono();
+        let keys: Vec<String> = self.saved.folders.keys().cloned().collect();
+        for key in keys {
+            let pending = {
+                let Ok(folder) = self.get_mut(&key) else {
+                    continue;
+                };
+                if folder.owner == me {
+                    folder.live.resolves.clear();
+                    continue;
+                }
+                folder
+                    .live
+                    .resolves
+                    .retain(|id, _| folder.index.conflicts.iter().any(|c| c.id == *id));
+                folder
+                    .live
+                    .resolves
+                    .iter()
+                    .filter(|(_, (_, sent))| {
+                        sent.is_none_or(|at| now.saturating_sub(at) >= RESOLVE_RETRY_MS)
+                    })
+                    .map(|(id, (choice, _))| (id.clone(), *choice))
+                    .collect::<Vec<_>>()
+            };
+            for (id, choice) in pending {
+                drop(self.send_member_resolve(ctx, me, &key, &id, choice));
+                if let Ok(folder) = self.get_mut(&key)
+                    && let Some(entry) = folder.live.resolves.get_mut(&id)
+                    && entry
+                        .1
+                        .is_none_or(|at| now.saturating_sub(at) >= RESOLVE_RETRY_MS)
+                {
+                    entry.1 = Some(now);
+                }
+            }
+        }
     }
 }
 
@@ -1437,6 +1498,7 @@ impl Feature for SyncFolders {
         if st.saved.folders.is_empty() || ctx.paused() {
             return;
         }
+        st.retry_resolves(ctx, &me);
         let keys: Vec<String> = st.saved.folders.keys().cloned().collect();
         for key in keys {
             let due = st.saved.folders.get(&key).is_some_and(|f| {
